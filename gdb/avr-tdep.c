@@ -430,11 +430,15 @@ avr_pseudo_register_write (struct gdbarch *gdbarch, struct regcache *regcache,
      3) the offsets of saved regs
    This information is stored in the avr_unwind_cache structure.
 
-   Some devices lack the sbiw instruction, so on those replace this:
+   Some devices lack the sbiw instruction or the offset is > 63, so replace
+   this:
 	sbiw    r28, XX
    with this:
 	subi    r28,lo8(XX)
 	sbci    r29,hi8(XX)
+
+   Alternatively, 'sbci r29,hi8(XX)' could instead be 'sbc r29,r1', if
+   hi8(XX) == 0.
 
    A typical AVR function prologue with a frame pointer might look like this:
 	push    rXX        ; saved regs
@@ -784,8 +788,8 @@ avr_scan_prologue (struct gdbarch *gdbarch, CORE_ADDR pc_beg, CORE_ADDR pc_end,
 
   /* Third stage of the prologue scanning.  (Really two stages).
      Scan for:
-     sbiw r28,XX or subi r28,lo8(XX)
-		    sbci r29,hi8(XX)
+     sbiw r28,XX or subi r28,lo8(XX) or subi r28,lo8(XX)
+		    sbci r29,hi8(XX)    sbc  r29,r1
      in __tmp_reg__,__SREG__
      cli
      out __SP_H__,r29
@@ -824,8 +828,16 @@ avr_scan_prologue (struct gdbarch *gdbarch, CORE_ADDR pc_beg, CORE_ADDR pc_end,
 	  locals_size = (insn & 0xf) | ((insn & 0xf00) >> 4);
 	  vpc += 2;
 	  insn = extract_unsigned_integer (&prologue[vpc], 2, byte_order);
-	  vpc += 2;
-	  locals_size += ((insn & 0xf) | ((insn & 0xf00) >> 4)) << 8;
+
+	  if ((insn & 0xf0f0) == 0x40d0)	/* sbci r29,hi8(XX) */
+	    {
+	      locals_size += ((insn & 0xf) | ((insn & 0xf00) >> 4)) << 8;
+	      vpc += 2;
+	    }
+	  else if (insn == 0x09d1)		/* sbc r29, r1 */
+	    vpc += 2;
+	  else
+	    return pc_beg + vpc;
 	}
       else
 	return pc_beg + vpc;
