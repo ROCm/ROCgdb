@@ -311,6 +311,7 @@ struct amd_dbgapi_target final : public target_ops
   void resume (ptid_t, int, enum gdb_signal) override;
   void commit_resumed () override;
   void stop (ptid_t ptid) override;
+  void interrupt () override;
 
   void fetch_registers (struct regcache *, int) override;
   void store_registers (struct regcache *, int) override;
@@ -1244,6 +1245,43 @@ amd_dbgapi_target::stop (ptid_t ptid)
       if (thread.state () != THREAD_EXITED && thread.ptid.matches (ptid)
 	  && ptid_is_gpu (thread.ptid))
 	stop_one_thread (&thread);
+}
+
+void
+amd_dbgapi_target::interrupt ()
+{
+  /* If there is a running host thread, interrupt via the target
+     beneath, so that we get a SIGINT for a host thread and the rest
+     are stopped via stop_all_threads.  This behavior is similar to
+     pressing Ctrl-C.
+
+     If there is no host thread running, stop a GPU thread.
+     Again, leave the rest to stop_all_threads.  */
+  thread_info *gpu_thread = nullptr;
+  process_stratum_target *proc_target
+    = current_inferior ()->process_target ();
+
+  for (thread_info &thread : all_non_exited_threads (proc_target,
+						     minus_one_ptid))
+    {
+      if (thread.internal_state () != THREAD_INT_RUNNING)
+	continue;
+
+      if (!ptid_is_gpu (thread.ptid))
+	{
+	  beneath ()->interrupt ();
+	  return;
+	}
+
+      gpu_thread = &thread;
+    }
+
+  if (gpu_thread != nullptr)
+    {
+      /* Disable forward progress requirement.  */
+      require_forward_progress (minus_one_ptid, proc_target, false);
+      stop_one_thread (gpu_thread);
+    }
 }
 
 /* Callback for our async event handler.  */

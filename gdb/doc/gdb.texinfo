@@ -28006,7 +28006,10 @@ If no CPU thread is running, then @samp{Ctrl-C} is not able to stop
 @acronym{AMD} @acronym{GPU} threads.  This can happen for example if you enable
 @code{scheduler-locking} after the whole program stopped, and then resume an
 @acronym{AMD} @acronym{GPU} thread.  The only way to unblock the situation is
-to kill the @value{GDBN} process.
+to kill the @value{GDBN} process.  Alternatively you can resume the
+@acronym{AMD} @acronym{GPU} thread in the background using @code{continue&}
+(@pxref{Background Execution}) and then use @code{interrupt} to stop the
+thread.
 
 @anchor{AMD GPU Attaching Restrictions}
 @item
