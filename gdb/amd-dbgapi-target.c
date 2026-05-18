@@ -361,6 +361,10 @@ struct amd_dbgapi_target final : public target_ops
     (thread_info *thread, const target_waitstatus &status) override;
 
 private:
+  /* Stop THREAD, which must be a GPU thread.  This can delete THREAD
+     if it is detected to have terminated.  */
+  void stop_one_thread (thread_info *thread);
+
   /* True if we must report thread events.  */
   bool m_report_thread_events = false;
 
@@ -1138,23 +1142,8 @@ resume_mode_to_string (amd_dbgapi_resume_mode_t resume_mode)
 }
 
 void
-amd_dbgapi_target::stop (ptid_t ptid)
+amd_dbgapi_target::stop_one_thread (thread_info *thread)
 {
-  amd_dbgapi_debug_printf ("ptid = %s", ptid.to_string ().c_str ());
-
-  bool many_threads = ptid == minus_one_ptid || ptid.is_pid ();
-
-  if (!ptid_is_gpu (ptid) || many_threads)
-    {
-      beneath ()->stop (ptid);
-
-      /* The request is for a single thread, we are done.  */
-      if (!many_threads)
-	return;
-    }
-
-  auto stop_one_thread = [this] (thread_info *thread)
-    {
       gdb_assert (thread != nullptr);
 
       amd_dbgapi_wave_id_t wave_id = get_amd_dbgapi_wave_id (thread->ptid);
@@ -1217,7 +1206,23 @@ amd_dbgapi_target::stop (ptid_t ptid)
 	}
 
       delete_thread_silent (thread);
-    };
+}
+
+void
+amd_dbgapi_target::stop (ptid_t ptid)
+{
+  amd_dbgapi_debug_printf ("ptid = %s", ptid.to_string ().c_str ());
+
+  bool many_threads = ptid == minus_one_ptid || ptid.is_pid ();
+
+  if (!ptid_is_gpu (ptid) || many_threads)
+    {
+      beneath ()->stop (ptid);
+
+      /* The request is for a single thread, we are done.  */
+      if (!many_threads)
+	return;
+    }
 
   process_stratum_target *proc_target = current_inferior ()->process_target ();
 
