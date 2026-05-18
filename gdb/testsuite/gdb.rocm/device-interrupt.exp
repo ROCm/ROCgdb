@@ -1,0 +1,112 @@
+# Copyright (C) 2020-2026 Free Software Foundation, Inc.
+# Copyright (C) 2020-2026 Advanced Micro Devices, Inc. All rights reserved.
+
+# This file is part of GDB.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test that interrupting device waves works, even if the host CPU is
+# stopped.
+
+load_lib rocm.exp
+
+require allow_hip_tests
+
+standard_testfile .cpp
+
+if {[build_executable "failed to prepare" $testfile $srcfile {debug hip}]} {
+    return
+}
+
+# Run to device code, continue it, and then try to interrupt the
+# program.  If SCHEDLOCK is "on", then only the GPU wave will be
+# continued.  If INTERRUPT_HOW is "ctrl-c", we try interrupting with
+# "Ctrl-C".  If it is "interrupt", then we try interrupting with the
+# "interrupt" command.
+
+proc test {schedlock interrupt_how} {
+    global gdb_prompt
+    global binfile
+
+    clean_restart $::testfile
+
+    if {![runto_main]} {
+	return
+    }
+
+    gdb_breakpoint "kernel" -temporary -allow-pending -qualified
+    gdb_continue_to_breakpoint "kernel"
+    gdb_test_no_output "set scheduler-locking $schedlock"
+
+    if {$interrupt_how eq "ctrl-c"} {
+	gdb_test_multiple "continue" "" {
+	    -re "^continue\r\nContinuing.\r\n" {
+		pass $gdb_test_name
+	    }
+	}
+
+	if {$schedlock eq "on"} {
+	    setup_kfail "*-*-*" "xxxx"
+	    # Ctrl-C is sent to the host app, which is the foreground process,
+	    # but it has no threads running.  Hence, Ctrl-C does nothing.
+	    # Until the issue is fixed, use a low timeout to avoid wasting
+	    # much testing time.
+	    set intr_timeout 1
+	} else {
+	    set intr_timeout $::timeout
+	}
+
+	send_gdb "\003"
+	gdb_test_multiple "" "interrupt" {
+	    -timeout $intr_timeout
+	    -re -wrap "Thread .* received signal SIGINT.*" {
+		pass $gdb_test_name
+	    }
+	}
+    } elseif {$interrupt_how eq "interrupt"} {
+	gdb_test_multiple "continue &" "" {
+	    -re -wrap "Continuing." {
+		pass $gdb_test_name
+	    }
+	}
+
+	# If resuming only the current GPU thread, stopping it gives
+	# the "Thread stopped" message.  Otherwise, the host
+	# application is itnerrupted, which prints SIGINT.
+	if {$schedlock eq "on"} {
+	    set output "stopped"
+	} else {
+	    set output "received signal SIGINT"
+	}
+	gdb_test_multiple "interrupt" "" {
+	    -re "$gdb_prompt " {
+		gdb_test_multiple "" "interrupt" {
+		    -re "Thread \[^\r\n\]* $output" {
+			pass $gdb_test_name
+		    }
+		}
+	    }
+	}
+    } else {
+	error "unknown interrupt_how=$interrupt_how"
+    }
+}
+
+with_rocm_gpu_lock {
+    foreach_with_prefix schedlock {"on" "off"} {
+	foreach_with_prefix interrupt_how {"ctrl-c" "interrupt"} {
+	    test $schedlock $interrupt_how
+	}
+    }
+}
