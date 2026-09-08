@@ -3490,6 +3490,54 @@ find_reloc_table_entry (char **str)
   return NULL;
 }
 
+/* Return true if TYPE creates a GOT entry using one of the AAELF64
+   GDAT, GTLSIDX, GTPREL or GTLSDESC operations.  Such relocations must
+   preserve the identity of the referenced symbol and have a zero
+   addend.  */
+
+static bool
+aarch64_reloc_creates_got_entry_p (bfd_reloc_code_real_type type)
+{
+  switch (type)
+    {
+    case BFD_RELOC_AARCH64_ADR_GOT_PAGE:
+    case BFD_RELOC_AARCH64_GOT_LD_PREL19:
+    case BFD_RELOC_AARCH64_LD_GOT_LO12_NC:
+    case BFD_RELOC_AARCH64_LD32_GOT_LO12_NC:
+    case BFD_RELOC_AARCH64_LD32_GOTPAGE_LO14:
+    case BFD_RELOC_AARCH64_LD64_GOTOFF_LO15:
+    case BFD_RELOC_AARCH64_LD64_GOTPAGE_LO15:
+    case BFD_RELOC_AARCH64_LD64_GOT_LO12_NC:
+    case BFD_RELOC_AARCH64_MOVW_GOTOFF_G0_NC:
+    case BFD_RELOC_AARCH64_MOVW_GOTOFF_G1:
+    case BFD_RELOC_AARCH64_TLSDESC_ADD_LO12:
+    case BFD_RELOC_AARCH64_TLSDESC_ADR_PAGE21:
+    case BFD_RELOC_AARCH64_TLSDESC_ADR_PREL21:
+    case BFD_RELOC_AARCH64_TLSDESC_LD_LO12_NC:
+    case BFD_RELOC_AARCH64_TLSDESC_LD32_LO12_NC:
+    case BFD_RELOC_AARCH64_TLSDESC_LD64_LO12:
+    case BFD_RELOC_AARCH64_TLSDESC_LD_PREL19:
+    case BFD_RELOC_AARCH64_TLSDESC_OFF_G0_NC:
+    case BFD_RELOC_AARCH64_TLSDESC_OFF_G1:
+    case BFD_RELOC_AARCH64_TLSGD_ADD_LO12_NC:
+    case BFD_RELOC_AARCH64_TLSGD_ADR_PAGE21:
+    case BFD_RELOC_AARCH64_TLSGD_ADR_PREL21:
+    case BFD_RELOC_AARCH64_TLSGD_MOVW_G0_NC:
+    case BFD_RELOC_AARCH64_TLSGD_MOVW_G1:
+    case BFD_RELOC_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21:
+    case BFD_RELOC_AARCH64_TLSIE_LD_GOTTPREL_LO12_NC:
+    case BFD_RELOC_AARCH64_TLSIE_LD32_GOTTPREL_LO12_NC:
+    case BFD_RELOC_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC:
+    case BFD_RELOC_AARCH64_TLSIE_LD_GOTTPREL_PREL19:
+    case BFD_RELOC_AARCH64_TLSIE_MOVW_GOTTPREL_G0_NC:
+    case BFD_RELOC_AARCH64_TLSIE_MOVW_GOTTPREL_G1:
+      return true;
+
+    default:
+      return false;
+    }
+}
+
 /* Returns 0 if the relocation should never be forced,
    1 if the relocation must be forced, and -1 if either
    result is OK.  */
@@ -10314,7 +10362,16 @@ arelent *
 tc_gen_reloc (asection * section, fixS * fixp)
 {
   arelent *reloc;
-  bfd_reloc_code_real_type code;
+  bfd_reloc_code_real_type code = fixp->fx_r_type;
+
+  /* Check the expression addend before adjusting PC-relative fixups.  */
+  if (aarch64_reloc_creates_got_entry_p (code) && fixp->fx_offset != 0)
+    {
+      as_bad_where (fixp->fx_file, fixp->fx_line,
+		    _("%s relocation does not support a non-zero addend"),
+		    bfd_get_reloc_code_name (code));
+      return NULL;
+    }
 
   reloc = notes_alloc (sizeof (arelent));
   reloc->sym_ptr_ptr = notes_alloc (sizeof (asymbol *));
@@ -10330,7 +10387,6 @@ tc_gen_reloc (asection * section, fixS * fixp)
     }
   reloc->addend = fixp->fx_offset;
 
-  code = fixp->fx_r_type;
   switch (code)
     {
     case BFD_RELOC_16:
@@ -10430,17 +10486,8 @@ aarch64_fix_adjustable (fixS *fixp)
   if (symbol_get_bfdsym (fixp->fx_addsy)->flags & BSF_FUNCTION)
     return false;
 
-  /* GOT relocations cannot have an offset or use section-relative symbols.  */
-  if (fixp->fx_r_type == BFD_RELOC_AARCH64_ADR_GOT_PAGE
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_GOT_LD_PREL19
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_LD_GOT_LO12_NC
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_LD32_GOT_LO12_NC
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_LD32_GOTPAGE_LO14
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_LD64_GOTOFF_LO15
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_LD64_GOTPAGE_LO15
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_LD64_GOT_LO12_NC
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_MOVW_GOTOFF_G0_NC
-      || fixp->fx_r_type == BFD_RELOC_AARCH64_MOVW_GOTOFF_G1)
+  /* GOT-entry relocations must retain the referenced symbol's identity.  */
+  if (aarch64_reloc_creates_got_entry_p (fixp->fx_r_type))
     return false;
 
   return true;
