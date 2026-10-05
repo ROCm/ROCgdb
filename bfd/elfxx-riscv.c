@@ -1264,178 +1264,15 @@ struct riscv_implicit_subset
   bool (*check_func) (riscv_parse_subset_t *,
 		      const riscv_subset_t *);
 };
-/* Please added in order since this table is only run once time.  */
+
+/* The implications that need a check.  */
 static const struct riscv_implicit_subset riscv_implicit_subsets[] =
 {
   {"g", "+i,+m,+a,+f,+d,+zicsr,+zifencei", check_implicit_always},
-  {"e", "+i", check_implicit_always},
   {"i", "+zicsr,+zifencei", check_implicit_for_i},
-  {"ziccid", "+ziccif", check_implicit_always},
-  {"zicntr", "+zicsr", check_implicit_always},
-  {"zihpm", "+zicsr", check_implicit_always},
-
-  {"m", "+zmmul", check_implicit_always},
-
-  {"zabha", "+zaamo", check_implicit_always},
-  {"zacas", "+zaamo", check_implicit_always},
-  {"a", "+zaamo,+zalrsc", check_implicit_always},
-
-  {"xsfvcp", "+zve32x", check_implicit_always},
-  {"xsfvqmaccqoq", "+zve32x,+zvl256b", check_implicit_always},
-  {"xsfvqmaccdod", "+zve32x,+zvl128b", check_implicit_always},
-  {"xsfvfnrclipxfqf", "+zve32f", check_implicit_always},
-
-  {"xsmtvdot", "+zve32x", check_implicit_always},
-  {"xsmtvdotii", "+xsmtvdot,+zve32x", check_implicit_always},
-
-  {"xtheadvector", "+zicsr", check_implicit_always},
-  {"xtheadzvamo", "+zaamo", check_implicit_always},
-
-  {"xwchc", "+zca",	check_implicit_always},
-
-  {"xxtvarith", "+v",	check_implicit_always},
-  {"xxtvcoder", "+v",	check_implicit_always},
-
-  {"v", "+zve64d,+zvl128b", check_implicit_always},
-  {"zvabd", "+zve32x", check_implicit_always},
-  {"zvfh", "+zvfhmin,+zfhmin", check_implicit_always},
-  {"zvfhmin", "+zve32f", check_implicit_always},
-  {"zvfbfwma", "+zfbfmin,+zvfbfmin", check_implicit_always},
-  {"zvfbfmin", "+zve32f", check_implicit_always},
-  {"zvfbdota32f", "+zve32f", check_implicit_always},
-  {"zvfqwbdota8f", "+zve32f", check_implicit_always},
-  {"zvfqwdota8f", "+zve32f", check_implicit_always},
-  {"zvfwbdota16bf", "+zve32f", check_implicit_always},
-  {"zvfwdota16bf", "+zve32f", check_implicit_always},
-
-  {"zvbb", "+zvkb", check_implicit_always},
-  {"zvkng", "+zvkn,+zvkg", check_implicit_always},
-  {"zvknc", "+zvkn,+zvbc", check_implicit_always},
-  {"zvkn", "+zvkned,+zvknhb,+zvkb,+zvkt", check_implicit_always},
-  {"zvksg", "+zvks,+zvkg", check_implicit_always},
-  {"zvksc", "+zvks,+zvbc", check_implicit_always},
-  {"zvks", "+zvksed,+zvksh,+zvkb,+zvkt", check_implicit_always},
-
-  {"zvbc", "+zve32x", check_implicit_always},
-  {"zvkb", "+zve32x", check_implicit_always},
-  {"zvkg", "+zve32x", check_implicit_always},
-  {"zvkned", "+zve32x", check_implicit_always},
-  {"zvknha", "+zve32x", check_implicit_always},
-  {"zvknhb", "+zvknha,+zve32x", check_implicit_always},
-  {"zvksed", "+zve32x", check_implicit_always},
-  {"zvksh", "+zve32x", check_implicit_always},
-
-  {"zvqwbdota8i", "+zve32x", check_implicit_always},
-  {"zvqwbdota16i", "+zve64x", check_implicit_always},
-  {"zvqwdota8i", "+zve32x", check_implicit_always},
-  {"zvqwdota16i", "+zve64x", check_implicit_always},
-
-  {"zve64d", "+d,+zve64f", check_implicit_always},
-  {"zve64f", "+zve32f,+zve64x", check_implicit_always},
-  {"zve32f", "+f,+zve32x", check_implicit_always},
-  {"zve64x", "+zve32x,+zvl64b", check_implicit_always},
-  {"zve32x", "+zvl32b,+zicsr", check_implicit_always},
-
-  {"zvl65536b", "+zvl32768b", check_implicit_always},
-  {"zvl32768b", "+zvl16384b", check_implicit_always},
-  {"zvl16384b", "+zvl8192b", check_implicit_always},
-  {"zvl8192b", "+zvl4096b", check_implicit_always},
-  {"zvl4096b", "+zvl2048b", check_implicit_always},
-  {"zvl2048b", "+zvl1024b", check_implicit_always},
-  {"zvl1024b", "+zvl512b", check_implicit_always},
-  {"zvl512b", "+zvl256b", check_implicit_always},
-  {"zvl256b", "+zvl128b", check_implicit_always},
-  {"zvl128b", "+zvl64b", check_implicit_always},
-  {"zvl64b", "+zvl32b", check_implicit_always},
-
-  {"zicfilp", "+zicsr", check_implicit_always},
-  {"zicfiss", "+zimop,+zicsr", check_implicit_always},
-  {"zclsd", "+zca,+zilsd", check_implicit_always},
-
-  {"sha", "+h,+ssstateen,+shcounterenw,+shvstvala,+shtvala,+shvstvecd,+shvsatpa,+shgatpa", check_implicit_always},
-
-  {"shcounterenw", "+h", check_implicit_always},
-  {"shgatpa", "+h", check_implicit_always},
-  {"shlcofideleg", "+h", check_implicit_always},
-  {"shtvala", "+h", check_implicit_always},
-  {"shvsatpa", "+h", check_implicit_always},
-  {"shvstvala", "+h", check_implicit_always},
-  {"shvstvecd", "+h", check_implicit_always},
-  {"h", "+zicsr", check_implicit_always},
-  {"zhinx", "+zhinxmin", check_implicit_always},
-  {"zhinxmin", "+zfinx", check_implicit_always},
-
-  {"zcd", "+d,+zca", check_implicit_always},
-  {"zcf", "+f,+zca", check_implicit_always},
-
-  {"q", "+d", check_implicit_always},
-  {"zqinx", "+zdinx", check_implicit_always},
-
-  {"d", "+f", check_implicit_always},
-  {"zdinx", "+zfinx", check_implicit_always},
-
-  {"zfa", "+f", check_implicit_always},
-  {"zfbfmin", "+zfhmin", check_implicit_always},
-  {"zfh", "+zfhmin", check_implicit_always},
-  {"zfhmin", "+f", check_implicit_always},
-  {"zfinx", "+zicsr", check_implicit_always},
-  {"f", "+zicsr", check_implicit_always},
-
-  {"zce", "+zcb,+zcmp,+zcmt", check_implicit_always},
   {"zce", "+zcf", check_implicit_for_zcf},
-  {"zcb", "+zca", check_implicit_always},
-  {"zcmp", "+zca", check_implicit_always},
-  {"zcmop", "+zca", check_implicit_always},
-  {"zcmt", "+zca,+zicsr", check_implicit_always},
   {"c", "+zcf", check_implicit_for_zcf},
   {"c", "+zcd", check_implicit_for_zcd},
-  {"c", "+zca", check_implicit_always},
-
-  {"b", "+zba,+zbb,+zbs", check_implicit_always},
-
-  {"zk", "+zkn,+zkr,+zkt", check_implicit_always},
-  {"zkn", "+zbkb,+zbkc,+zbkx,+zkne,+zknd,+zknh", check_implicit_always},
-  {"zks", "+zbkb,+zbkc,+zbkx,+zksed,+zksh", check_implicit_always},
-  {"zbc", "+zbkc", check_implicit_always},
-
-  {"sdext", "+zicsr", check_implicit_always},
-  {"sdtrig", "+zicsr", check_implicit_always},
-
-  {"smaia", "+ssaia", check_implicit_always},
-  {"smcdeleg", "+ssccfg", check_implicit_always},
-  {"smpmpdeleg", "+smcsrind,+sspmp", check_implicit_always},
-  {"smcsrind", "+sscsrind", check_implicit_always},
-  {"smcntrpmf", "+zicsr", check_implicit_always},
-  {"smctr", "+zicsr", check_implicit_always},
-  {"smrnmi", "+zicsr", check_implicit_always},
-  {"smstateen", "+ssstateen", check_implicit_always},
-  {"smepmp", "+zicsr", check_implicit_always},
-  {"smdbltrp", "+zicsr", check_implicit_always},
-  {"smnpm", "+zicsr", check_implicit_always},
-  {"smmpm", "+zicsr", check_implicit_always},
-
-  {"ss", "+zicsr", check_implicit_always},
-  {"ssaia", "+zicsr", check_implicit_always},
-  {"ssccfg", "+sscsrind", check_implicit_always},
-  {"sspmpen", "+sspmp", check_implicit_always},
-  {"sspmp", "+sscsrind", check_implicit_always},
-  {"sscsrind", "+zicsr", check_implicit_always},
-  {"sscofpmf", "+zicsr", check_implicit_always},
-  {"sscounterenw", "+zicsr", check_implicit_always},
-  {"ssctr", "+zicsr", check_implicit_always},
-  {"ssstateen", "+zicsr", check_implicit_always},
-  {"ssstrict", "+zicsr", check_implicit_always},
-  {"sstc", "+zicsr", check_implicit_always},
-  {"sstvala", "+zicsr", check_implicit_always},
-  {"sstvecd", "+zicsr", check_implicit_always},
-  {"ssu64xl", "+zicsr", check_implicit_always},
-  {"ssdbltrp", "+zicsr", check_implicit_always},
-  {"ssnpm", "+zicsr", check_implicit_always},
-
-  {"svade", "+zicsr", check_implicit_always},
-  {"svadu", "+zicsr", check_implicit_always},
-  {"svbare", "+zicsr", check_implicit_always},
-  {"svukte", "+zicsr", check_implicit_always},
   {NULL, NULL, NULL}
 };
 
@@ -1505,11 +1342,6 @@ static const struct riscv_profiles riscv_profiles_table[] =
   {NULL, NULL}
 };
 
-/* For default_enable field, decide if the extension should
-   be enbaled by default.  */
-
-#define EXT_DEFAULT   0x1
-
 /* List all extensions that binutils should know about.  */
 
 struct riscv_supported_ext
@@ -1517,270 +1349,73 @@ struct riscv_supported_ext
   const char *name;
   int major_version;
   int minor_version;
-  unsigned long default_enable;
+  /* The extensions implied by this one, ended by RISCV_EXT_NONE.  */
+  const enum riscv_ext_id *implied_exts;
 };
 
-/* The standard extensions must be added in canonical order.  */
-
-static const struct riscv_supported_ext riscv_supported_std_ext[] =
+/* Indexed by enum riscv_ext_id.  */
+static const struct riscv_supported_ext riscv_supported_exts[] =
 {
-  {"e",			2, 0, 0 },
-  {"i",			2, 1, 0 },
-  /* The g is a special case which we don't want to output it,
-     but still need it when adding implicit extensions.  */
-  {"g",			RISCV_UNKNOWN_VERSION, RISCV_UNKNOWN_VERSION, EXT_DEFAULT },
-  {"m",			2, 0, 0 },
-  {"a",			2, 1, 0 },
-  {"f",			2, 2, 0 },
-  {"d",			2, 2, 0 },
-  {"q",			2, 2, 0 },
-  {"c",			2, 0, 0 },
-  {"b",			1, 0, 0 },
-  {"v",			1, 0, 0 },
-  {"h",			1, 0, 0 },
-  {NULL, 0, 0, 0}
+  {NULL, 0, 0, (const enum riscv_ext_id []) {RISCV_EXT_NONE}},
+#define DEFINE_RISCV_EXT(NAME, UPPER_NAME, MAJOR, MINOR, ...) \
+  {#NAME, MAJOR, MINOR, \
+   (const enum riscv_ext_id []) {__VA_ARGS__, RISCV_EXT_NONE}},
+#include "opcode/riscv-ext.def"
+#undef DEFINE_RISCV_EXT
 };
 
-static const struct riscv_supported_ext riscv_supported_std_z_ext[] =
-{
-  {"zic64b",		1, 0, 0 },
-  {"ziccamoa",		1, 0, 0 },
-  {"ziccamoc",		1, 0, 0 },
-  {"ziccid",		1, 0, 0 },
-  {"ziccif",		1, 0, 0 },
-  {"zicclsm",		1, 0, 0 },
-  {"ziccrse",		1, 0, 0 },
-  {"zicbom",		1, 0, 0 },
-  {"zicbop",		1, 0, 0 },
-  {"zicboz",		1, 0, 0 },
-  {"zicond",		1, 0, 0 },
-  {"zicntr",		2, 0, 0 },
-  {"zicsr",		2, 0, 0 },
-  {"zifencei",		2, 0, 0 },
-  {"zihintntl",		1, 0, 0 },
-  {"zihintpause",	2, 0, 0 },
-  {"zihpm",		2, 0, 0 },
-  {"zimop",		1, 0, 0 },
-  {"zicfiss",		1, 0, 0 },
-  {"zicfilp",		1, 0, 0 },
-  {"zilsd",		1, 0, 0 },
-  {"zibi",		1, 0, 0 },
-  {"zmmul",		1, 0, 0 },
-  {"za64rs",		1, 0, 0 },
-  {"za128rs",		1, 0, 0 },
-  {"zaamo",		1, 0, 0 },
-  {"zabha",		1, 0, 0 },
-  {"zacas",		1, 0, 0 },
-  {"zalasr",		1, 0, 0 },
-  {"zalrsc",		1, 0, 0 },
-  {"zama16b",		1, 0, 0 },
-  {"zawrs",		1, 0, 0 },
-  {"zfbfmin",		1, 0, 0 },
-  {"zfa",		1, 0, 0 },
-  {"zfh",		1, 0, 0 },
-  {"zfhmin",		1, 0, 0 },
-  {"zfinx",		1, 0, 0 },
-  {"zdinx",		1, 0, 0 },
-  {"zqinx",		1, 0, 0 },
-  {"zhinx",		1, 0, 0 },
-  {"zhinxmin",		1, 0, 0 },
-  {"zbb",		1, 0, 0 },
-  {"zba",		1, 0, 0 },
-  {"zbc",		1, 0, 0 },
-  {"zbs",		1, 0, 0 },
-  {"zbkb",		1, 0, 0 },
-  {"zbkc",		1, 0, 0 },
-  {"zbkx",		1, 0, 0 },
-  {"zk",		1, 0, 0 },
-  {"zkn",		1, 0, 0 },
-  {"zknd",		1, 0, 0 },
-  {"zkne",		1, 0, 0 },
-  {"zknh",		1, 0, 0 },
-  {"zkr",		1, 0, 0 },
-  {"zks",		1, 0, 0 },
-  {"zksed",		1, 0, 0 },
-  {"zksh",		1, 0, 0 },
-  {"zkt",		1, 0, 0 },
-  {"zve32x",		1, 0, 0 },
-  {"zve32f",		1, 0, 0 },
-  {"zve64x",		1, 0, 0 },
-  {"zve64f",		1, 0, 0 },
-  {"zve64d",		1, 0, 0 },
-  {"zvabd",		0, 9, 0 },
-  {"zvbb",		1, 0, 0 },
-  {"zvbc",		1, 0, 0 },
-  {"zvfbdota32f",	1, 0, 0 },
-  {"zvfbfmin",		1, 0, 0 },
-  {"zvfbfwma",		1, 0, 0 },
-  {"zvfh",		1, 0, 0 },
-  {"zvfhmin",		1, 0, 0 },
-  {"zvfqwbdota8f",	1, 0, 0 },
-  {"zvfqwdota8f",	1, 0, 0 },
-  {"zvfwbdota16bf",	1, 0, 0 },
-  {"zvfwdota16bf",	1, 0, 0 },
-  {"zvkb",		1, 0, 0 },
-  {"zvkg",		1, 0, 0 },
-  {"zvkn",		1, 0, 0 },
-  {"zvkng",		1, 0, 0 },
-  {"zvknc",		1, 0, 0 },
-  {"zvkned",		1, 0, 0 },
-  {"zvknha",		1, 0, 0 },
-  {"zvknhb",		1, 0, 0 },
-  {"zvksed",		1, 0, 0 },
-  {"zvksh",		1, 0, 0 },
-  {"zvks",		1, 0, 0 },
-  {"zvksg",		1, 0, 0 },
-  {"zvksc",		1, 0, 0 },
-  {"zvkt",		1, 0, 0 },
-  {"zvqwbdota8i",	1, 0, 0 },
-  {"zvqwbdota16i",	1, 0, 0 },
-  {"zvqwdota8i",	1, 0, 0 },
-  {"zvqwdota16i",	1, 0, 0 },
-  {"zvl32b",		1, 0, 0 },
-  {"zvl64b",		1, 0, 0 },
-  {"zvl128b",		1, 0, 0 },
-  {"zvl256b",		1, 0, 0 },
-  {"zvl512b",		1, 0, 0 },
-  {"zvl1024b",		1, 0, 0 },
-  {"zvl2048b",		1, 0, 0 },
-  {"zvl4096b",		1, 0, 0 },
-  {"zvl8192b",		1, 0, 0 },
-  {"zvl16384b",		1, 0, 0 },
-  {"zvl32768b",		1, 0, 0 },
-  {"zvl65536b",		1, 0, 0 },
-  {"ztso",		1, 0, 0 },
-  {"zca",		1, 0, 0 },
-  {"zcb",		1, 0, 0 },
-  {"zce",		1, 0, 0 },
-  {"zcf",		1, 0, 0 },
-  {"zcd",		1, 0, 0 },
-  {"zcmop",		1, 0, 0 },
-  {"zcmp",		1, 0, 0 },
-  {"zcmt",		1, 0, 0 },
-  {"zclsd",		1, 0, 0 },
-  {NULL, 0, 0, 0}
-};
+/* Hash table helpers for riscv_supported_exts.  */
 
-static const struct riscv_supported_ext riscv_supported_std_s_ext[] =
+static hashval_t
+riscv_supported_ext_hash (const void *entry)
 {
-  {"sdext",		1, 0, 0 },
-  {"sdtrig",		1, 0, 0 },
-  {"sha",		1, 0, 0 },
-  {"shcounterenw",	1, 0, 0 },
-  {"shgatpa",		1, 0, 0 },
-  {"shlcofideleg",		1, 0, 0 },
-  {"shtvala",		1, 0, 0 },
-  {"shvsatpa",		1, 0, 0 },
-  {"shvstvala",		1, 0, 0 },
-  {"shvstvecd",		1, 0, 0 },
-  {"smaia",		1, 0, 0 },
-  {"smcdeleg",		1, 0, 0 },
-  {"smcsrind",		1, 0, 0 },
-  {"smcntrpmf",		1, 0, 0 },
-  {"smctr",		1, 0, 0 },
-  {"smepmp",		1, 0, 0 },
-  {"smpmpdeleg",		1, 0, 0 },
-  {"smpmpmt",		1, 0, 0 },
-  {"smrnmi",		1, 0, 0 },
-  {"smstateen",		1, 0, 0 },
-  {"smdbltrp",		1, 0, 0 },
-  {"ss",		1, 11, 0 },
-  {"ssaia",		1, 0, 0 },
-  {"ssccfg",		1, 0, 0 },
-  {"ssccptr",		1, 0, 0 },
-  {"sscsrind",		1, 0, 0 },
-  {"sscofpmf",		1, 0, 0 },
-  {"sscounterenw",	1, 0, 0 },
-  {"ssctr",		1, 0, 0 },
-  {"ssstateen",		1, 0, 0 },
-  {"ssstrict",		1, 0, 0 },
-  {"sstc",		1, 0, 0 },
-  {"sstvala",		1, 0, 0 },
-  {"sstvecd",		1, 0, 0 },
-  {"ssu64xl",		1, 0, 0 },
-  {"ssdbltrp",		1, 0, 0 },
-  {"svade",		1, 0, 0 },
-  {"svadu",		1, 0, 0 },
-  {"svbare",		1, 0, 0 },
-  {"svinval",		1, 0, 0 },
-  {"svnapot",		1, 0, 0 },
-  {"svpbmt",		1, 0, 0 },
-  {"svrsw60t59b",		1, 0, 0 },
-  {"svukte",		1, 0, 0 },
-  {"svvptc",		1, 0, 0 },
-  {"ssqosid",		1, 0, 0 },
-  {"sspmp",		1, 0, 0 },
-  {"sspmpen",		1, 0, 0 },
-  {"ssnpm",		1, 0, 0 },
-  {"smnpm",		1, 0, 0 },
-  {"smmpm",		1, 0, 0 },
-  {"sspm",		1, 0, 0 },
-  {"supm",		1, 0, 0 },
-  {NULL, 0, 0, 0}
-};
+  const struct riscv_supported_ext *ext = entry;
+  return htab_hash_string (ext->name);
+}
 
-static const struct riscv_supported_ext riscv_supported_std_zxm_ext[] =
+static int
+riscv_supported_ext_eq (const void *entry, const void *name)
 {
-  {NULL, 0, 0, 0}
-};
+  const struct riscv_supported_ext *ext = entry;
+  return strcmp (ext->name, name) == 0;
+}
 
-static const struct riscv_supported_ext riscv_supported_vendor_x_ext[] =
-{
-  {"xandesbfhcvt",	5, 0, 0 },
-  {"xandesvbfhcvt",	5, 0, 0 },
-  {"xandesvdot",	5, 0, 0 },
-  {"xandesvpackfph",	5, 0, 0 },
-  {"xandesvsinth",	5, 0, 0 },
-  {"xandesvsintload",	5, 0, 0 },
-  {"xcvalu",		1, 0, 0 },
-  {"xcvbi",		1, 0, 0 },
-  {"xcvbitmanip",	1, 0, 0 },
-  {"xcvelw",		1, 0, 0 },
-  {"xcvmac",		1, 0, 0 },
-  {"xcvmem",		1, 0, 0 },
-  {"xcvsimd",		1, 0, 0 },
-  {"xmipscbop",		1, 0, 0 },
-  {"xmipscmov",		1, 0, 0 },
-  {"xmipsexectl",	1, 0, 0 },
-  {"xmipslsp",		1, 0, 0 },
-  {"xsfcease",		1, 0, 0 },
-  {"xsfvcp",		1, 0, 0 },
-  {"xsfvfnrclipxfqf",	1, 0, 0 },
-  {"xsfvqmaccdod",	1, 0, 0 },
-  {"xsfvqmaccqoq",	1, 0, 0 },
-  {"xsmtvdot",		1, 0, 0 },
-  {"xsmtvdotii",	1, 0, 0 },
-  {"xtheadba",		1, 0, 0 },
-  {"xtheadbb",		1, 0, 0 },
-  {"xtheadbs",		1, 0, 0 },
-  {"xtheadcmo",		1, 0, 0 },
-  {"xtheadcondmov",	1, 0, 0 },
-  {"xtheadfmemidx",	1, 0, 0 },
-  {"xtheadfmv",		1, 0, 0 },
-  {"xtheadint",		1, 0, 0 },
-  {"xtheadmac",		1, 0, 0 },
-  {"xtheadmemidx",	1, 0, 0 },
-  {"xtheadmempair",	1, 0, 0 },
-  {"xtheadsync",	1, 0, 0 },
-  {"xtheadvdot",	1, 0, 0 },
-  {"xtheadvector",	1, 0, 0 },
-  {"xtheadzvamo",	1, 0, 0 },
-  {"xventanacondops",	1, 0, 0 },
-  {"xwchc",		2, 2, 0 },
-  {"xxtvarith",		1, 0, 0 },
-  {"xxtvcoder",		1, 0, 0 },
-  {NULL, 0, 0, 0}
-};
+/* Return the ID of the extension NAME, or RISCV_EXT_NONE if it is not in
+   riscv_supported_exts.  */
 
-static const struct riscv_supported_ext *riscv_all_supported_ext[] =
+static enum riscv_ext_id
+riscv_find_ext_id (const char *name)
 {
-  riscv_supported_std_ext,
-  riscv_supported_std_z_ext,
-  riscv_supported_std_s_ext,
-  riscv_supported_std_zxm_ext,
-  riscv_supported_vendor_x_ext,
-  NULL
-};
+  static htab_t htab;
+  const struct riscv_supported_ext *ext;
+  int id;
+
+  if (bfd_lock ())
+    {
+      if (htab == NULL)
+	{
+	  htab = htab_create_alloc (ARRAY_SIZE (riscv_supported_exts),
+				    riscv_supported_ext_hash,
+				    riscv_supported_ext_eq, NULL,
+				    xcalloc, free);
+	  for (id = RISCV_EXT_NONE + 1; id < RISCV_EXT_COUNT; id++)
+	    {
+	      ext = &riscv_supported_exts[id];
+	      *htab_find_slot_with_hash (htab, ext->name,
+					 htab_hash_string (ext->name),
+					 INSERT) = (void *) ext;
+	    }
+	}
+      ext = htab_find_with_hash (htab, name, htab_hash_string (name));
+      if (bfd_unlock ())
+	return ext != NULL ? ext - riscv_supported_exts : RISCV_EXT_NONE;
+    }
+
+  for (id = RISCV_EXT_NONE + 1; id < RISCV_EXT_COUNT; id++)
+    if (strcmp (riscv_supported_exts[id].name, name) == 0)
+      return id;
+  return RISCV_EXT_NONE;
+}
 
 /* ISA extension prefixed name class.  Must define them in parsing order.  */
 enum riscv_prefix_ext_class
@@ -1830,19 +1465,6 @@ riscv_get_prefix_class (const char *arch)
   return RV_ISA_CLASS_SINGLE;
 }
 
-/* Check KNOWN_EXTS to see if the EXT is supported.  */
-
-static bool
-riscv_known_prefixed_ext (const char *ext,
-			  const struct riscv_supported_ext *known_exts)
-{
-  size_t i;
-  for (i = 0; known_exts[i].name != NULL; ++i)
-    if (strcmp (ext, known_exts[i].name) == 0)
-      return true;
-  return false;
-}
-
 /* Check whether the prefixed extension is recognized or not.  Return
    true if recognized, otehrwise return false.  */
 
@@ -1853,11 +1475,9 @@ riscv_recognized_prefixed_ext (const char *ext)
   switch (class)
   {
   case RV_ISA_CLASS_Z:
-    return riscv_known_prefixed_ext (ext, riscv_supported_std_z_ext);
   case RV_ISA_CLASS_ZXM:
-    return riscv_known_prefixed_ext (ext, riscv_supported_std_zxm_ext);
   case RV_ISA_CLASS_S:
-    return riscv_known_prefixed_ext (ext, riscv_supported_std_s_ext);
+    return riscv_find_ext_id (ext) != RISCV_EXT_NONE;
   case RV_ISA_CLASS_X:
     /* Only the single x is unrecognized.  */
     if (strcmp (ext, "x") != 0)
@@ -2024,28 +1644,11 @@ riscv_get_default_ext_version (const char *name,
   if (name == NULL)
     return;
 
-  const struct riscv_supported_ext *table = NULL;
-  enum riscv_prefix_ext_class class = riscv_get_prefix_class (name);
-  switch (class)
+  enum riscv_ext_id id = riscv_find_ext_id (name);
+  if (id != RISCV_EXT_NONE)
     {
-    case RV_ISA_CLASS_ZXM: table = riscv_supported_std_zxm_ext; break;
-    case RV_ISA_CLASS_Z: table = riscv_supported_std_z_ext; break;
-    case RV_ISA_CLASS_S: table = riscv_supported_std_s_ext; break;
-    case RV_ISA_CLASS_X: table = riscv_supported_vendor_x_ext; break;
-    default:
-      table = riscv_supported_std_ext;
-    }
-
-  int i = 0;
-  while (table != NULL && table[i].name != NULL)
-    {
-      if (strcmp (table[i].name, name) == 0)
-	{
-	  *major_version = table[i].major_version;
-	  *minor_version = table[i].minor_version;
-	  return;
-	}
-      i++;
+      *major_version = riscv_supported_exts[id].major_version;
+      *minor_version = riscv_supported_exts[id].minor_version;
     }
 }
 
@@ -2086,6 +1689,18 @@ riscv_parse_add_subset (riscv_parse_subset_t *rps,
 
   riscv_add_subset (rps->subset_list, subset,
 		    major_version, minor_version);
+}
+
+/* Return the number of the subsets in SUBSET_LIST.  */
+
+static size_t
+riscv_subset_list_length (const riscv_subset_list_t *subset_list)
+{
+  size_t count = 0;
+  const riscv_subset_t *subset;
+  for (subset = subset_list->head; subset != NULL; subset = subset->next)
+    count++;
+  return count;
 }
 
 /* Release subset list.  */
@@ -2308,14 +1923,37 @@ riscv_update_subset1 (riscv_parse_subset_t *, const char *, bool);
 static void
 riscv_parse_add_implicit_subsets (riscv_parse_subset_t *rps)
 {
-  const struct riscv_implicit_subset *t = riscv_implicit_subsets;
-  for (; t->ext; t++)
+  /* Repeat, as an implied extension can imply more.  */
+  size_t count;
+  do
     {
-      riscv_subset_t *subset = NULL;
-      if (riscv_lookup_subset (rps->subset_list, t->ext, &subset)
-	&& t->check_func (rps, subset))
-      riscv_update_subset1 (rps, t->implicit_exts, true /* implicit */);
+      count = riscv_subset_list_length (rps->subset_list);
+
+      riscv_subset_t *subset;
+      for (subset = rps->subset_list->head; subset != NULL;
+	   subset = subset->next)
+	{
+	  enum riscv_ext_id ext = riscv_find_ext_id (subset->name);
+	  const enum riscv_ext_id *id;
+	  for (id = riscv_supported_exts[ext].implied_exts;
+	       *id != RISCV_EXT_NONE; id++)
+	    {
+	      const char *name = riscv_supported_exts[*id].name;
+	      riscv_subset_t *current;
+	      if (!riscv_lookup_subset (rps->subset_list, name, &current))
+		riscv_parse_add_subset (rps, name, RISCV_UNKNOWN_VERSION,
+					RISCV_UNKNOWN_VERSION,
+					true /* implicit */);
+	    }
+	}
+
+      const struct riscv_implicit_subset *t;
+      for (t = riscv_implicit_subsets; t->ext; t++)
+	if (riscv_lookup_subset (rps->subset_list, t->ext, &subset)
+	    && t->check_func (rps, subset))
+	  riscv_update_subset1 (rps, t->implicit_exts, true /* implicit */);
     }
+  while (count != riscv_subset_list_length (rps->subset_list));
 }
 
 /* Check extensions conflicts.  */
@@ -2471,28 +2109,13 @@ riscv_parse_check_conflicts (riscv_parse_subset_t *rps)
   return no_conflict;
 }
 
-/* Set the default subset list according to the default_enable field
-   of riscv_supported_*ext tables.  */
+/* Set the default subset list, which is g.  */
 
 static void
 riscv_set_default_arch (riscv_parse_subset_t *rps)
 {
-  unsigned long enable = EXT_DEFAULT;
-  int i, j;
-  for (i = 0; riscv_all_supported_ext[i] != NULL; i++)
-    {
-      const struct riscv_supported_ext *table = riscv_all_supported_ext[i];
-      for (j = 0; table[j].name != NULL; j++)
-	{
-	  bool implicit = false;
-	  if (strcmp (table[j].name, "g") == 0)
-	    implicit = true;
-	  if (table[j].default_enable & enable)
-	    riscv_parse_add_subset (rps, table[j].name,
-				    RISCV_UNKNOWN_VERSION,
-				    RISCV_UNKNOWN_VERSION, implicit);
-	}
-    }
+  riscv_parse_add_subset (rps, "g", RISCV_UNKNOWN_VERSION,
+			  RISCV_UNKNOWN_VERSION, true);
 }
 
 static bool
@@ -3680,23 +3303,21 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 void
 riscv_print_extensions (void)
 {
-  int i, j;
+  int id;
 
   printf ("All available -march extensions for RISC-V:");
 
-  for (i = 0; riscv_all_supported_ext[i] != NULL; i++)
+  for (id = RISCV_EXT_NONE + 1; id < RISCV_EXT_COUNT; id++)
     {
-      const struct riscv_supported_ext *exts = riscv_all_supported_ext[i];
-      for (j = 0; exts[j].name != NULL; j++)
-	{
-	  /* Unclear version information, skip.  */
-	  if (exts[j].major_version == RISCV_UNKNOWN_VERSION
-	      || exts[j].minor_version == RISCV_UNKNOWN_VERSION)
-	    continue;
+      const struct riscv_supported_ext *ext = &riscv_supported_exts[id];
 
-	  printf ("\n\t%-40s%d.%d", exts[j].name, exts[j].major_version,
-		  exts[j].minor_version);
-	}
+      /* Unclear version information, skip.  */
+      if (ext->major_version == RISCV_UNKNOWN_VERSION
+	  || ext->minor_version == RISCV_UNKNOWN_VERSION)
+	continue;
+
+      printf ("\n\t%-40s%d.%d", ext->name, ext->major_version,
+	      ext->minor_version);
     }
   printf ("\n");
 }

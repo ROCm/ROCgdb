@@ -528,6 +528,20 @@ static inline unsigned int riscv_insn_length (insn_t insn)
 	((REGNO == X_S0 || REGNO == X_S1) \
 	 || (REGNO >= X_S2 && REGNO <= X_S7))
 
+/* The ID of each extension in riscv-ext.def.  */
+enum riscv_ext_id
+{
+  /* Unknown extension, or the end of a list.  */
+  RISCV_EXT_NONE,
+
+#define DEFINE_RISCV_EXT(NAME, UPPER_NAME, MAJOR, MINOR, ...) \
+  RISCV_EXT_##UPPER_NAME,
+#include "riscv-ext.def"
+#undef DEFINE_RISCV_EXT
+
+  RISCV_EXT_COUNT
+};
+
 /* All RISC-V instructions belong to at least one of these classes.  */
 enum riscv_insn_class
 {

@@ -1,0 +1,27 @@
+/* RISC-V Andes vendor extension definitions.
+   Copyright (C) 2026 Free Software Foundation, Inc.
+
+   This file is part of GDB, GAS, and the GNU binutils.
+
+   GDB, GAS, and the GNU binutils are free software; you can redistribute
+   them and/or modify them under the terms of the GNU General Public
+   License as published by the Free Software Foundation; either version
+   3, or (at your option) any later version.
+
+   GDB, GAS, and the GNU binutils are distributed in the hope that they
+   will be useful, but WITHOUT ANY WARRANTY; without even the implied
+   warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See
+   the GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+   along with this program; see the file COPYING3. If not,
+   see <http://www.gnu.org/licenses/>.  */
+
+/* See riscv-ext.def for the format.  */
+
+DEFINE_RISCV_EXT (xandesbfhcvt, XANDESBFHCVT, 5, 0, RISCV_EXT_NONE)
+DEFINE_RISCV_EXT (xandesvbfhcvt, XANDESVBFHCVT, 5, 0, RISCV_EXT_NONE)
+DEFINE_RISCV_EXT (xandesvdot, XANDESVDOT, 5, 0, RISCV_EXT_NONE)
+DEFINE_RISCV_EXT (xandesvpackfph, XANDESVPACKFPH, 5, 0, RISCV_EXT_NONE)
+DEFINE_RISCV_EXT (xandesvsinth, XANDESVSINTH, 5, 0, RISCV_EXT_NONE)
+DEFINE_RISCV_EXT (xandesvsintload, XANDESVSINTLOAD, 5, 0, RISCV_EXT_NONE)
