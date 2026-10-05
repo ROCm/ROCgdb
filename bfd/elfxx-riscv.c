@@ -2587,6 +2587,24 @@ riscv_subset_supports (riscv_parse_subset_t *rps,
   return riscv_lookup_subset (rps->subset_list, feature, &subset);
 }
 
+static const char *const riscv_insn_class_exts[] =
+{
+#define DEFINE_RISCV_EXT(NAME, UPPER_NAME, MAJOR, MINOR, ...) \
+  [INSN_CLASS_##UPPER_NAME] = #NAME,
+#include "opcode/riscv-ext.def"
+#undef DEFINE_RISCV_EXT
+};
+
+/* Return the name for INSN_CLASS, or NULL.  */
+
+static const char *
+riscv_insn_class_ext (enum riscv_insn_class insn_class)
+{
+  if ((size_t) insn_class < ARRAY_SIZE (riscv_insn_class_exts))
+    return riscv_insn_class_exts[insn_class];
+  return NULL;
+}
+
 /* Each instuction is belonged to an instruction class INSN_CLASS_*.
    Call riscv_subset_supports to make sure if the instuction is valid.  */
 
@@ -2596,69 +2614,15 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
 {
   switch (insn_class)
     {
-    case INSN_CLASS_I:
-      return riscv_subset_supports (rps, "i");
-    case INSN_CLASS_ZICBOM:
-      return riscv_subset_supports (rps, "zicbom");
-    case INSN_CLASS_ZICBOP:
-      return riscv_subset_supports (rps, "zicbop");
-    case INSN_CLASS_ZICBOZ:
-      return riscv_subset_supports (rps, "zicboz");
-    case INSN_CLASS_ZIBI:
-      return riscv_subset_supports (rps, "zibi");
-    case INSN_CLASS_ZICOND:
-      return riscv_subset_supports (rps, "zicond");
-    case INSN_CLASS_ZICSR:
-      return riscv_subset_supports (rps, "zicsr");
-    case INSN_CLASS_ZIFENCEI:
-      return riscv_subset_supports (rps, "zifencei");
-    case INSN_CLASS_ZIHINTNTL:
-      return riscv_subset_supports (rps, "zihintntl");
     case INSN_CLASS_ZIHINTNTL_AND_ZCA:
       return riscv_subset_supports (rps, "zihintntl")
 	     && riscv_subset_supports (rps, "zca");
-    case INSN_CLASS_ZIHINTPAUSE:
-      return riscv_subset_supports (rps, "zihintpause");
-    case INSN_CLASS_ZIMOP:
-      return riscv_subset_supports (rps, "zimop");
-    case INSN_CLASS_ZICFISS:
-      return riscv_subset_supports (rps, "zicfiss");
     case INSN_CLASS_ZICFISS_AND_ZCMOP:
       return riscv_subset_supports (rps, "zicfiss")
 	     && riscv_subset_supports (rps, "zcmop");
-    case INSN_CLASS_ZICFILP:
-      return riscv_subset_supports (rps, "zicfilp");
-    case INSN_CLASS_M:
-      return riscv_subset_supports (rps, "m");
-    case INSN_CLASS_ZMMUL:
-      return riscv_subset_supports (rps, "zmmul");
-    case INSN_CLASS_ZAAMO:
-      return riscv_subset_supports (rps, "zaamo");
-    case INSN_CLASS_ZABHA:
-      return riscv_subset_supports (rps, "zabha");
-    case INSN_CLASS_ZACAS:
-      return riscv_subset_supports (rps, "zacas");
     case INSN_CLASS_ZABHA_AND_ZACAS:
       return (riscv_subset_supports (rps, "zabha")
 	      && riscv_subset_supports (rps, "zacas"));
-    case INSN_CLASS_ZALASR:
-      return riscv_subset_supports (rps, "zalasr");
-    case INSN_CLASS_ZALRSC:
-      return riscv_subset_supports (rps, "zalrsc");
-    case INSN_CLASS_ZAWRS:
-      return riscv_subset_supports (rps, "zawrs");
-    case INSN_CLASS_F:
-      return riscv_subset_supports (rps, "f");
-    case INSN_CLASS_D:
-      return riscv_subset_supports (rps, "d");
-    case INSN_CLASS_Q:
-      return riscv_subset_supports (rps, "q");
-    case INSN_CLASS_ZCA:
-      return riscv_subset_supports (rps, "zca");
-    case INSN_CLASS_ZCF:
-      return riscv_subset_supports (rps, "zcf");
-    case INSN_CLASS_ZCD:
-      return riscv_subset_supports (rps, "zcd");
     case INSN_CLASS_F_INX:
       return (riscv_subset_supports (rps, "f")
 	      || riscv_subset_supports (rps, "zfinx"));
@@ -2671,8 +2635,6 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
     case INSN_CLASS_ZFH_INX:
       return (riscv_subset_supports (rps, "zfh")
 	      || riscv_subset_supports (rps, "zhinx"));
-    case INSN_CLASS_ZFHMIN:
-      return riscv_subset_supports (rps, "zfhmin");
     case INSN_CLASS_ZFHMIN_INX:
       return (riscv_subset_supports (rps, "zfhmin")
 	      || riscv_subset_supports (rps, "zhinxmin"));
@@ -2686,10 +2648,6 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
 	       && riscv_subset_supports (rps, "q"))
 	      || (riscv_subset_supports (rps, "zhinxmin")
 		  && riscv_subset_supports (rps, "zqinx")));
-    case INSN_CLASS_ZFBFMIN:
-      return riscv_subset_supports (rps, "zfbfmin");
-    case INSN_CLASS_ZFA:
-      return riscv_subset_supports (rps, "zfa");
     case INSN_CLASS_D_AND_ZFA:
       return riscv_subset_supports (rps, "d")
 	     && riscv_subset_supports (rps, "zfa");
@@ -2703,39 +2661,15 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
       return (riscv_subset_supports (rps, "zfh")
 	      || riscv_subset_supports (rps, "zvfh"))
 	     && riscv_subset_supports (rps, "zfa");
-    case INSN_CLASS_ZBA:
-      return riscv_subset_supports (rps, "zba");
-    case INSN_CLASS_ZBB:
-      return riscv_subset_supports (rps, "zbb");
-    case INSN_CLASS_ZBC:
-      return riscv_subset_supports (rps, "zbc");
-    case INSN_CLASS_ZBS:
-      return riscv_subset_supports (rps, "zbs");
-    case INSN_CLASS_ZBKB:
-      return riscv_subset_supports (rps, "zbkb");
-    case INSN_CLASS_ZBKC:
-      return riscv_subset_supports (rps, "zbkc");
-    case INSN_CLASS_ZBKX:
-      return riscv_subset_supports (rps, "zbkx");
     case INSN_CLASS_ZBB_OR_ZBKB:
       return (riscv_subset_supports (rps, "zbb")
 	      || riscv_subset_supports (rps, "zbkb"));
     case INSN_CLASS_ZBC_OR_ZBKC:
       return (riscv_subset_supports (rps, "zbc")
 	      || riscv_subset_supports (rps, "zbkc"));
-    case INSN_CLASS_ZKND:
-      return riscv_subset_supports (rps, "zknd");
-    case INSN_CLASS_ZKNE:
-      return riscv_subset_supports (rps, "zkne");
-    case INSN_CLASS_ZKNH:
-      return riscv_subset_supports (rps, "zknh");
     case INSN_CLASS_ZKND_OR_ZKNE:
       return (riscv_subset_supports (rps, "zknd")
 	      || riscv_subset_supports (rps, "zkne"));
-    case INSN_CLASS_ZKSED:
-      return riscv_subset_supports (rps, "zksed");
-    case INSN_CLASS_ZKSH:
-      return riscv_subset_supports (rps, "zksh");
     case INSN_CLASS_V:
       return (riscv_subset_supports (rps, "v")
 	      || riscv_subset_supports (rps, "zve64x")
@@ -2748,55 +2682,15 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
 	      || riscv_subset_supports (rps, "zve64d")
 	      || riscv_subset_supports (rps, "zve64f")
 	      || riscv_subset_supports (rps, "zve32f"));
-    case INSN_CLASS_ZVABD:
-      return riscv_subset_supports (rps, "zvabd");
-    case INSN_CLASS_ZVBB:
-      return riscv_subset_supports (rps, "zvbb");
-    case INSN_CLASS_ZVBC:
-      return riscv_subset_supports (rps, "zvbc");
-    case INSN_CLASS_ZVFBFMIN:
-      return riscv_subset_supports (rps, "zvfbfmin");
-    case INSN_CLASS_ZVFBFWMA:
-      return riscv_subset_supports (rps, "zvfbfwma");
-    case INSN_CLASS_ZVFBDOTA32F:
-      return riscv_subset_supports (rps, "zvfbdota32f");
-    case INSN_CLASS_ZVFQWBDOTA8F:
-      return riscv_subset_supports (rps, "zvfqwbdota8f");
-    case INSN_CLASS_ZVFQWDOTA8F:
-      return riscv_subset_supports (rps, "zvfqwdota8f");
-    case INSN_CLASS_ZVFWBDOTA16BF:
-      return riscv_subset_supports (rps, "zvfwbdota16bf");
-    case INSN_CLASS_ZVFWDOTA16BF:
-      return riscv_subset_supports (rps, "zvfwdota16bf");
-    case INSN_CLASS_ZVKB:
-      return riscv_subset_supports (rps, "zvkb");
-    case INSN_CLASS_ZVKG:
-      return riscv_subset_supports (rps, "zvkg");
-    case INSN_CLASS_ZVKNED:
-      return riscv_subset_supports (rps, "zvkned");
     case INSN_CLASS_ZVKNHA_OR_ZVKNHB:
       return (riscv_subset_supports (rps, "zvknha")
 	      || riscv_subset_supports (rps, "zvknhb"));
-    case INSN_CLASS_ZVKSED:
-      return riscv_subset_supports (rps, "zvksed");
-    case INSN_CLASS_ZVKSH:
-      return riscv_subset_supports (rps, "zvksh");
-    case INSN_CLASS_ZVQWBDOTA8I:
-      return riscv_subset_supports (rps, "zvqwbdota8i");
-    case INSN_CLASS_ZVQWBDOTA16I:
-      return riscv_subset_supports (rps, "zvqwbdota16i");
     case INSN_CLASS_ZVQWBDOTA8I_OR_ZVQWBDOTA16I:
       return (riscv_subset_supports (rps, "zvqwbdota8i")
 	      || riscv_subset_supports (rps, "zvqwbdota16i"));
-    case INSN_CLASS_ZVQWDOTA8I:
-      return riscv_subset_supports (rps, "zvqwdota8i");
-    case INSN_CLASS_ZVQWDOTA16I:
-      return riscv_subset_supports (rps, "zvqwdota16i");
     case INSN_CLASS_ZVQWDOTA8I_OR_ZVQWDOTA16I:
       return (riscv_subset_supports (rps, "zvqwdota8i")
 	      || riscv_subset_supports (rps, "zvqwdota16i"));
-    case INSN_CLASS_ZCB:
-      return riscv_subset_supports (rps, "zcb");
     case INSN_CLASS_ZCB_AND_ZBB:
       return (riscv_subset_supports (rps, "zcb")
 	      && riscv_subset_supports (rps, "zbb"));
@@ -2806,118 +2700,21 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
     case INSN_CLASS_ZCB_AND_ZMMUL:
       return (riscv_subset_supports (rps, "zcb")
 	      && riscv_subset_supports (rps, "zmmul"));
-    case INSN_CLASS_ZCMOP:
-      return riscv_subset_supports (rps, "zcmop");
-    case INSN_CLASS_ZCMP:
-      return riscv_subset_supports (rps, "zcmp");
-    case INSN_CLASS_ZCMT:
-      return riscv_subset_supports (rps, "zcmt");
     case INSN_CLASS_SMCTR_OR_SSCTR:
       return (riscv_subset_supports (rps, "smctr")
 	      || riscv_subset_supports (rps, "ssctr"));
-    case INSN_CLASS_ZILSD:
-      return riscv_subset_supports (rps, "zilsd");
-    case INSN_CLASS_ZCLSD:
-      return riscv_subset_supports (rps, "zclsd");
-    case INSN_CLASS_SMRNMI:
-      return riscv_subset_supports (rps, "smrnmi");
-    case INSN_CLASS_SVINVAL:
-      return riscv_subset_supports (rps, "svinval");
     case INSN_CLASS_SVINVAL_AND_H:
       return (riscv_subset_supports (rps, "svinval")
 	      && riscv_subset_supports (rps, "h"));
-    case INSN_CLASS_H:
-      return riscv_subset_supports (rps, "h");
-    case INSN_CLASS_XANDESBFHCVT:
-      return riscv_subset_supports (rps, "xandesbfhcvt");
-    case INSN_CLASS_XANDESVBFHCVT:
-      return riscv_subset_supports (rps, "xandesvbfhcvt");
-    case INSN_CLASS_XANDESVSINTLOAD:
-      return riscv_subset_supports (rps, "xandesvsintload");
-    case INSN_CLASS_XANDESVPACKFPH:
-      return riscv_subset_supports (rps, "xandesvpackfph");
-    case INSN_CLASS_XANDESVDOT:
-      return riscv_subset_supports (rps, "xandesvdot");
-    case INSN_CLASS_XANDESVSINTH:
-      return riscv_subset_supports (rps, "xandesvsinth");
-    case INSN_CLASS_XCVALU:
-      return riscv_subset_supports (rps, "xcvalu");
-    case INSN_CLASS_XCVBI:
-      return riscv_subset_supports (rps, "xcvbi");
-    case INSN_CLASS_XCVBITMANIP:
-      return riscv_subset_supports (rps, "xcvbitmanip");
-    case INSN_CLASS_XCVELW:
-      return riscv_subset_supports (rps, "xcvelw");
-    case INSN_CLASS_XCVMAC:
-      return riscv_subset_supports (rps, "xcvmac");
-    case INSN_CLASS_XCVMEM:
-      return riscv_subset_supports (rps, "xcvmem");
-    case INSN_CLASS_XCVSIMD:
-      return riscv_subset_supports (rps, "xcvsimd");
-    case INSN_CLASS_XTHEADBA:
-      return riscv_subset_supports (rps, "xtheadba");
-    case INSN_CLASS_XTHEADBB:
-      return riscv_subset_supports (rps, "xtheadbb");
-    case INSN_CLASS_XTHEADBS:
-      return riscv_subset_supports (rps, "xtheadbs");
-    case INSN_CLASS_XTHEADCMO:
-      return riscv_subset_supports (rps, "xtheadcmo");
-    case INSN_CLASS_XTHEADCONDMOV:
-      return riscv_subset_supports (rps, "xtheadcondmov");
-    case INSN_CLASS_XTHEADFMEMIDX:
-      return riscv_subset_supports (rps, "xtheadfmemidx");
-    case INSN_CLASS_XTHEADFMV:
-      return riscv_subset_supports (rps, "xtheadfmv");
-    case INSN_CLASS_XTHEADINT:
-      return riscv_subset_supports (rps, "xtheadint");
-    case INSN_CLASS_XTHEADMAC:
-      return riscv_subset_supports (rps, "xtheadmac");
-    case INSN_CLASS_XTHEADMEMIDX:
-      return riscv_subset_supports (rps, "xtheadmemidx");
-    case INSN_CLASS_XTHEADMEMPAIR:
-      return riscv_subset_supports (rps, "xtheadmempair");
-    case INSN_CLASS_XTHEADSYNC:
-      return riscv_subset_supports (rps, "xtheadsync");
-    case INSN_CLASS_XTHEADVECTOR:
-      return riscv_subset_supports (rps, "xtheadvector");
-    case INSN_CLASS_XTHEADVDOT:
-      return riscv_subset_supports (rps, "xtheadvdot");
-    case INSN_CLASS_XXTVARITH:
-      return riscv_subset_supports (rps, "xxtvarith");
-    case INSN_CLASS_XXTVCODER:
-      return riscv_subset_supports (rps, "xxtvcoder");
-    case INSN_CLASS_XTHEADZVAMO:
-      return riscv_subset_supports (rps, "xtheadzvamo");
-    case INSN_CLASS_XVENTANACONDOPS:
-      return riscv_subset_supports (rps, "xventanacondops");
-    case INSN_CLASS_XSFVCP:
-      return riscv_subset_supports (rps, "xsfvcp");
-    case INSN_CLASS_XSFCEASE:
-      return riscv_subset_supports (rps, "xsfcease");
-    case INSN_CLASS_XSFVQMACCQOQ:
-      return riscv_subset_supports (rps, "xsfvqmaccqoq");
-    case INSN_CLASS_XSFVQMACCDOD:
-      return riscv_subset_supports (rps, "xsfvqmaccdod");
-    case INSN_CLASS_XSFVFNRCLIPXFQF:
-      return riscv_subset_supports (rps, "xsfvfnrclipxfqf");
-    case INSN_CLASS_XMIPSCBOP:
-      return riscv_subset_supports (rps, "xmipscbop");
-    case INSN_CLASS_XMIPSCMOV:
-      return riscv_subset_supports (rps, "xmipscmov");
-    case INSN_CLASS_XMIPSEXECTL:
-      return riscv_subset_supports (rps, "xmipsexectl");
-    case INSN_CLASS_XMIPSLSP:
-      return riscv_subset_supports (rps, "xmipslsp");
-    case INSN_CLASS_XSMTVDOT:
-      return riscv_subset_supports (rps, "xsmtvdot");
-    case INSN_CLASS_XSMTVDOTII:
-      return riscv_subset_supports (rps, "xsmtvdotii");
     case INSN_CLASS_XSMTVDOT_OR_XSMTVDOTII:
       return (riscv_subset_supports (rps, "xsmtvdot")
 	      || riscv_subset_supports (rps, "xsmtvdotii"));
-    case INSN_CLASS_XWCHC:
-      return riscv_subset_supports (rps, "xwchc");
     default:
+      {
+	const char *ext = riscv_insn_class_ext (insn_class);
+	if (ext != NULL)
+	  return riscv_subset_supports (rps, ext);
+      }
       rps->error_handler
         (_("internal: unreachable INSN_CLASS_*"));
       return false;
@@ -2933,24 +2730,6 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 {
   switch (insn_class)
     {
-    case INSN_CLASS_I:
-      return "i";
-    case INSN_CLASS_ZICBOM:
-      return "zicbom";
-    case INSN_CLASS_ZICBOP:
-      return "zicbop";
-    case INSN_CLASS_ZICBOZ:
-      return "zicboz";
-    case INSN_CLASS_ZIBI:
-      return "zibi";
-    case INSN_CLASS_ZICOND:
-      return "zicond";
-    case INSN_CLASS_ZICSR:
-      return "zicsr";
-    case INSN_CLASS_ZIFENCEI:
-      return "zifencei";
-    case INSN_CLASS_ZICFISS:
-      return "zicfiss";
     case INSN_CLASS_ZICFISS_AND_ZCMOP:
       if (!riscv_subset_supports (rps, "zicfiss"))
 	{
@@ -2960,10 +2739,6 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 	    return "zicfiss";
 	}
       return "zcmop";
-    case INSN_CLASS_ZICFILP:
-      return "zicfilp";
-    case INSN_CLASS_ZIHINTNTL:
-      return "zihintntl";
     case INSN_CLASS_ZIHINTNTL_AND_ZCA:
       if (!riscv_subset_supports (rps, "zihintntl"))
 	{
@@ -2974,20 +2749,8 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 	}
       else
 	return _("c' or `zca");
-    case INSN_CLASS_ZIHINTPAUSE:
-      return "zihintpause";
-    case INSN_CLASS_ZIMOP:
-      return "zimop";
-    case INSN_CLASS_M:
-      return "m";
     case INSN_CLASS_ZMMUL:
       return _ ("m' or `zmmul");
-    case INSN_CLASS_ZAAMO:
-      return "zaamo";
-    case INSN_CLASS_ZABHA:
-      return "zabha";
-    case INSN_CLASS_ZACAS:
-      return "zacas";
     case INSN_CLASS_ZABHA_AND_ZACAS:
       if (!riscv_subset_supports (rps, "zabha"))
 	{
@@ -2997,18 +2760,6 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 	    return "zabha";
 	}
       return "zacas";
-    case INSN_CLASS_ZALASR:
-      return "zalasr";
-    case INSN_CLASS_ZALRSC:
-      return "zalrsc";
-    case INSN_CLASS_ZAWRS:
-      return "zawrs";
-    case INSN_CLASS_F:
-      return "f";
-    case INSN_CLASS_D:
-      return "d";
-    case INSN_CLASS_Q:
-      return "q";
     case INSN_CLASS_ZCA:
       return _("c' or `zca");
     case INSN_CLASS_ZCF:
@@ -3023,8 +2774,6 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
       return _("q' or `zqinx");
     case INSN_CLASS_ZFH_INX:
       return _("zfh' or `zhinx");
-    case INSN_CLASS_ZFHMIN:
-      return "zfhmin";
     case INSN_CLASS_ZFHMIN_INX:
       return _("zfhmin' or `zhinxmin");
     case INSN_CLASS_ZFHMIN_AND_D_INX:
@@ -3049,10 +2798,6 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 	return "zhinxmin";
       else
 	return _("zfhmin' and `q', or `zhinxmin' and `zqinx");
-    case INSN_CLASS_ZFBFMIN:
-      return "zfbfmin";
-    case INSN_CLASS_ZFA:
-      return "zfa";
     case INSN_CLASS_D_AND_ZFA:
       if (!riscv_subset_supports (rps, "d")
 	  && !riscv_subset_supports (rps, "zfa"))
@@ -3088,110 +2833,32 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 	}
       else
 	return _("zfh' or `zvfh");
-    case INSN_CLASS_ZBA:
-      return "zba";
-    case INSN_CLASS_ZBB:
-      return "zbb";
-    case INSN_CLASS_ZBC:
-      return "zbc";
-    case INSN_CLASS_ZBS:
-      return "zbs";
-    case INSN_CLASS_ZBKB:
-      return "zbkb";
-    case INSN_CLASS_ZBKC:
-      return "zbkc";
-    case INSN_CLASS_ZBKX:
-      return "zbkx";
     case INSN_CLASS_ZBB_OR_ZBKB:
       return _("zbb' or `zbkb");
     case INSN_CLASS_ZBC_OR_ZBKC:
       return _("zbc' or `zbkc");
-    case INSN_CLASS_ZKND:
-      return "zknd";
-    case INSN_CLASS_ZKNE:
-      return "zkne";
-    case INSN_CLASS_ZKNH:
-      return "zknh";
     case INSN_CLASS_ZKND_OR_ZKNE:
       return _("zknd' or `zkne");
-    case INSN_CLASS_ZKSED:
-      return "zksed";
-    case INSN_CLASS_ZKSH:
-      return "zksh";
     case INSN_CLASS_V:
       return _("v' or `zve64x' or `zve32x");
     case INSN_CLASS_ZVE64X:
       return _("v' or `zve64x");
     case INSN_CLASS_ZVEF:
       return _("v' or `zve64d' or `zve64f' or `zve32f");
-    case INSN_CLASS_ZVABD:
-      return _("zvabd");
-    case INSN_CLASS_ZVBB:
-      return _("zvbb");
-    case INSN_CLASS_ZVBC:
-      return _("zvbc");
-    case INSN_CLASS_ZVFBFMIN:
-      return "zvfbfmin";
-    case INSN_CLASS_ZVFBFWMA:
-      return "zvfbfwma";
-    case INSN_CLASS_ZVFBDOTA32F:
-      return "zvfbdota32f";
-    case INSN_CLASS_ZVFQWBDOTA8F:
-      return "zvfqwbdota8f";
-    case INSN_CLASS_ZVFQWDOTA8F:
-      return "zvfqwdota8f";
-    case INSN_CLASS_ZVFWBDOTA16BF:
-      return "zvfwbdota16bf";
-    case INSN_CLASS_ZVFWDOTA16BF:
-      return "zvfwdota16bf";
-    case INSN_CLASS_ZVKB:
-      return _("zvkb");
-    case INSN_CLASS_ZVKG:
-      return _("zvkg");
-    case INSN_CLASS_ZVKNED:
-      return _("zvkned");
     case INSN_CLASS_ZVKNHA_OR_ZVKNHB:
       return _("zvknha' or `zvknhb");
-    case INSN_CLASS_ZVKSED:
-      return _("zvksed");
-    case INSN_CLASS_ZVKSH:
-      return _("zvksh");
-    case INSN_CLASS_ZVQWBDOTA8I:
-      return "zvqwbdota8i";
-    case INSN_CLASS_ZVQWBDOTA16I:
-      return "zvqwbdota16i";
     case INSN_CLASS_ZVQWBDOTA8I_OR_ZVQWBDOTA16I:
       return _("zvqwbdota8i' or `zvqwbdota16i");
-    case INSN_CLASS_ZVQWDOTA8I:
-      return "zvqwdota8i";
-    case INSN_CLASS_ZVQWDOTA16I:
-      return "zvqwdota16i";
     case INSN_CLASS_ZVQWDOTA8I_OR_ZVQWDOTA16I:
       return _("zvqwdota8i' or `zvqwdota16i");
-    case INSN_CLASS_ZCB:
-      return "zcb";
     case INSN_CLASS_ZCB_AND_ZBA:
       return _("zcb' and `zba");
     case INSN_CLASS_ZCB_AND_ZBB:
       return _("zcb' and `zbb");
     case INSN_CLASS_ZCB_AND_ZMMUL:
       return _("zcb' and `zmmul', or `zcb' and `m");
-    case INSN_CLASS_ZCMOP:
-      return "zcmop";
-    case INSN_CLASS_ZCMP:
-      return "zcmp";
-    case INSN_CLASS_ZCMT:
-      return "zcmt";
     case INSN_CLASS_SMCTR_OR_SSCTR:
       return _("smctr' or `ssctr");
-    case INSN_CLASS_ZILSD:
-     return "zilsd";
-    case INSN_CLASS_ZCLSD:
-      return "zclsd";
-    case INSN_CLASS_SMRNMI:
-      return "smrnmi";
-    case INSN_CLASS_SVINVAL:
-      return "svinval";
     case INSN_CLASS_SVINVAL_AND_H:
       if (!riscv_subset_supports (rps, "svinval"))
 	{
@@ -3201,97 +2868,14 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
 	    return "svinval";
 	}
       return "h";
-    case INSN_CLASS_H:
-      return _("h");
-    case INSN_CLASS_XANDESBFHCVT:
-      return "xandesbfhcvt";
-    case INSN_CLASS_XANDESVBFHCVT:
-      return "xandesvbfhcvt";
-    case INSN_CLASS_XANDESVDOT:
-      return "xandesvdot";
-    case INSN_CLASS_XANDESVPACKFPH:
-      return "xandesvpackfph";
-    case INSN_CLASS_XANDESVSINTH:
-      return "xandesvsinth";
-    case INSN_CLASS_XANDESVSINTLOAD:
-      return "xandesvsintload";
-    case INSN_CLASS_XCVALU:
-      return "xcvalu";
-    case INSN_CLASS_XCVBI:
-      return "xcvbi";
-    case INSN_CLASS_XCVBITMANIP:
-      return "xcvbitmanip";
-    case INSN_CLASS_XCVELW:
-      return "xcvelw";
-    case INSN_CLASS_XCVMAC:
-      return "xcvmac";
-    case INSN_CLASS_XCVMEM:
-      return "xcvmem";
-    case INSN_CLASS_XCVSIMD:
-      return "xcvsimd";
-    case INSN_CLASS_XMIPSCBOP:
-      return "xmipscbop";
-    case INSN_CLASS_XMIPSCMOV:
-      return "xmipscmov";
-    case INSN_CLASS_XMIPSEXECTL:
-      return "xmipsexectl";
-    case INSN_CLASS_XMIPSLSP:
-      return "xmipslsp";
-    case INSN_CLASS_XSFCEASE:
-      return "xsfcease";
-    case INSN_CLASS_XSFVCP:
-      return "xsfvcp";
-    case INSN_CLASS_XSFVFNRCLIPXFQF:
-      return "xsfvfnrclipxfqf";
-    case INSN_CLASS_XSFVQMACCDOD:
-      return "xsfvqmaccdod";
-    case INSN_CLASS_XSFVQMACCQOQ:
-      return "xsfvqmaccqoq";
-    case INSN_CLASS_XSMTVDOT:
-      return "xsmtvdot";
-    case INSN_CLASS_XSMTVDOTII:
-      return "xsmtvdotii";
     case INSN_CLASS_XSMTVDOT_OR_XSMTVDOTII:
       return _("xsmtvdot' or `xsmtvdotii");
-    case INSN_CLASS_XTHEADBA:
-      return "xtheadba";
-    case INSN_CLASS_XTHEADBB:
-      return "xtheadbb";
-    case INSN_CLASS_XTHEADBS:
-      return "xtheadbs";
-    case INSN_CLASS_XTHEADCMO:
-      return "xtheadcmo";
-    case INSN_CLASS_XTHEADCONDMOV:
-      return "xtheadcondmov";
-    case INSN_CLASS_XTHEADFMEMIDX:
-      return "xtheadfmemidx";
-    case INSN_CLASS_XTHEADFMV:
-      return "xtheadfmv";
-    case INSN_CLASS_XTHEADINT:
-      return "xtheadint";
-    case INSN_CLASS_XTHEADMAC:
-      return "xtheadmac";
-    case INSN_CLASS_XTHEADMEMIDX:
-      return "xtheadmemidx";
-    case INSN_CLASS_XTHEADMEMPAIR:
-      return "xtheadmempair";
-    case INSN_CLASS_XTHEADSYNC:
-      return "xtheadsync";
-    case INSN_CLASS_XTHEADVDOT:
-      return "xtheadvdot";
-    case INSN_CLASS_XTHEADVECTOR:
-      return "xtheadvector";
-    case INSN_CLASS_XTHEADZVAMO:
-      return "xtheadzvamo";
-    case INSN_CLASS_XVENTANACONDOPS:
-      return "xventanacondops";
-    case INSN_CLASS_XWCHC:
-      return "xwchc";
-    case INSN_CLASS_XXTVARITH:
-      return "xxtvarith";
-    case INSN_CLASS_XXTVCODER:
-      return "xxtvcoder";
     default:
+      {
+	const char *ext = riscv_insn_class_ext (insn_class);
+	if (ext != NULL)
+	  return ext;
+      }
       rps->error_handler
         (_("internal: unreachable INSN_CLASS_*"));
       return NULL;

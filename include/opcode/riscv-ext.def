@@ -19,7 +19,8 @@
 
 /* DEFINE_RISCV_EXT (NAME, UPPER_NAME, MAJOR, MINOR, IMPLIED...)
 
-   UPPER_NAME is NAME in upper case.  It gives RISCV_EXT_<UPPER_NAME>.
+   UPPER_NAME is NAME in upper case.  It gives RISCV_EXT_<UPPER_NAME> and
+   INSN_CLASS_<UPPER_NAME>.
    MAJOR and MINOR are the default version.
    IMPLIED is a list of RISCV_EXT_* in any order, or RISCV_EXT_NONE.
    Implications that need a check go to riscv_implicit_subsets in
