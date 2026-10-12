@@ -411,11 +411,10 @@ pdc_read_regs (pthdb_user_t user_current_pid,
 	       unsigned long long flags,
 	       pthdb_context_t *context)
 {
-  /* This function doesn't appear to be used, so we could probably
-   just return 0 here.  HOWEVER, if it is not defined, the OS will
-   complain and several thread debug functions will fail.  In case
-   this is needed, I have implemented what I think it should do,
-   however this code is untested.  */
+  /* This function does not appear to be called during normal debugging,
+     but it must be registered: if the callback is absent the OS refuses
+     to initialise the pthdb session and several thread-debug functions
+     fail.  */
 
   uint64_t gprs64[ppc_num_gprs];
   uint32_t gprs32[ppc_num_gprs];
@@ -443,7 +442,8 @@ pdc_read_regs (pthdb_user_t user_current_pid,
 	{
 	  if (!ptrace64aix (PTT_READ_GPRS, tid, (long long) gprs32, 0, NULL))
 	    memset (gprs32, 0, sizeof (gprs32));
-	  memcpy (context->gpr, gprs32, sizeof (gprs32));
+	  for (int i = 0; i < ppc_num_gprs; i++)
+	    context->gpr[i] = gprs32[i];
 	}
     }
 
@@ -468,7 +468,15 @@ pdc_read_regs (pthdb_user_t user_current_pid,
 	{
 	  if (!ptrace64aix (PTT_READ_SPRS, tid, (long long) &sprs32, 0, NULL))
 	    memset (&sprs32, 0, sizeof (sprs32));
-	  memcpy (&context->msr, &sprs32, sizeof (sprs32));
+	  context->iar = sprs32.pt_iar;
+	  context->msr = sprs32.pt_msr;
+	  context->cr = sprs32.pt_cr;
+	  context->lr = sprs32.pt_lr;
+	  context->ctr = sprs32.pt_ctr;
+	  context->xer = sprs32.pt_xer;
+	  context->fpscr = sprs32.pt_fpscr;
+	  context->fpscrx = sprs32.pt_fpscrx;
+	  context->mq = sprs32.pt_mq;
 	}
     }
 
@@ -502,11 +510,13 @@ pdc_write_regs (pthdb_user_t user_current_pid,
 		unsigned long long flags,
 		pthdb_context_t *context)
 {
-  /* This function doesn't appear to be used, so we could probably
-     just return 0 here.  HOWEVER, if it is not defined, the OS will
-     complain and several thread debug functions will fail.  In case
-     this is needed, I have implemented what I think it should do,
-     however this code is untested.  */
+  /* This function does not appear to be called during normal debugging,
+     but it must be registered: if the callback is absent the OS refuses
+     to initialise the pthdb session and several thread-debug functions
+     fail.  */
+
+  struct aix_thread_variables *data;
+  data = get_thread_data_helper_for_pid (user_current_pid);
 
   if (debug_aix_thread)
     gdb_printf (gdb_stdlog, "pdc_write_regs tid=%d flags=%s\n",
@@ -514,7 +524,17 @@ pdc_write_regs (pthdb_user_t user_current_pid,
 
   /* General-purpose registers.  */
   if (flags & PTHDB_FLAG_GPRS)
-    ptrace64aix (PTT_WRITE_GPRS, tid, (long long) context->gpr, 0, NULL);
+    {
+      if (data->arch64)
+	ptrace64aix (PTT_WRITE_GPRS, tid, (long long) context->gpr, 0, NULL);
+      else
+	{
+	  uint32_t gprs32[ppc_num_gprs];
+	  for (int i = 0; i < ppc_num_gprs; i++)
+	    gprs32[i] = context->gpr[i];
+	  ptrace64aix (PTT_WRITE_GPRS, tid, (long long) gprs32, 0, NULL);
+	}
+    }
 
   /* Floating-point registers.  */
   if (flags & PTHDB_FLAG_FPRS)
@@ -522,7 +542,28 @@ pdc_write_regs (pthdb_user_t user_current_pid,
 
   /* Special-purpose registers.  */
   if (flags & PTHDB_FLAG_SPRS)
-    ptrace64aix (PTT_WRITE_SPRS, tid, (long long) &context->msr, 0, NULL);
+    {
+      if (data->arch64)
+	ptrace64aix (PTT_WRITE_SPRS, tid, (long long) &context->msr, 0, NULL);
+      else
+	{
+	  struct ptsprs sprs32;
+
+	  /* Pre-fetch so the reserved fields are preserved.  */
+	  if (!ptrace64aix (PTT_READ_SPRS, tid, (long long) &sprs32, 0, NULL))
+	    memset (&sprs32, 0, sizeof (sprs32));
+	  sprs32.pt_iar = context->iar;
+	  sprs32.pt_msr = context->msr;
+	  sprs32.pt_cr = context->cr;
+	  sprs32.pt_lr = context->lr;
+	  sprs32.pt_ctr = context->ctr;
+	  sprs32.pt_xer = context->xer;
+	  sprs32.pt_fpscr = context->fpscr;
+	  sprs32.pt_fpscrx = context->fpscrx;
+	  sprs32.pt_mq = context->mq;	/* MQ is legacy; present in ptsprs.  */
+	  ptrace64aix (PTT_WRITE_SPRS, tid, (long long) &sprs32, 0, NULL);
+	}
+    }
 
   /* vector registers.  */
   if (__power_vmx () && (flags & PTHDB_FLAG_REGS))
