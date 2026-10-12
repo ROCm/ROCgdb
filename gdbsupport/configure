@@ -11423,7 +11423,6 @@ fi
     pipe \
     pipe2 \
     poll \
-    ptrace64 \
     sbrk \
     setns \
     setpgid \
