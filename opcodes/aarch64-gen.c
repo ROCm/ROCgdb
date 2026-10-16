@@ -685,12 +685,20 @@ print_find_real_opcode (const opcode_node *table, int num)
     {
       const opcode_node *real = table + i;
       const opcode_node *alias = real->next;
+      bool used = false;
       for (; alias; alias = alias->next)
-	printf ("    case %s:\n",
-		opcode_node_labels[real_index (alias->index)]);
-      printf ("      value = %s;\n",
-	      opcode_node_labels[real_index (real->index)]);
-      printf ("      break;\n");
+	if (get_aarch64_opcode (alias)->flags & F_CONV)
+	  {
+	    printf ("    case %s:\n",
+		    opcode_node_labels[real_index (alias->index)]);
+	    used = true;
+	  }
+      if (used)
+	{
+	  printf ("      value = %s;\n",
+		  opcode_node_labels[real_index (real->index)]);
+	  printf ("      break;\n");
+	}
     }
 
   printf ("    default: return NULL;\n");
