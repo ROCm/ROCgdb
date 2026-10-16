@@ -1299,4 +1299,5 @@ run_dump_test "non-contiguous-arm7"
 if { [check_shared_lib_support] } {
     run_dump_test "thumb-plt"
     run_dump_test "thumb-plt-got"
+    run_dump_test "thumb-plt-size"
 }
