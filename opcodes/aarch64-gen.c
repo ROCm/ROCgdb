@@ -95,21 +95,16 @@ get_aarch64_opcode (const opcode_node *opcode_node)
 
 static bool iclass_has_subclasses_p[last_iclass + 1];
 
+/* Verify various properties of the opcode table.  This allows some errors to
+   be detected at build time.  */
 static void
-read_table (void)
+validate_table (void)
 {
   const struct aarch64_opcode *ent = aarch64_opcode_table;
-  opcode_node **new_ent;
-  unsigned int index = 0;
   unsigned int errors = 0;
 
   if (!ent->name)
     return;
-
-  new_ent = &opcode_nodes_head.next;
-
-  while (*new_ent)
-    new_ent = &(*new_ent)->next;
 
   do
     {
@@ -124,12 +119,6 @@ read_table (void)
 	 opcode is a programmer friendly pseudo instruction available only in
 	 the assembly code (thus will not show up in the disassembly).  */
       assert (!pseudo_opcode_p (ent) || alias_opcode_p (ent));
-      /* Skip alias (inc. pseudo) opcode.  */
-      if (alias_opcode_p (ent))
-	{
-	  index++;
-	  continue;
-	}
 
       /* Check tied_operand against operands[].  */
       for (unsigned int i = 1; i < ARRAY_SIZE (ent->operands); ++i)
@@ -202,12 +191,6 @@ read_table (void)
 
       if (ent->flags & F_SUBCLASS)
 	iclass_has_subclasses_p[ent->iclass] = true;
-
-      *new_ent = new_opcode_node ();
-      (*new_ent)->opcode = ent->opcode;
-      (*new_ent)->mask = ent->mask;
-      (*new_ent)->index = index++;
-      new_ent = &((*new_ent)->next);
     } while ((++ent)->name);
 
   ent = aarch64_opcode_table;
@@ -230,6 +213,39 @@ read_table (void)
       fprintf (stderr, "%u errors, exiting\n", errors);
       xexit (3);
     }
+}
+
+/* Create a linked list of opcode table entries.  */
+static void
+read_table (void)
+{
+  const struct aarch64_opcode *ent = aarch64_opcode_table;
+  opcode_node **new_ent;
+  unsigned int index = 0;
+
+  if (!ent->name)
+    return;
+
+  new_ent = &opcode_nodes_head.next;
+
+  while (*new_ent)
+    new_ent = &(*new_ent)->next;
+
+  do
+    {
+      /* Skip alias (inc. pseudo) opcode.  */
+      if (alias_opcode_p (ent))
+	{
+	  index++;
+	  continue;
+	}
+
+      *new_ent = new_opcode_node ();
+      (*new_ent)->opcode = ent->opcode;
+      (*new_ent)->mask = ent->mask;
+      (*new_ent)->index = index++;
+      new_ent = &((*new_ent)->next);
+    } while ((++ent)->name);
 }
 
 static inline void
@@ -432,17 +448,6 @@ divide_table (void)
   struct bittree *bittree = new_bittree_node ();
   divide_table_1 (bittree, opcode_nodes_head.next);
   return bittree;
-}
-
-/* Read in all of the tables, create the decoding decision tree and return
-   the tree root.  */
-static struct bittree *
-initialize_decoder_tree (void)
-{
-  read_table ();
-  if (debug)
-    print_opcode_nodes ();
-  return divide_table ();
 }
 
 static void __attribute__ ((format (printf, 2, 3)))
@@ -1377,11 +1382,7 @@ main (int argc, char **argv)
       xexit (2);
     }
 
-  struct bittree *decoder_tree;
-
-  decoder_tree = initialize_decoder_tree ();
-  if (debug)
-    print_divide_result (decoder_tree);
+  validate_table ();
 
   label_opcode_nodes ();
 
@@ -1423,6 +1424,13 @@ main (int argc, char **argv)
   /* Generate opcode entry lookup for the disassembler.  */
   if (gen_disassembler_p)
     {
+      read_table ();
+      if (debug)
+	print_opcode_nodes ();
+      struct bittree *decoder_tree = divide_table ();
+      if (debug)
+	print_divide_result (decoder_tree);
+
       print_decision_tree (decoder_tree);
       print_find_next_opcode (decoder_tree);
       release_resource_decoder_tree (decoder_tree);
