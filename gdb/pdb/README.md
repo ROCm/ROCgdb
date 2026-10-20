@@ -92,6 +92,31 @@ something DWARF gives a reader for free:
 A record becomes a GDB type only when something asks for it - printing a
 variable, running `ptype`, or setting a breakpoint on a method.
 
+### IPI stream (stream 4)
+
+The IPI (Id Program Information) stream layout is identical to the TPI but it
+is used to describe various symbols by their name.  E.g. which function this
+is, which source file it came from, which compiler invocation produced it.
+
+While the linker can merge the same types from various object files into one
+TPI type, the names would defeat that comparison, so everything that is a name
+rather than a shape was moved out into a second stream.
+
+What it holds that matters to a debugger:
+
+- **A function's identity** - its name and the type index of its signature.
+  The record of a free function (`LF_FUNC_ID`) also records the function's
+  namespace.  The record of a member function (`LF_MFUNC_ID`) also records the
+  function's class.
+- **Strings** - a string record (`LF_STRING_ID`) holds one string, such as a
+  namespace name or a file path.  A long string is split into parts: its
+  record also points to a list of other string records (`LF_SUBSTR_LIST`)
+  that hold the other parts.
+- **Build information** - compiler executable, working directory, source file,
+  output PDB, and the full command line.
+- **Where a type was declared** - the source file and line of a class or
+  struct definition.
+
 ### Module Streams
 
 Module streams contain the debug information for individual modules (object
@@ -229,8 +254,8 @@ Initialization then loads the PDB in this order:
    report as loaded.
 3. Parse the DBI stream: module headers and the stream indices for the symbol,
    GSI and PSGSI streams.
-4. Index the TPI (types) stream.  Records are indexed but not resolved; a
-   type is built the first time a symbol references it.
+4. Index the TPI (types) and IPI (ids) streams.  Records are indexed but not
+   resolved; a type is built the first time a symbol references it.
 5. Read PE section addresses from BFD, used to relocate section:offset pairs
    into real addresses.
 6. Build minimal symbols from the public symbol stream.
@@ -273,10 +298,7 @@ stops at a depth of 1000 with an unsupported type.
   line, stepping and `list`.  MSYS2 paths are converted to Windows paths.
 - Functions (`S_GPROC32`, `S_LPROC32`, `S_THUNK32`) with their address
   ranges, and function types built from built-in types (`LF_PROCEDURE`,
-  `LF_ARGLIST`).  A function recorded by id (`S_GPROC32_ID`,
-  `S_LPROC32_ID`) loses its type, which shows as `void`.  lld-link writes
-  `S_GPROC32`/`S_LPROC32` with the signature in the PDB for the `_ID`
-  records clang-cl and cl put in an object.
+  `LF_ARGLIST`).
 - `maintenance info pdb-loaded-files`.
 - The PDB is also looked for in each `debug-file-directory` entry, in the
   directories that `_NT_ALT_SYMBOL_PATH` and `_NT_SYMBOL_PATH` list, and on a
@@ -287,12 +309,24 @@ stops at a depth of 1000 with an unsupported type.
 - Pointers, references and pointers to members (`LF_POINTER`), `const` and
   `volatile` (`LF_MODIFIER`), arrays (`LF_ARRAY`) and bit-fields
   (`LF_BITFIELD`).  `maintenance info pdb-types`.
+- The IPI stream: a procedure recorded by id (`S_GPROC32_ID`,
+  `S_LPROC32_ID`) takes its type from `LF_FUNC_ID` or `LF_MFUNC_ID`; when
+  the IPI has no record for its id, its type is lost and shows as `void`.
+  lld-link writes `S_GPROC32`/`S_LPROC32` with the signature in the PDB
+  for the `_ID` records clang-cl and cl put in an object.  A module's
+  compunit is named after its source file (`LF_BUILDINFO`) and records the
+  compiler
+  (`S_COMPILE2`, `S_COMPILE3`).
 
 ## Memory Allocations
 
 Most of the allocations use the objfile obstack.
 
-Non obstack allocations:
+The TPI and IPI index ranges are checked before anything is allocated for
+them: they must start at 0x1000, be ordered, and hold no more records than
+their record bytes can.
+
+Non-obstack allocations:
 
 - `pdb_per_objfile` - registered via `registry<objfile>::key`, deleted
   with the objfile.
@@ -348,7 +382,9 @@ tree.  These details are easy to get wrong and are handled here:
   At one address an end marker goes first, since buildsym drops the rows at
   an end marker's address: Microsoft cl can list a procedure's line block
   before the block that ends where the procedure starts.
-- **Primary file.**  The compilation unit is named after the module.
+- **Primary file.**  The compilation unit is named after the module's source
+  file (from `LF_BUILDINFO`), as a DWARF CU is named after its source file,
+  so no file table is named after the `.obj`.
 - **Modules with no code.**  A module whose DBI record has no section
   contribution (it declares only data, constants or types) is still read
   when it has a symbol stream.  Its compilation unit gets an empty address

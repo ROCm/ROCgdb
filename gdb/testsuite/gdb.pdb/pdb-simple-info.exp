@@ -78,8 +78,19 @@ with_test_prefix "source level" {
     gdb_test "backtrace" \
 	"#0 +main \\(\\) at \[^\r\n\]*${srcfile_re}:$main_line" \
 	"backtrace shows file:line"
-    gdb_test "info line *\$pc" "Line $main_line of \"\[^\"\]*${srcfile_re}\" .*" \
+    gdb_test "info line *\$pc" \
+	"Line $main_line of \"\[^\"\]*${srcfile_re}\" .*" \
 	"info line at the stop"
+    # S_BUILDINFO names the source file and its directory, and S_COMPILE3
+    # the compiler.
+    gdb_test "info source" \
+	[multi_line \
+	     "Current source file is \[^\r\n\]*${srcfile_re}" \
+	     "Compilation directory is \[^\r\n\]+" \
+	     ".*" \
+	     "Producer is \[^\r\n\]+\\." \
+	     ".*"] \
+	"info source names the file, directory and producer"
     gdb_test "list $main_line,$main_line" \
 	"$main_line\[ \t\]+volatile int local_int = 42;" \
 	"list the stop line"

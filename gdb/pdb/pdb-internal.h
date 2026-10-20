@@ -211,6 +211,7 @@ inline constexpr auto MSF_BLOCK_MAP_ADDR_OFFS = 52;
 inline constexpr auto PDB_STREAM_PDB = 1;
 inline constexpr auto PDB_STREAM_TPI = 2;
 inline constexpr auto PDB_STREAM_DBI = 3;
+inline constexpr auto PDB_STREAM_IPI = 4;
 /* Invalid stream - microsoft-pdb/msf.cpp.  */
 inline constexpr auto PDB_NO_STREAM = 0xFFFFFFFF;
 
@@ -641,6 +642,13 @@ struct pdb_module_info
 
   /* Source language of this module, cached on first use.  */
   enum language language = language_unknown;
+
+  /* Primary source file named by the module's S_BUILDINFO, on the objfile
+     obstack, or null; read on first use.  */
+  const char *source_file = nullptr;
+  /* The build's current directory from the same record, or null.  */
+  const char *comp_dir = nullptr;
+  bool source_file_read = false;
   /* The names of this module's NUM_FILES files in the Names Buffer (in
      pdb_per_objfile), read on first use (pdb_read_module_files) from the
      module's slice of the file name offset array, FILE_NAME_OFFSETS
@@ -661,7 +669,7 @@ struct pdb_module_info
   uint32_t num_files_c13 = 0;
 };
 
-/* Indexed raw TPI record.  Payload bytes borrow the PDB mapping or an
+/* Indexed raw TPI/IPI record.  Payload bytes borrow the PDB mapping or an
    objfile-obstack copy when the payload spans MSF blocks.  */
 struct pdb_tpi_type
 {
@@ -673,7 +681,8 @@ struct pdb_tpi_type
   uint32_t data_len;
 };
 
-/* TPI record index.  */
+/* TPI/IPI record index.  IPI uses the array and index bounds only; the
+   GDB type cache belongs to TPI.  */
 struct pdb_tpi_context
 {
   /* The raw TPI records, one per type index, read when the PDB is loaded.
@@ -862,6 +871,10 @@ struct pdb_per_objfile
 
   /* Parsed TPI stream; empty when the PDB has none or it is malformed.  */
   pdb_tpi_context tpi;
+
+  /* Parsed IPI (id) stream, whose records symbol records name by index;
+     ipi.types is null when the stream is absent.  */
+  pdb_tpi_context ipi;
 
   /* Copy a stream by index out of the file mapping.  Returns an owned
      buffer.  To cache a stream for the lifetime of the objfile, move the
@@ -1067,6 +1080,45 @@ extern void pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 extern enum language pdb_module_language (pdb_per_objfile *pdb,
 					  pdb_module_info *mod_info);
 
+/* The offsets of the compiler version string in the data of S_COMPILE2
+   and S_COMPILE3 records, after their fixed fields.  S_COMPILE3 carries
+   one more version word than S_COMPILE2.  */
+inline constexpr auto PDB_SYMBOL_COMPILE2_VERSTR_OFFS = 18;
+inline constexpr auto PDB_SYMBOL_COMPILE3_VERSTR_OFFS = 22;
+
+/* A symbol record of a module stream that pdb_module_find_record
+   found.  */
+
+struct pdb_module_record
+{
+  /* The record kind.  */
+  uint16_t kind;
+
+  /* The record's data, after its header, and its size.  The data lives in
+     the module stream's mapping or in the caller's scratch buffer.  */
+  const gdb_byte *data;
+  size_t data_size;
+};
+
+/* Return the first symbol record of MOD_INFO's stream whose kind WANTED
+   accepts, or std::nullopt when there is none.  Only the bytes up to that
+   record are read, so finding a record near the start of a large stream
+   is cheap.  SCRATCH holds the record when the stream's mapping cannot.
+   The walk stops at a record that is malformed or runs past the module's
+   symbols.  */
+
+extern std::optional<pdb_module_record>
+  pdb_module_find_record (pdb_per_objfile *pdb, pdb_module_info *mod_info,
+			  gdb::function_view<bool (uint16_t)> wanted,
+			  gdb::byte_vector &scratch);
+
+/* Return the compiler version string MOD_INFO's S_COMPILE2 or S_COMPILE3
+   record gives, on the objfile obstack, or nullptr when the module has no
+   such record or its version is empty or does not fit in it.  */
+
+extern const char *pdb_module_producer (pdb_per_objfile *pdb,
+					pdb_module_info *mod_info);
+
 /* Read the symbol record stream into pdb->sym_record_data.  */
 extern void pdb_read_sym_record_stream (pdb_per_objfile *pdb);
 
@@ -1109,6 +1161,11 @@ extern void pdb_print_streams (const pdb_per_objfile *pdb, bool blocks);
    an empty vector if the module has no stream.  */
 extern gdb::byte_vector pdb_read_module_stream (pdb_per_objfile *pdb,
 						pdb_module_info *mod);
+
+/* Return the raw TPI/IPI record at TYPE_IDX, or nullptr if the record array
+   is unavailable or the index is outside its range.  */
+const pdb_tpi_type *pdb_tpi_get_type (const pdb_tpi_context *tpi,
+				      uint32_t type_idx);
 
 /* CodeView simple types (cvinfo.h).  Indices below 0x1000 encode kind in
    bits 0-7 and pointer mode in bits 8-10; bit 11 is reserved.  */
@@ -1298,6 +1355,8 @@ inline constexpr auto S_LPROC32_DPC_ID = 0x1156;
 inline constexpr auto S_COMPILE2 = 0x1116;
 /* Compiler info v3.  */
 inline constexpr auto S_COMPILE3 = 0x113c;
+/* Build information.  */
+inline constexpr auto S_BUILDINFO = 0x114c;
 
 /* Symbol record.  Layout:
      uint16_t reclen    (length of data following reclen)
@@ -1322,6 +1381,25 @@ inline constexpr auto LF_LABEL = 0x000e;
 inline constexpr auto LF_MODIFIER = 0x1001;
 /* Pointer to another type.  */
 inline constexpr auto LF_POINTER = 0x1002;
+/* IPI id of a non-member function.  */
+inline constexpr auto LF_FUNC_ID = 0x1601;
+/* IPI id of a member function.  */
+inline constexpr auto LF_MFUNC_ID = 0x1602;
+inline constexpr auto LF_STRING_ID = 0x1605;
+/* IPI build information: count (u16), then count LF_STRING_ID indices
+   (u32): current directory, build tool, source file, PDB, command line.  */
+inline constexpr auto LF_BUILDINFO = 0x1603;
+inline constexpr uint32_t LF_BUILDINFO_CWD = 0;
+inline constexpr uint32_t LF_BUILDINFO_SOURCE = 2;
+
+/* LF_FUNC_ID: scopeId (u32 IPI id, 0 for global scope),
+   type (u32 TPI signature index), NUL-terminated name.  */
+inline constexpr auto LF_FUNC_ID_TYPE_OFFS = 4;
+inline constexpr auto LF_FUNC_ID_NAME_OFFS = 8;
+/* LF_MFUNC_ID: parentType (u32 TPI class index),
+   type (u32 TPI signature index), NUL-terminated name.  */
+inline constexpr auto LF_MFUNC_ID_TYPE_OFFS = 4;
+inline constexpr auto LF_MFUNC_ID_NAME_OFFS = 8;
 
 /* Procedure type.  */
 inline constexpr auto LF_PROCEDURE = 0x1008;
@@ -1607,6 +1685,17 @@ cv_ptr_mode_name (uint32_t mode)
    does not construct GDB types.  */
 extern void pdb_read_tpi_stream (pdb_per_objfile *pdb);
 
+/* Read and parse the IPI (id) stream (stream 4) into pdb->ipi.  The IPI uses
+   the same record container as TPI and holds LF_FUNC_ID / LF_MFUNC_ID records.
+   Returns false (non-fatal) when the stream is absent or malformed.  */
+bool pdb_read_ipi_stream (pdb_per_objfile *pdb);
+
+/* Resolve an IPI item id (an LF_FUNC_ID or LF_MFUNC_ID) to the TPI index
+   of its signature, SIG_TI.  Returns false for an invalid record.  */
+
+bool pdb_ipi_lookup_func_id (pdb_per_objfile *pdb, uint32_t item_id,
+			     uint32_t *sig_ti);
+
 /* Read a CodeView numeric leaf.
    Returns number of bytes consumed (0 on error).  */
 uint32_t pdb_cv_read_numeric (const gdb_byte *data, uint32_t max_len,
@@ -1668,22 +1757,13 @@ struct pdb_sym_record_hdr
   }
 };
 
-/* Read MOD's source files and their checksums into MOD->files_c13, for
-   "maint info pdb-files-c13".  They come from MOD's C13 file checksum
-   table (DEBUG_S_FILECHKSMS), which, unlike the DBI File Info substream
-   with its 16-bit file count per module, has no count limit.  The table
-   is read from MOD's stream when it is not kept yet.  Only the first
-   call reads them.  */
-extern void pdb_read_module_files_c13 (pdb_per_objfile *pdb,
-				       pdb_module_info *mod);
+/* Decode the symbol record header at REC, where END is one past the
+   buffer.  Return std::nullopt if fewer than PDB_RECORD_HDR_SIZE bytes
+   are left, if LEN is too small to hold the record kind, or if the full
+   record extends past END.  */
 
-/* Walk all DEBUG_S_LINES subsections in MOD's C13 data.  For each file
-   block, invoke CALLBACK with the file's name, the block's header and
-   its raw line array.  MODULE_STREAM is MOD's stream.  */
-extern void pdb_walk_c13_line_blocks (const pdb_per_objfile *pdb,
-				      pdb_module_info *mod,
-				      gdb_byte *module_stream,
-				      pdb_line_block_fn callback);
+std::optional<pdb_sym_record_hdr>
+pdb_parse_sym_record_hdr (const gdb_byte *rec, const gdb_byte *end);
 
 /* Return the header of the record that PSGSI hash record I of HR names
    in PDB's symbol record stream, and store its offset there in *OFFSET.
@@ -1717,6 +1797,23 @@ struct pdb_public
 std::optional<pdb_public>
 pdb_psgsi_public (const pdb_per_objfile *pdb,
 		  gdb::array_view<const gdb_byte> hr, uint32_t i);
+
+/* Read MOD's source files and their checksums into MOD->files_c13, for
+   "maint info pdb-files-c13".  They come from MOD's C13 file checksum
+   table (DEBUG_S_FILECHKSMS), which, unlike the DBI File Info substream
+   with its 16-bit file count per module, has no count limit.  The table
+   is read from MOD's stream when it is not kept yet.  Only the first
+   call reads them.  */
+extern void pdb_read_module_files_c13 (pdb_per_objfile *pdb,
+				       pdb_module_info *mod);
+
+/* Walk all DEBUG_S_LINES subsections in MOD's C13 data.  For each file
+   block, invoke CALLBACK with the file's name, the block's header and
+   its raw line array.  MODULE_STREAM is MOD's stream.  */
+extern void pdb_walk_c13_line_blocks (const pdb_per_objfile *pdb,
+				      pdb_module_info *mod,
+				      gdb_byte *module_stream,
+				      pdb_line_block_fn callback);
 
 #if GDB_SELF_TEST
 
@@ -1868,7 +1965,8 @@ void test_read_modules
   (std::vector<pdb_module_info> modules,
    const std::vector<gdb::byte_vector> &streams, const test_tpi &tpi,
    gdb::function_view<void (pdb_per_objfile *pdb)> setup,
-   gdb::function_view<void (pdb_per_objfile *pdb)> check);
+   gdb::function_view<void (pdb_per_objfile *pdb)> check,
+   const test_tpi *ipi = nullptr);
 
 /* Write V to BYTES at OFFSET, little-endian.  */
 void put_u32 (gdb::byte_vector &bytes, size_t offset, uint32_t v);

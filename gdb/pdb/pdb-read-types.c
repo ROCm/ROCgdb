@@ -18,16 +18,17 @@
    You should have received a copy of the GNU General Public License
    along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
 
-/* TPI (Type Program Information) stream reader: builds the GDB types
-   needed for function symbols.
+/* TPI (Type Program Information) and IPI (Id Program Information) stream
+   reader: builds the GDB types needed for symbols.
 
    References:
      - microsoft-pdb: https://github.com/microsoft/microsoft-pdb
      - LLVM docs: https://llvm.org/docs/PDB/TpiStream.html
 
    TPI (stream 2) describes types, their members and function signatures.
+   IPI (stream 4) supplies function identities and build information.
 
-   Records have consecutive indices and variable lengths.  We scan the
+   Records have consecutive indices and variable lengths.  We scan each
    stream once to build an array of record descriptors containing the kind,
    payload pointer and length.  A record can then be found directly through
    types[ti - type_idx_begin].
@@ -55,7 +56,7 @@
 namespace pdb
 {
 
-/* Raw TPI record access and decoding.  */
+/* Raw TPI/IPI record access and decoding.  */
 
 /* Decode an integer CodeView numeric leaf, used for sizes, member offsets,
    enumerators and constants.  Return the bytes consumed, including the tag,
@@ -156,10 +157,9 @@ pdb_check_record_size (const pdb_tpi_type *rec, uint32_t min_size,
   return false;
 }
 
-/* Return the raw TPI record at TYPE_IDX, or nullptr if the record array
-   is unavailable or the index is outside its range.  */
+/* See pdb-internal.h.  */
 
-static const pdb_tpi_type *
+const pdb_tpi_type *
 pdb_tpi_get_type (const pdb_tpi_context *tpi, uint32_t type_idx)
 {
   if (tpi->types == nullptr)
@@ -172,23 +172,24 @@ pdb_tpi_get_type (const pdb_tpi_context *tpi, uint32_t type_idx)
   return &tpi->types[idx];
 }
 
-/* TPI stream loading.  */
+/* TPI and IPI stream loading.  */
 
-/* TPI stream.
+/* TPI and IPI streams.
    https://llvm.org/docs/PDB/TpiStream.html
 
    The TPI stream (stream 2) holds the type records that describe the types
-   the program uses.  Symbols reference types
+   the program uses, and the IPI stream (stream 4) the id records that name
+   functions, build information and source lines.  Symbols reference types
    through a 32-bit Type Index (TI).  Type indices < TypeIndexBegin
    (0x1000) are built-in types whose meaning is encoded directly in the
    index value:
      bits  0-7  : type kind (void, int, float, ...)
      bits  8-10 : type mode (direct, near ptr, far ptr, ...); bit 11 is
 		  reserved
-   Any index >= TypeIndexBegin refers to a record in the TPI type record
-   array.  Records form a topologically sorted DAG: record B may only
+   Any index >= TypeIndexBegin refers to a record in the TPI (or IPI) type
+   record array.  Records form a topologically sorted DAG: record B may only
    reference record A if A's type index < B's type index.
-   TPI stream layout:
+   TPI/IPI stream layout:
      TpiStreamHeader  (56 bytes)
      Array of Type Records:
        Type Record Layout:
@@ -215,24 +216,23 @@ inline constexpr auto TPI_HDR_SIZE = 56;
 /* Header version accepted by this reader.  */
 inline constexpr auto TPI_VERSION_V80 = 20040203;
 
-/* Index the TPI stream: read the REC_BYTES bytes of records at
-   REC_START_OFF and fill pdb->tpi.types with one entry per record,
-   holding its leaf kind and a pointer to its data.  */
+/* Index the type stream STREAM_IDX, named STREAM_NAME in messages: read the
+   REC_BYTES bytes of records at REC_START_OFF and fill TPI.types with one
+   entry per record, holding its leaf kind and a pointer to its data.  */
 
 static void
-pdb_parse_tpi_records (pdb_per_objfile *pdb, uint32_t rec_start_off,
-		       uint32_t rec_bytes)
+pdb_parse_tpi_records (pdb_per_objfile *pdb, uint32_t stream_idx,
+		       uint32_t rec_start_off, uint32_t rec_bytes,
+		       const char *stream_name, pdb_tpi_context &tpi)
 {
-  pdb_tpi_context &tpi = pdb->tpi;
-
   /* Reject a header whose index range has more records than its bytes
      can hold, before allocating for them.  Such a header is corrupt,
      because record indices start right after the simple types at 0x1000
      and every record takes at least its header.  */
   if (tpi.type_idx_begin != 0x1000 || tpi.type_idx_end < tpi.type_idx_begin
       || tpi.type_idx_end - tpi.type_idx_begin > rec_bytes / CV_REC_HDR_SIZE)
-    pdb_error ("TPI: invalid type index range [0x%x, 0x%x) for %u bytes",
-	       tpi.type_idx_begin, tpi.type_idx_end, rec_bytes);
+    pdb_error ("%s: invalid type index range [0x%x, 0x%x) for %u bytes",
+	       stream_name, tpi.type_idx_begin, tpi.type_idx_end, rec_bytes);
 
   uint32_t num_types = tpi.type_idx_end - tpi.type_idx_begin;
 
@@ -252,33 +252,33 @@ pdb_parse_tpi_records (pdb_per_objfile *pdb, uint32_t rec_start_off,
   while (idx < num_types)
     {
       if (off + CV_REC_HDR_SIZE > rec_area_end)
-	pdb_error ("TPI: unexpected end of records at type 0x%x",
+	pdb_error ("%s: unexpected end of records at type 0x%x", stream_name,
 		   tpi.type_idx_begin + idx);
 
       /* RecordLen counts every byte after itself (RecordKind + data);
 	 read it first to learn the record's total size.  */
-      const gdb_byte *h = pdb_stream_bytes (pdb, PDB_STREAM_TPI, off,
+      const gdb_byte *h = pdb_stream_bytes (pdb, stream_idx, off,
 					    CV_REC_HDR_SIZE, scratch);
       uint16_t rec_len = read_u16 (h);
       uint16_t rec_kind = read_u16 (h + 2);
 
       if (rec_len < 2)
-	pdb_error ("TPI: type 0x%x has invalid RecordLen %u",
+	pdb_error ("%s: type 0x%x has invalid RecordLen %u", stream_name,
 		   tpi.type_idx_begin + idx, rec_len);
 
       /* The full record is the 2-byte RecordLen field followed by the
 	 rec_len bytes after it.  */
       uint32_t rec_size = rec_len + 2;
       if (off + rec_size > rec_area_end)
-	pdb_error ("TPI: type 0x%x overflows record area",
+	pdb_error ("%s: type 0x%x overflows record area", stream_name,
 		   tpi.type_idx_begin + idx);
 
       /* Drop the 2 bytes of RecordKind from rec_len, as the data is what
 	 follows RecordKind.  */
       uint32_t data_len = rec_len - 2;
       const gdb_byte *data
-	= pdb_stream_bytes (pdb, PDB_STREAM_TPI, off + CV_REC_HDR_SIZE,
-			    data_len, scratch);
+	= pdb_stream_bytes (pdb, stream_idx, off + CV_REC_HDR_SIZE, data_len,
+			    scratch);
 
       /* Scratch-backed payloads must be copied before the buffer is reused.
 	 Mapping-backed payloads already have the objfile's lifetime.  */
@@ -298,8 +298,8 @@ pdb_parse_tpi_records (pdb_per_objfile *pdb, uint32_t rec_start_off,
 
   double ms = std::chrono::duration<double, std::milli>
     (clock::now () - start).count ();
-  pdb_dbg_printf ("TPI: indexed %u type records in %.2f ms", num_types,
-		  ms);
+  pdb_dbg_printf ("%s: indexed %u type records in %.2f ms", stream_name,
+		  num_types, ms);
 }
 
 /* NAME with every anonymous-namespace scope spelled the way GDB spells
@@ -361,6 +361,58 @@ pdb_canonical_name (pdb_per_objfile *pdb, const char *name)
   return pdb->objfile->intern (canon.get ());
 }
 
+/* The fields of a TPI or IPI stream header that the reader uses.  */
+
+struct pdb_type_stream_header
+{
+  uint32_t hdr_size;
+  uint32_t rec_bytes;
+  uint32_t type_idx_begin;
+  uint32_t type_idx_end;
+};
+
+/* Read and check the header of the type stream STREAM_IDX, which is named
+   NAME ("TPI" or "IPI") in errors.  Throw an error for a stream that is
+   missing, too small, of another version, or whose records do not fit in
+   it.  The record range is checked when the records are indexed.  */
+
+static pdb_type_stream_header
+pdb_read_type_stream_header (pdb_per_objfile *pdb, uint32_t stream_idx,
+			     const char *name)
+{
+  if (pdb->streams.size () <= stream_idx
+      || pdb->streams[stream_idx].size == 0)
+    pdb_error ("%s stream (index %u) missing or empty", name, stream_idx);
+
+  size_t size = pdb->streams[stream_idx].size;
+  if (size < TPI_HDR_SIZE)
+    pdb_error ("%s stream too small (%zu bytes)", name, size);
+
+  gdb::byte_vector scratch;
+  const gdb_byte *p = pdb_stream_bytes (pdb, stream_idx, 0, TPI_HDR_SIZE,
+					scratch);
+
+  uint32_t version = read_u32 (p + TPI_HDR_VERSION_OFFS);
+  if (version != TPI_VERSION_V80)
+    pdb_error ("%s unknown version 0x%08x (expected 0x%08x)", name, version,
+	       TPI_VERSION_V80);
+
+  pdb_type_stream_header hdr;
+  hdr.hdr_size = read_u32 (p + TPI_HDR_HEADER_SIZE_OFFS);
+  hdr.rec_bytes = read_u32 (p + TPI_HDR_TYPE_REC_BYTES_OFFS);
+  hdr.type_idx_begin = read_u32 (p + TPI_HDR_TYPE_INDEX_BEGIN_OFFS);
+  hdr.type_idx_end = read_u32 (p + TPI_HDR_TYPE_INDEX_END_OFFS);
+
+  if (hdr.hdr_size < TPI_HDR_SIZE)
+    pdb_error ("%s header size %u too small", name, hdr.hdr_size);
+
+  if ((uint64_t) hdr.hdr_size + hdr.rec_bytes > size)
+    pdb_error ("%s records overflow stream (%u + %u > %zu)", name,
+	       hdr.hdr_size, hdr.rec_bytes, size);
+
+  return hdr;
+}
+
 /* Index TPI (stream 2) and allocate the type cache.  Missing streams and
    detected format errors abort loading.  */
 
@@ -369,46 +421,109 @@ pdb_read_tpi_stream (pdb_per_objfile *pdb)
 {
   auto &tpi = pdb->tpi;
 
-  if (pdb->streams.size () <= PDB_STREAM_TPI
-      || pdb->streams[PDB_STREAM_TPI].size == 0)
-    pdb_error ("TPI stream (index 2) missing or empty");
-
-  size_t tpi_size = pdb->streams[PDB_STREAM_TPI].size;
-  if (tpi_size < TPI_HDR_SIZE)
-    pdb_error ("TPI stream too small (%zu bytes)", tpi_size);
-
-  gdb::byte_vector hdr_scratch;
-  const gdb_byte *tpi_p = pdb_stream_bytes (pdb, PDB_STREAM_TPI, 0,
-					    TPI_HDR_SIZE, hdr_scratch);
-
-  uint32_t version = read_u32 (tpi_p + TPI_HDR_VERSION_OFFS);
-  uint32_t hdr_size = read_u32 (tpi_p + TPI_HDR_HEADER_SIZE_OFFS);
-  uint32_t rec_bytes = read_u32 (tpi_p + TPI_HDR_TYPE_REC_BYTES_OFFS);
-  tpi.type_idx_begin = read_u32 (tpi_p + TPI_HDR_TYPE_INDEX_BEGIN_OFFS);
-  tpi.type_idx_end = read_u32 (tpi_p + TPI_HDR_TYPE_INDEX_END_OFFS);
-
-  if (version != TPI_VERSION_V80)
-    pdb_error ("TPI unknown version 0x%08x (expected 0x%08x)", version,
-	       TPI_VERSION_V80);
-
-  if (hdr_size < TPI_HDR_SIZE)
-    pdb_error ("TPI header size %u too small", hdr_size);
-
-  if ((uint64_t) hdr_size + rec_bytes > tpi_size)
-    pdb_error ("TPI records overflow stream (%u + %u > %zu)", hdr_size,
-	       rec_bytes, tpi_size);
+  pdb_type_stream_header hdr
+    = pdb_read_type_stream_header (pdb, PDB_STREAM_TPI, "TPI");
+  uint32_t hdr_size = hdr.hdr_size;
+  uint32_t rec_bytes = hdr.rec_bytes;
+  tpi.type_idx_begin = hdr.type_idx_begin;
+  tpi.type_idx_end = hdr.type_idx_end;
 
   uint32_t num_types = tpi.type_idx_end - tpi.type_idx_begin;
   pdb_dbg_printf ("TPI: TI=[0x%x..0x%x)  num_types=%u  rec_bytes=%u",
 		  tpi.type_idx_begin, tpi.type_idx_end, num_types, rec_bytes);
 
-  pdb_parse_tpi_records (pdb, hdr_size, rec_bytes);
+  pdb_parse_tpi_records (pdb, PDB_STREAM_TPI, hdr_size, rec_bytes, "TPI", tpi);
 
   /* Cover simple indices [0, 0x1000) and record indices below
      type_idx_end.  */
   uint32_t cache_size = tpi.type_idx_end > 0x1000 ? tpi.type_idx_end : 0x1000;
   pdb->tpi.type_cache = OBSTACK_CALLOC (&pdb->objfile->objfile_obstack,
 					cache_size, type *);
+}
+
+/* See pdb-internal.h.  */
+
+bool
+pdb_read_ipi_stream (pdb_per_objfile *pdb)
+{
+  auto &ipi = pdb->ipi;
+
+  /* A PDB without an IPI is fine; one with a malformed IPI header is
+     reported and read without the IPI.  */
+  if (pdb->streams.size () <= PDB_STREAM_IPI
+      || pdb->streams[PDB_STREAM_IPI].size == 0)
+    return false;
+
+  pdb_type_stream_header hdr;
+  try
+    {
+      hdr = pdb_read_type_stream_header (pdb, PDB_STREAM_IPI, "IPI");
+    }
+  catch (const gdb_exception_error &e)
+    {
+      pdb_load_diagnostic (pdb->objfile, "%s", e.what ());
+      return false;
+    }
+  uint32_t hdr_size = hdr.hdr_size;
+  uint32_t rec_bytes = hdr.rec_bytes;
+  ipi.type_idx_begin = hdr.type_idx_begin;
+  ipi.type_idx_end = hdr.type_idx_end;
+
+  uint32_t num_ids = ipi.type_idx_end - ipi.type_idx_begin;
+  pdb_dbg_printf ("IPI: ID=[0x%x..0x%x)  num_ids=%u  rec_bytes=%u",
+		  ipi.type_idx_begin, ipi.type_idx_end, num_ids, rec_bytes);
+
+  /* Record-parse errors are nonfatal: with ipi.types null, every id lookup
+     fails.  */
+  try
+    {
+      pdb_parse_tpi_records (pdb, PDB_STREAM_IPI, hdr_size, rec_bytes,
+			     "IPI", ipi);
+      return true;
+    }
+  catch (const gdb_exception_error &e)
+    {
+      ipi.types = nullptr;
+      ipi.type_idx_end = ipi.type_idx_begin;
+      pdb_load_diagnostic (pdb->objfile, "IPI parse failed (%s)", e.what ());
+      return false;
+    }
+}
+
+/* See pdb-internal.h.  */
+
+bool
+pdb_ipi_lookup_func_id (pdb_per_objfile *pdb, uint32_t item_id,
+			uint32_t *sig_ti)
+{
+  const pdb_tpi_type *rec = pdb_tpi_get_type (&pdb->ipi, item_id);
+  if (rec == nullptr)
+    return false;
+
+  uint32_t type_offs;
+  uint32_t name_offs;
+  switch (rec->leaf)
+    {
+    case LF_FUNC_ID:
+      type_offs = LF_FUNC_ID_TYPE_OFFS;
+      name_offs = LF_FUNC_ID_NAME_OFFS;
+      break;
+    case LF_MFUNC_ID:
+      type_offs = LF_MFUNC_ID_TYPE_OFFS;
+      name_offs = LF_MFUNC_ID_NAME_OFFS;
+      break;
+    default:
+      return false;
+    }
+
+  /* Require the record to reach its name, which follows the
+     signature's type index.  */
+  if (rec->data_len < name_offs)
+    return false;
+
+  if (sig_ti != nullptr)
+    *sig_ti = read_u32 (rec->data + type_offs);
+  return true;
 }
 
 /* GDB type construction.  */
@@ -1693,7 +1808,7 @@ test_incomplete_tags ()
     });
 }
 
-/* A TPI stream whose header is VERSION, HDR_SIZE, [BEGIN, END) and
+/* A TPI or IPI stream whose header is VERSION, HDR_SIZE, [BEGIN, END) and
    REC_BYTES, followed by zero bytes up to STREAM_SIZE.  */
 
 static gdb::byte_vector
@@ -1710,48 +1825,77 @@ type_stream (uint32_t version, uint32_t hdr_size, uint32_t begin,
   return s;
 }
 
-/* The TPI header: the record range and sizes are checked before anything
-   is allocated for them, and a bad header drops the PDB.  */
+/* The TPI and IPI headers: the record range and sizes are checked before
+   anything is allocated for them.  A bad TPI header leaves the PDB without
+   its types; a bad IPI header leaves the PDB without the IPI.  */
 
 static void
 test_type_stream_headers ()
 {
-  /* Read STREAM as the TPI.  */
-  auto read = [] (const gdb::byte_vector &stream)
+  /* Read STREAM as the TPI or the IPI, the stream at INDEX.  */
+  auto read = [] (uint32_t index, const gdb::byte_vector &stream,
+		  bool *ipi_read)
     {
       test_pdb file;
       file.streams.resize (5);
-      file.streams[PDB_STREAM_TPI] = stream;
+      file.streams[index] = stream;
       file.build ();
       test_pdb_reader r (file);
       r.read_msf ();
-      return error_of ([&] { pdb_read_tpi_stream (&r.pdb); });
+      std::string err;
+      if (index == PDB_STREAM_TPI)
+	err = error_of ([&] { pdb_read_tpi_stream (&r.pdb); });
+      else
+	{
+	  *ipi_read = pdb_read_ipi_stream (&r.pdb);
+	  /* A rejected header leaves no range to walk.  */
+	  SELF_CHECK (*ipi_read
+		      || r.pdb.ipi.type_idx_end == r.pdb.ipi.type_idx_begin);
+	}
+      return err;
     };
 
+  bool ipi_read;
   struct range_case { uint32_t begin, end; };
   /* Check an inverted range, a range of more records than 64 bytes hold,
      a range that overflows 32 bits, and a base other than 0x1000.  */
   const range_case ranges[] = { { 0x1000, 0xfff }, { 0x1000, 0x7fffffff },
 				{ 0x1000, 0xffffffff }, { 0x2000, 0x2000 } };
   for (const range_case &rc : ranges)
-    SELF_CHECK (read (type_stream (TPI_VERSION_V80, 56, rc.begin, rc.end, 64))
-		.find ("TPI: invalid type index range") == 0);
+    {
+      gdb::byte_vector s = type_stream (TPI_VERSION_V80, 56, rc.begin,
+					rc.end, 64);
+      SELF_CHECK (read (PDB_STREAM_TPI, s, nullptr)
+		  .find ("TPI: invalid type index range") == 0);
+      SELF_CHECK (read (PDB_STREAM_IPI, s, &ipi_read).empty () && !ipi_read);
+    }
 
-  SELF_CHECK (read (type_stream (20040204, 56, 0x1000, 0x1000, 0))
-	      .find ("TPI unknown version") == 0);
-  SELF_CHECK (read (type_stream (TPI_VERSION_V80, 55, 0x1000, 0x1000, 0))
+  gdb::byte_vector s = type_stream (20040204, 56, 0x1000, 0x1000, 0);
+  SELF_CHECK (read (PDB_STREAM_TPI, s, nullptr).find ("TPI unknown version")
+	      == 0);
+  SELF_CHECK (read (PDB_STREAM_IPI, s, &ipi_read).empty () && !ipi_read);
+
+  s = type_stream (TPI_VERSION_V80, 55, 0x1000, 0x1000, 0);
+  SELF_CHECK (read (PDB_STREAM_TPI, s, nullptr)
 	      .find ("header size 55 too small") != std::string::npos);
+  SELF_CHECK (read (PDB_STREAM_IPI, s, &ipi_read).empty () && !ipi_read);
 
   /* Check records that run past the stream, also when the sum wraps 32
      bits.  */
   for (uint32_t rec_bytes : { 65u, 0xffffffc8u })
-    SELF_CHECK (read (type_stream (TPI_VERSION_V80, 56, 0x1000, 0x1000,
-				   rec_bytes))
-		.find ("TPI records overflow stream") == 0);
+    {
+      s = type_stream (TPI_VERSION_V80, 56, 0x1000, 0x1000, rec_bytes);
+      SELF_CHECK (read (PDB_STREAM_TPI, s, nullptr)
+		  .find ("TPI records overflow stream") == 0);
+      SELF_CHECK (read (PDB_STREAM_IPI, s, &ipi_read).empty () && !ipi_read);
+    }
 
-  SELF_CHECK (read (type_stream (TPI_VERSION_V80, 56, 0x1000, 0x1000, 0, 40))
-	      .find ("TPI stream too small") == 0);
-  SELF_CHECK (read (gdb::byte_vector ())
+  s = type_stream (TPI_VERSION_V80, 56, 0x1000, 0x1000, 0, 40);
+  SELF_CHECK (read (PDB_STREAM_TPI, s, nullptr).find ("TPI stream too small")
+	      == 0);
+  SELF_CHECK (read (PDB_STREAM_IPI, s, &ipi_read).empty () && !ipi_read);
+
+  SELF_CHECK (read (PDB_STREAM_TPI, gdb::byte_vector (), nullptr)
 	      .find ("TPI stream (index 2) missing or empty") == 0);
 }
 
