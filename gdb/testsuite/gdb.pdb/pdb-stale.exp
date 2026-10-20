@@ -1,0 +1,77 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# A PDB of another build next to the executable does not hide the matching
+# PDB in debug-file-directory.  When no PDB matches, the one found is
+# reported and not read.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+standard_testfile pdb-test.cpp
+
+set exe [standard_output_file ${testfile}.exe]
+set other [standard_output_file ${testfile}-other.exe]
+foreach program [list $exe $other] {
+    if {[build_executable "build [file tail $program]" [file tail $program] \
+	     $srcfile {debug c++ optimize=-O0}] == -1} {
+	return
+    }
+    if {![file exists [file rootname $program].pdb]} {
+	unsupported "the link wrote no PDB"
+	return
+    }
+}
+
+# Two links give two GUIDs.  Put the other program's PDB where the
+# executable's is looked for first, and the executable's own PDB in a
+# debug-file-directory.
+set pdb [file rootname $exe].pdb
+set dfd [standard_output_file dfd]
+file mkdir $dfd
+file rename -force $pdb $dfd/[file tail $pdb]
+file copy -force [file rootname $other].pdb $pdb
+
+# Start GDB with DFD as debug-file-directory, load the executable and
+# return what loading printed.
+proc load_with_dfd {} {
+    global dfd exe
+
+    clean_restart
+    gdb_test_no_output "set debug-file-directory $dfd" \
+	"set debug-file-directory"
+    return [capture_command_output "file $exe" ""]
+}
+
+with_test_prefix "matching PDB in debug-file-directory" {
+    set out [load_with_dfd]
+    gdb_assert {![string match "*different GUID*" $out]} \
+	"the stale PDB is passed over"
+    gdb_test "maintenance info pdb-loaded-files" \
+	"\[^\r\n\]*dfd\[/\\\\\][string_to_regexp [file tail $pdb]]\[^\r\n\]*" \
+	"the matching PDB is read"
+}
+
+with_test_prefix "no matching PDB" {
+    file delete $dfd/[file tail $pdb]
+    set out [load_with_dfd]
+    gdb_assert {[string match "*has a different GUID/age, file skipped*" \
+		     $out]} \
+	"the stale PDB is reported"
+}
