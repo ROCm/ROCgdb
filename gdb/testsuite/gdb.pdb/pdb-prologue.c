@@ -22,5 +22,7 @@ __declspec (noinline) int one (int a, int b) { return a * 10 + b; }
 int
 main (void)
 {
+  goto done;
+ done:
   return one (2, 3) != 23;
 }

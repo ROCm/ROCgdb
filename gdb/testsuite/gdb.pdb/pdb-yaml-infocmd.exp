@@ -94,9 +94,14 @@ append re "ti=\[0-9a-f\]+\[^\r\n\]*.add_values.*"
 gdb_test "maintenance info pdb-symbols modi=0" $re \
     "pdb-symbols decodes S_GPROC32"
 
-gdb_test "maintenance info pdb-symbols modi=0" \
-    ".*S_LPROC32\[^\r\n\]*\\.text:00000020-0000004F \\\[sz:48\\\] ti=\[0-9a-f\]+\[^\r\n\]*.static_helper.*" \
+set re ".*S_LPROC32\[^\r\n\]*\\.text:00000020-0000004F \\\[sz:48\\\] "
+append re "ti=\[0-9a-f\]+\[^\r\n\]*.static_helper.*"
+gdb_test "maintenance info pdb-symbols modi=0" $re \
     "pdb-symbols decodes S_LPROC32"
+
+gdb_test "maintenance info pdb-symbols modi=0" \
+    ".*S_REGREL32\[^\r\n\]*reg=\[0-9\]+\\+8 ti=0074\[^\r\n\]*.local_int.*" \
+    "pdb-symbols decodes S_REGREL32"
 
 gdb_test "maintenance info pdb-symbols modi=0" \
     ".*S_LDATA32\[^\r\n\]*ti=0074\[^\r\n\]*.s_accumulator.*" \

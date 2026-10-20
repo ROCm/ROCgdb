@@ -127,8 +127,11 @@ public:
   void handle_var_sym (gdb_byte *rec_data, uint16_t rectype,
 		       const char *alias = nullptr);
   void handle_local_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_regrel_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_register_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_const_sym (gdb_byte *rec_data, uint16_t rectype,
 			 uint16_t reclen);
+  void handle_label_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_block_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_thunk_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_scope_end_sym (gdb_byte *rec_data, uint16_t rectype);
@@ -146,6 +149,17 @@ public:
   void clear_last_local ()
   {
     m_last_local = nullptr;
+  }
+
+  /* True when an S_LOCAL named NAME was already read in the current
+     scope.  MSVC emits both S_LOCAL+S_DEFRANGE* and the legacy
+     S_REGREL32 / S_REGISTER for the same variable; the S_LOCAL+DEFRANGE
+     location is strictly more precise, so the legacy record is skipped when
+     an S_LOCAL of the same name exists.  */
+  bool local_already_defined (const char *name)
+  {
+    return (name != nullptr && !m_scope_stack.empty ()
+	    && m_scope_stack.back ().local_names.count (name) != 0);
   }
 
   /* Expose open scopes for end-of-stream recovery.  */
@@ -169,6 +183,7 @@ private:
 
   pdb_scope_stack m_scope_stack;
   symbol *m_last_local = nullptr;
+  int m_remaining_params = 0;
 };
 
 /* There are about 200 different symbol types in microsoft-pdb cvinfo.h.
@@ -249,11 +264,38 @@ inline constexpr auto PDB_SYMBOL_BLOCK_SECTION_OFFS_OFFS = 12;
 inline constexpr auto PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS = 16;
 inline constexpr auto PDB_SYMBOL_BLOCK_NAME_OFFS = 18;
 
+/*  S_REGISTER - Register variable [cvinfo.h: REGSYM]
+       uint32_t typind     TPI type index
+       uint16_t reg        CV register
+       char     name[]  */
+inline constexpr auto PDB_SYMBOL_REG_TYPE_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_REG_REG_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_REG_NAME_OFFS = 6;
+
+/*   S_REGREL32 record layout [cvinfo.h: REGREL32]
+       uint32_t off        offset from register
+       uint32_t typind     TPI type index
+       uint16_t reg        CV register ID
+       char     name[]  */
+inline constexpr auto PDB_SYMBOL_REGREL_OFFS_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_REGREL_TYPE_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_REGREL_REG_OFFS = 8;
+inline constexpr auto PDB_SYMBOL_REGREL_NAME_OFFS = 10;
+
 /*   S_CONSTANT - Constant value.  [cvinfo.h: CONSTSYM]
        uint32_t typind      TPI type index
        uint16_t value       numeric leaf containing value
        char     name[]  */
 inline constexpr auto PDB_SYMBOL_CONST_TYPE_OFFS = 0;
+
+/*  S_LABEL32 - Code label [cvinfo.h: LABELSYM32]
+       uint32_t offs        offset within section
+       uint16_t seg         section number
+       uint8_t  flags       CV_PROCFLAGS
+       char     name[]  */
+inline constexpr auto PDB_SYMBOL_LABEL_OFFS_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_LABEL_SEG_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_LABEL_NAME_OFFS = 7;
 
 /*  S_FRAMEPROC - Frame procedure info [cvinfo.h: FRAMEPROCSYM]
        uint32_t cbFrame        count of bytes of total frame of procedure
@@ -724,6 +766,28 @@ pdb_extract_string (const gdb_byte *p, const gdb_byte *end)
   return (const char *) p;
 }
 
+/* Create a full-scope location baton (S_REGREL32, S_REGISTER).  */
+
+static void
+pdb_set_symbol_location (symbol *sym, pdb_per_objfile *pdb, int gdb_regnum,
+			 int32_t offset, bool is_register)
+{
+  objfile *objfile = pdb->objfile;
+  pdb_loclist_baton *baton = OBSTACK_ZALLOC (&objfile->objfile_obstack,
+					     pdb_loclist_baton);
+  baton->pdb = pdb;
+
+  auto *entry = OBSTACK_ZALLOC (&objfile->objfile_obstack, pdb_loc_entry);
+  entry->gdb_regnum = gdb_regnum;
+  entry->offset = offset;
+  entry->is_register = is_register;
+  entry->is_full_scope = true;
+
+  baton->entries = entry;
+  SYMBOL_LOCATION_BATON (sym) = baton;
+  sym->set_loc_class_index (pdb_loclist_index);
+}
+
 /* Prepend a location to SYM's existing baton.  START and END are addresses
    as linked into the executable; the section's load offset is added when
    the location is looked up.  */
@@ -888,6 +952,22 @@ protected:
 		       &pdb->objfile->objfile_obstack);
     set_symbol_names (addr, natural, own != nullptr ? own : name);
     sym->set_domain (domain);
+  }
+
+  /* Give SYM a full-scope register location and add it to the locals.
+     Unknown registers produce unavailable values.  */
+
+  void set_register_location (uint16_t cv_reg, int32_t offset,
+			      bool is_register)
+  {
+    /* -1 for a register GDB does not know.  */
+    int gdb_regnum = cv_reg_to_gdb_regnum (pdb, cv_reg);
+    if (gdb_regnum < 0)
+      pdb_complaint ("unsupported CV register %u for '%s'", cv_reg,
+		     sym->natural_name ());
+
+    pdb_set_symbol_location (sym, pdb, gdb_regnum, offset, is_register);
+    add_symbol_to_list (sym, cu->get_local_symbols ());
   }
 
   /* Return a printable type name, or an empty string on failure.  */
@@ -1219,6 +1299,75 @@ struct pdb_local_sym final : pdb_sym
   }
 };
 
+/* S_REGREL32: register-relative local variable.  */
+struct pdb_regrel_sym final : pdb_sym
+{
+  pdb_regrel_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		  buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    set_type (PDB_SYMBOL_REGREL_TYPE_OFFS);
+    set_name (PDB_SYMBOL_REGREL_NAME_OFFS);
+    m_offset = read_i32 (rec_data + PDB_SYMBOL_REGREL_OFFS_OFFS);
+    m_cv_reg = read_u16 (rec_data + PDB_SYMBOL_REGREL_REG_OFFS);
+  }
+
+  symbol *create_gdb_sym ()
+  {
+    allocate_symbol (VAR_DOMAIN);
+    sym_set_type ();
+    set_register_location (m_cv_reg, m_offset, false);
+    return sym;
+  }
+
+  void dump ()
+  {
+    auto tn = type_name ();
+    gdb_printf ("  reg=%u%+d ti=%04X", m_cv_reg, m_offset, type_index);
+    if (!tn.empty ())
+      gdb_printf (" (%s)", tn.c_str ());
+    dump_name (raw_name);
+  }
+
+private:
+  int32_t m_offset;
+  uint16_t m_cv_reg;
+};
+
+/* S_REGISTER: variable lives directly in a register.  */
+struct pdb_register_sym final : pdb_sym
+{
+  pdb_register_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		    buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    set_type (PDB_SYMBOL_REG_TYPE_OFFS);
+    set_name (PDB_SYMBOL_REG_NAME_OFFS);
+    m_cv_reg = read_u16 (rec_data + PDB_SYMBOL_REG_REG_OFFS);
+  }
+
+  symbol *create_gdb_sym ()
+  {
+    allocate_symbol (VAR_DOMAIN);
+    sym_set_type ();
+
+    set_register_location (m_cv_reg, 0, true);
+    return sym;
+  }
+
+  void dump ()
+  {
+    auto tn = type_name ();
+    gdb_printf ("  reg=%u ti=%04X", m_cv_reg, type_index);
+    if (!tn.empty ())
+      gdb_printf (" (%s)", tn.c_str ());
+    dump_name (raw_name);
+  }
+
+private:
+  uint16_t m_cv_reg;
+};
+
 /* S_CONSTANT: compile-time constant value.  */
 struct pdb_constant_sym final : pdb_sym
 {
@@ -1276,6 +1425,52 @@ struct pdb_constant_sym final : pdb_sym
 private:
   uint64_t m_value = 0;
   uint16_t m_reclen;
+};
+
+/* S_LABEL32: code label.  */
+struct pdb_label_sym final : pdb_sym
+{
+  pdb_label_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		 buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    m_sect_offs = read_u32 (rec_data + PDB_SYMBOL_LABEL_OFFS_OFFS);
+    m_sect_num = read_u16 (rec_data + PDB_SYMBOL_LABEL_SEG_OFFS);
+    set_name (PDB_SYMBOL_LABEL_NAME_OFFS);
+    /* cl spells a source label "$NAME"; its own labels are "$LN<n>".  */
+    if (name[0] == '$'
+	&& !(startswith (name + 1, "LN") && c_isdigit (name[3])))
+      ++name;
+  }
+
+  symbol *create_gdb_sym ()
+  {
+    if (!pdb->section_valid (m_sect_num))
+      {
+	pdb_complaint ("PDB: bad section %u for label '%s'", m_sect_num, name);
+	return nullptr;
+      }
+    allocate_symbol (LABEL_DOMAIN);
+    sym->set_loc_class_index (LOC_LABEL);
+    sym->set_type (type_allocator (pdb->objfile, language_c)
+		   .copy_type (builtin_type (pdb->objfile)->builtin_core_addr));
+    CORE_ADDR addr = pdb->map_section_offset_to_pc (m_sect_num, m_sect_offs);
+    sym->set_value_address (addr);
+    sym->set_section_index (m_sect_num - 1);
+    add_symbol_to_list (sym, cu->get_local_symbols ());
+    return sym;
+  }
+
+  void dump ()
+  {
+    auto sect_name = pdb->get_section_name (m_sect_num);
+    gdb_printf ("  %s:%08X", sect_name, m_sect_offs);
+    dump_name (raw_name);
+  }
+
+private:
+  uint32_t m_sect_offs;
+  uint16_t m_sect_num;
 };
 
 /* S_BLOCK32.  */
@@ -1675,6 +1870,10 @@ pdb_sym_parser::handle_func_sym (gdb_byte *rec_data, uint16_t rectype)
 						     fsym.sect_offs);
   auto *sym = fsym.create_gdb_sym (start);
 
+  /* Determine how many S_REGREL32 records are function parameters.
+     Look up the function's TPI type record to get parmcount.  */
+  m_remaining_params = pdb_tpi_get_func_param_count (m_pdb, fsym.type_index);
+
   CORE_ADDR end = start + fsym.code_sz;
   m_cu->push_context (start);
   m_cu->set_current_context_function (sym);
@@ -1743,6 +1942,8 @@ pdb_sym_parser::handle_local_sym (gdb_byte *rec_data, uint16_t rectype)
     }
 
   auto *gdb_sym = sym.create_gdb_sym ();
+  if (sym.name != nullptr && !m_scope_stack.empty ())
+    m_scope_stack.back ().local_names.insert (sym.name);
 
   /* If the compiler marked this variable as optimized out, keep it as
      LOC_OPTIMIZED_OUT and leave m_last_local null so subsequent DEFRANGE
@@ -1767,6 +1968,54 @@ pdb_sym_parser::handle_local_sym (gdb_byte *rec_data, uint16_t rectype)
   m_last_local = gdb_sym;
 }
 
+/* Handle S_REGREL32: a variable at an offset from a register.  */
+
+void
+pdb_sym_parser::handle_regrel_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_regrel_sym sym (rec_data, rectype, m_pdb, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
+
+  /* Skip the legacy S_REGREL32 if S_LOCAL already created this variable.  */
+  if (local_already_defined (sym.name))
+    return;
+
+  auto *gdb_sym = sym.create_gdb_sym ();
+
+  /* The first m_remaining_params S_REGREL32 records after a function start
+     are parameters (including implicit 'this' for member functions).  */
+  if (m_remaining_params > 0)
+    {
+      gdb_sym->set_is_argument (true);
+      m_remaining_params--;
+    }
+}
+
+/* Handle S_REGISTER: variable in a register.  */
+
+void
+pdb_sym_parser::handle_register_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_register_sym sym (rec_data, rectype, m_pdb, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
+
+  /* Skip if S_LOCAL already created this variable.  */
+  if (local_already_defined (sym.name))
+    return;
+
+  sym.create_gdb_sym ();
+}
+
 /* Handle S_CONSTANT: compile-time constant.  */
 
 void
@@ -1782,6 +2031,22 @@ pdb_sym_parser::handle_const_sym (gdb_byte *rec_data, uint16_t rectype,
     }
 
   sym.create_gdb_sym (!m_scope_stack.empty ());
+}
+
+/* Handle S_LABEL32.  */
+
+void
+pdb_sym_parser::handle_label_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_label_sym sym (rec_data, rectype, m_pdb, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
+
+  sym.create_gdb_sym ();
 }
 
 /* Handle S_BLOCK32.
@@ -2267,6 +2532,12 @@ pdb_sym_min_body_size (uint16_t rectype)
       return PDB_SYMBOL_VAR_NAME_OFFS + 1;
     case S_LOCAL:
       return PDB_SYMBOL_LOCAL_NAME_OFFS + 1;
+    case S_REGREL32:
+      return PDB_SYMBOL_REGREL_NAME_OFFS + 1;
+    case S_REGISTER:
+      return PDB_SYMBOL_REG_NAME_OFFS + 1;
+    case S_LABEL32:
+      return PDB_SYMBOL_LABEL_NAME_OFFS + 1;
     case S_BLOCK32:
       return PDB_SYMBOL_BLOCK_NAME_OFFS + 1;
     case S_THUNK32:
@@ -2328,6 +2599,9 @@ pdb_sym_has_trailing_name (uint16_t rectype)
     case S_GTHREAD32:
     case S_LTHREAD32:
     case S_LOCAL:
+    case S_REGREL32:
+    case S_REGISTER:
+    case S_LABEL32:
     case S_BLOCK32:
     case S_THUNK32:
     case S_PROCREF:
@@ -2845,8 +3119,20 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 	  parser.handle_defrange_fprel_fullscope (rec_data);
 	  break;
 
+	case S_REGREL32:
+	  parser.handle_regrel_sym (rec_data, rectype);
+	  break;
+
+	case S_REGISTER:
+	  parser.handle_register_sym (rec_data, rectype);
+	  break;
+
 	case S_CONSTANT:
 	  parser.handle_const_sym (rec_data, rectype, reclen);
+	  break;
+
+	case S_LABEL32:
+	  parser.handle_label_sym (rec_data, rectype);
 	  break;
 
 	case S_BLOCK32:
@@ -4822,6 +5108,7 @@ test_sym_body_valid ()
     S_OBJNAME, S_BPREL32, S_LMANDATA, S_GMANDATA, S_SECTION, S_EXPORT,
     S_COFFGROUP, S_FILESTATIC, S_COBOLUDT,
     S_CONSTANT, S_DATAREF, S_GTHREAD32, S_LTHREAD32, S_PROCREF, S_LPROCREF,
+    S_LABEL32, S_REGISTER, S_REGREL32,
   };
 
   for (uint16_t kind : kinds)

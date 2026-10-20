@@ -16,7 +16,9 @@
 # Where a breakpoint on a function lands.  clang-cl records no DbgStart,
 # so the reader ends the prologue where the parameters first become
 # readable.  In a one-line function every line row has the same line, and
-# without that mark GDB stops before the parameters are stored.
+# without that mark GDB stops before the parameters are stored.  Microsoft
+# cl records DbgStart, which ends the prologue; its program is linked with
+# lld-link and with Microsoft link when cl is installed.
 
 load_lib lib-pdb.exp
 
@@ -30,19 +32,37 @@ require isnative
 
 standard_testfile .c
 
-set exe ${binfile}.exe
-if {[pdb_prepare_for_testing "prepare fixture" [file tail $exe] \
-	 $srcfile {debug c optimize=-O0}]} {
-    return
+proc check_prologue {exe} {
+    clean_restart [file tail $exe]
+    disable_pdb_symbol_server
+
+    gdb_breakpoint one
+    gdb_test "run" "Breakpoint 1, one \\(a=2, b=3\\) at .*" \
+	"stop in one after its prologue"
+    gdb_test "info args" "a = 2\r\nb = 3" "parameters of one are stored"
+    # Agent expressions cannot read a PDB location.
+    gdb_test "maint agent a" "`a' has been optimized out, cannot use" \
+	"agent expression of a parameter"
 }
 
-clean_restart [file tail $exe]
-disable_pdb_symbol_server
+set exe ${binfile}.exe
+if {[pdb_prepare_for_testing "prepare fixture" [file tail $exe] \
+	 $srcfile {debug c optimize=-O0}] == 0} {
+    check_prologue $exe
+}
 
-gdb_breakpoint one
-gdb_test "run" "Breakpoint 1, one \\(a=2, b=3\\) at .*" \
-    "stop in one after its prologue"
-gdb_test "info args" "a = 2\r\nb = 3" "parameters of one are stored"
-# Agent expressions cannot read a PDB location.
-gdb_test "maint agent a" "`a' has been optimized out, cannot use" \
-    "agent expression of a parameter"
+foreach linker {lld link} {
+    with_test_prefix "cl, $linker" {
+	set exe ${binfile}-cl-${linker}.exe
+	if {[pdb_cl_prepare_for_testing "prepare fixture" $exe \
+		 $srcdir/$subdir/$srcfile c /Od $linker] == 0} {
+	    check_prologue $exe
+	    # cl records the label as "$done".
+	    gdb_test "info scope main" \
+		"Symbol done is a label at address $hex.*" \
+		"source label keeps its name"
+	    gdb_test "break main:done" "Breakpoint $decimal at $hex: file .*" \
+		"break at the source label"
+	}
+    }
+}
