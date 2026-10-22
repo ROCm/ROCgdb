@@ -507,13 +507,13 @@ aarch64-gen.o: aarch64-gen.c $(BFD_H) $(INCDIR)/getopt.h $(INCDIR)/libiberty.h\
 	$(AM_V_CC)$(COMPILE_FOR_BUILD) -c $(srcdir)/aarch64-gen.c
 
 $(srcdir)/aarch64-asm-2.c: @MAINT@ aarch64-gen$(exeext_for_build)
-	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-asm > $@
+	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-asm > $@ || ( rm $@ && false )
 $(srcdir)/aarch64-dis-2.c: @MAINT@ aarch64-gen$(exeext_for_build)
-	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-dis > $@
+	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-dis > $@ || ( rm $@ && false )
 $(srcdir)/aarch64-opc-2.c: @MAINT@ aarch64-gen$(exeext_for_build)
-	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-opc > $@
+	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-opc > $@ || ( rm $@ && false )
 $(srcdir)/aarch64-tbl-2.h: @MAINT@ aarch64-gen$(exeext_for_build)
-	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-idx > $@
+	$(AM_V_GEN)./aarch64-gen$(exeext_for_build) --gen-idx > $@ || ( rm $@ && false )
 
 aarch64-asm-2.lo: $(srcdir)/aarch64-tbl-2.h $(srcdir)/aarch64-asm-2.c
 
