@@ -136,6 +136,25 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS:
       value = A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
       break;
+    case A64_OPID_5400000d_ble_ADDR_PCREL19:
+    case A64_OPID_5400000c_bgt_ADDR_PCREL19:
+    case A64_OPID_5400000b_blt_ADDR_PCREL19:
+    case A64_OPID_5400000a_bge_ADDR_PCREL19:
+    case A64_OPID_54000009_bls_ADDR_PCREL19:
+    case A64_OPID_54000008_bhi_ADDR_PCREL19:
+    case A64_OPID_54000007_bvc_ADDR_PCREL19:
+    case A64_OPID_54000006_bvs_ADDR_PCREL19:
+    case A64_OPID_54000005_bpl_ADDR_PCREL19:
+    case A64_OPID_54000004_bmi_ADDR_PCREL19:
+    case A64_OPID_54000003_blo_ADDR_PCREL19:
+    case A64_OPID_54000003_bcc_ADDR_PCREL19:
+    case A64_OPID_54000002_bhs_ADDR_PCREL19:
+    case A64_OPID_54000002_bcs_ADDR_PCREL19:
+    case A64_OPID_54000001_bne_ADDR_PCREL19:
+    case A64_OPID_54000000_beq_ADDR_PCREL19:
+    case A64_OPID_54000000_b_c_ADDR_PCREL19:
+      value = A64_OPID_54000000_b_c_ADDR_PCREL19;
+      break;
     case A64_OPID_74000000_cblt_Rm_Rt_ADDR_PCREL9:
     case A64_OPID_74000000_cbgt_Rt_Rm_ADDR_PCREL9:
       value = A64_OPID_74000000_cbgt_Rt_Rm_ADDR_PCREL9;
@@ -515,6 +534,13 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_52800000_movz_Rd_HALF:
       value = A64_OPID_52800000_movz_Rd_HALF;
       break;
+    case A64_OPID_d503407f_smstop_SME_SM_ZA:
+    case A64_OPID_d503417f_smstart_SME_SM_ZA:
+    case A64_OPID_d503467f_smstop:
+    case A64_OPID_d503477f_smstart:
+    case A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4:
+      value = A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4;
+      break;
     case A64_OPID_d50322df_clrbhb:
     case A64_OPID_d50323ff_autibsp:
     case A64_OPID_d50323df_autibz:
@@ -549,6 +575,7 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d503265f_shuh_SHUH_PHINT:
     case A64_OPID_d503269f_stcph:
     case A64_OPID_d503261f_stshh_STSHH_POLICY:
+    case A64_OPID_d503251f_chkfeat_X16:
     case A64_OPID_d503201f_hint_UIMM7:
       value = A64_OPID_d503201f_hint_UIMM7;
       break;
@@ -557,9 +584,6 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d5033c9f_dfb:
     case A64_OPID_d503309f_dsb_BARRIER:
       value = A64_OPID_d503309f_dsb_BARRIER;
-      break;
-    case A64_OPID_d503323f_dsb_BARRIER_DSB_NXS:
-      value = A64_OPID_d503323f_dsb_BARRIER_DSB_NXS;
       break;
     case A64_OPID_d5080000_plbi_SYSREG_PLBI_Rt_SYS:
     case A64_OPID_d508001f_gsb_GSB:
@@ -575,6 +599,11 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d5080000_ic_SYSREG_IC_Rt_SYS:
     case A64_OPID_d5080000_dc_SYSREG_DC_Rt:
     case A64_OPID_d5080000_at_SYSREG_AT_Rt:
+    case A64_OPID_d50b7700_gcspushm_Rt:
+    case A64_OPID_d50b7740_gcsss1_Rt:
+    case A64_OPID_d50877bf_gcspopcx:
+    case A64_OPID_d50877df_gcspopx:
+    case A64_OPID_d508779f_gcspushx:
     case A64_OPID_d5080000_sys_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt:
       value = A64_OPID_d5080000_sys_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt;
       break;
@@ -582,11 +611,10 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d5480000_sysp_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt_PAIRREG_OR_XZR:
       value = A64_OPID_d5480000_sysp_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt_PAIRREG_OR_XZR;
       break;
-    case A64_OPID_d5031000_wfet_Rd:
-      value = A64_OPID_d5031000_wfet_Rd;
-      break;
-    case A64_OPID_d5031020_wfit_Rd:
-      value = A64_OPID_d5031020_wfit_Rd;
+    case A64_OPID_d52b7720_gcspopm_Rt:
+    case A64_OPID_d52b7760_gcsss2_Rt:
+    case A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2:
+      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
       break;
     case A64_OPID_05800000_bic_SVE_Zd_SVE_Zd_SVE_INV_LIMM:
     case A64_OPID_05800000_and_SVE_Zd_SVE_Zd_SVE_LIMM:
