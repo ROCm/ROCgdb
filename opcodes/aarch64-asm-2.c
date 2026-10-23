@@ -46,28 +46,46 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_6f00a400_uxtl2_Vd_Vn:
       value = A64_OPID_6f00a400_ushll2_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_13000000_asr_Rd_Rn_IMM:
-    case A64_OPID_13000000_sbfx_Rd_Rn_IMM_WIDTH:
     case A64_OPID_13000000_sbfiz_Rd_Rn_IMM_WIDTH:
       value = A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS;
       break;
-    case A64_OPID_330003e0_bfc_Rd_IMM_WIDTH:
-    case A64_OPID_33000000_bfxil_Rd_Rn_IMM_WIDTH:
+    case A64_OPID_13000000_sbfx_Rd_Rn_IMM_WIDTH:
+      value = A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_13000000_asr_Rd_Rn_IMM:
+      value = A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS;
+      break;
     case A64_OPID_33000000_bfi_Rd_Rn_IMM_WIDTH:
       value = A64_OPID_33000000_bfm_Rd_Rn_IMMR_IMMS;
       break;
-    case A64_OPID_53000000_lsr_Rd_Rn_IMM:
-    case A64_OPID_53000000_lsl_Rd_Rn_IMM:
-    case A64_OPID_53000000_ubfx_Rd_Rn_IMM_WIDTH:
+    case A64_OPID_330003e0_bfc_Rd_IMM_WIDTH:
+      value = A64_OPID_33000000_bfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_33000000_bfxil_Rd_Rn_IMM_WIDTH:
+      value = A64_OPID_33000000_bfm_Rd_Rn_IMMR_IMMS;
+      break;
     case A64_OPID_53000000_ubfiz_Rd_Rn_IMM_WIDTH:
       value = A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
       break;
-    case A64_OPID_1a9f07e0_cset_Rd_COND1:
+    case A64_OPID_53000000_ubfx_Rd_Rn_IMM_WIDTH:
+      value = A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_53000000_lsl_Rd_Rn_IMM:
+      value = A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_53000000_lsr_Rd_Rn_IMM:
+      value = A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
+      break;
     case A64_OPID_1a800400_cinc_Rd_Rn_COND1:
       value = A64_OPID_1a800400_csinc_Rd_Rn_Rm_COND;
       break;
-    case A64_OPID_5a9f03e0_csetm_Rd_COND1:
+    case A64_OPID_1a9f07e0_cset_Rd_COND1:
+      value = A64_OPID_1a800400_csinc_Rd_Rn_Rm_COND;
+      break;
     case A64_OPID_5a800000_cinv_Rd_Rn_COND1:
+      value = A64_OPID_5a800000_csinv_Rd_Rn_Rm_COND;
+      break;
+    case A64_OPID_5a9f03e0_csetm_Rd_COND1:
       value = A64_OPID_5a800000_csinv_Rd_Rn_Rm_COND;
       break;
     case A64_OPID_5a800400_cneg_Rd_Rn_COND1:

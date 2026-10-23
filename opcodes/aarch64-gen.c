@@ -682,7 +682,7 @@ release_resource_decoder_tree (struct bittree* bittree)
    entries in the table.  */
 
 static void
-print_find_real_opcode (const opcode_node *table, int num)
+print_find_real_opcode (opcode_node *has_alias_list)
 {
   int i;
 
@@ -699,29 +699,24 @@ print_find_real_opcode (const opcode_node *table, int num)
   printf ("  switch (key)\n");
   printf ("    {\n");
 
-  for (i = 0; i < num; ++i)
+  for (unsigned int index = 0; ; index++)
     {
-      const opcode_node *real = table + i;
-      const opcode_node *alias = real->next;
-      bool used = false;
-      for (; alias; alias = alias->next)
-	if (get_aarch64_opcode (alias)->flags & F_CONV)
-	  {
-	    printf ("    case %s:\n",
-		    opcode_node_labels[alias->index]);
-	    used = true;
-	  }
-      if (used)
+      const struct aarch64_opcode *ent = &aarch64_opcode_table[index];
+      if (!ent->name)
+	break;
+
+      if ((ent->flags & F_ALIAS) && (ent->flags & F_CONV))
 	{
-	  printf ("      value = %s;\n",
-		  opcode_node_labels[real->index]);
+	  opcode_node *aliased = get_aliased_opcode (ent->opcode, ent->mask,
+						     has_alias_list);
+	  printf ("    case %s:\n", opcode_node_labels[index]);
+	  printf ("      value = %s;\n", opcode_node_labels[aliased->index]);
 	  printf ("      break;\n");
 	}
     }
 
   printf ("    default: return NULL;\n");
   printf ("    }\n\n");
-
   printf ("  return aarch64_opcode_table + value;\n");
   printf ("}\n");
 }
@@ -1489,21 +1484,18 @@ main (int argc, char **argv)
     }
 
   /* Generate alias opcode handling for the assembler or the disassembler.  */
-  if (gen_assembler_p || gen_disassembler_p)
+  if (gen_disassembler_p)
     {
       int num;
       opcode_node *alias_info = create_alias_info (&num);
 
-      if (gen_assembler_p)
-	print_find_real_opcode (alias_info, num);
-
-      if (gen_disassembler_p)
-	{
-	  print_find_next_alias_opcode (alias_info, num);
-	}
+      print_find_next_alias_opcode (alias_info, num);
 
       release_resource_alias_info (alias_info, num);
     }
+
+  if (gen_assembler_p)
+    print_find_real_opcode (has_alias_list);
 
   free_opcode_list (has_alias_list);
 
