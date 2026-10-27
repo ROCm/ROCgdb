@@ -3386,7 +3386,6 @@ determine_disassembling_preference (struct aarch64_inst *inst,
     return;
 
   alias = aarch64_find_next_alias_opcode (opcode);
-  assert (alias);
 
 #ifdef DEBUG_AARCH64
   if (debug_dump)
@@ -3406,15 +3405,6 @@ determine_disassembling_preference (struct aarch64_inst *inst,
     {
       DEBUG_TRACE ("try %s", alias->name);
       assert (alias_opcode_p (alias));
-
-      /* An alias can be a pseudo opcode which will never be used in the
-	 disassembly, e.g. BIC logical immediate is such a pseudo opcode
-	 aliasing AND.  */
-      if (pseudo_opcode_p (alias))
-	{
-	  DEBUG_TRACE ("skip pseudo %s", alias->name);
-	  continue;
-	}
 
       if ((inst->value & alias->mask) != alias->opcode)
 	{

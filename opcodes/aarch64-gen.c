@@ -733,7 +733,6 @@ print_find_next_alias_opcode (const opcode_node *table, int num)
   for (i = 0; i < num; ++i)
     {
       const opcode_node *node = table + i;
-      assert (node->next);
       while (node->next)
 	{
 	  printf ("    case %s:\n      value = %s;\n      break;\n",
@@ -832,6 +831,11 @@ find_alias_opcode (const aarch64_opcode *opcode)
   while (i >= 0)
     {
       const aarch64_opcode *alias = preferred [i];
+      if (pseudo_opcode_p (alias))
+	{
+	  --i;
+	  continue;
+	}
       opcode_node *node = new_opcode_node ();
 
       if (debug)
@@ -890,7 +894,6 @@ create_alias_info (int *num_ptr)
       assert (ent->name != NULL);
       node->index = ent - aarch64_opcode_table;
       node->next = find_alias_opcode (ent);
-      assert (node->next);
     }
   assert (i == num);
 
@@ -910,12 +913,12 @@ release_resource_alias_info (opcode_node *alias_info, int num)
   for (; i < num; ++i, ++node)
     {
       opcode_node *list = node->next;
-      do
+      while (list != NULL)
 	{
 	  opcode_node *next = list->next;
 	  free (list);
 	  list = next;
-	} while (list != NULL);
+	}
     }
 
   /* Free opcode_node array.  */
