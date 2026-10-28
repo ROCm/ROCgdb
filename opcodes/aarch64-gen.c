@@ -575,18 +575,15 @@ print_find_next_opcode_1 (struct bittree* bittree)
       if (bittree->list->next != NULL)
 	{
 	  opcode_node *list = bittree->list;
-	  while (list != NULL)
+	  while (list->next != NULL)
 	    {
 	      const aarch64_opcode *curr = get_aarch64_opcode (list);
 	      const aarch64_opcode *next = get_aarch64_opcode (list->next);
 
 	      printf ("    case %s:\n",
 		      opcode_node_labels[curr - aarch64_opcode_table]);
-	      if (list->next != NULL)
-		printf ("      value = %s;\n      break;\n",
-			opcode_node_labels[real_index (list->next->index)]);
-	      else
-		printf ("      return NULL;\n");
+	      printf ("      value = %s;\n      break;\n",
+		      opcode_node_labels[real_index (list->next->index)]);
 
 	      list = list->next;
 	    }
