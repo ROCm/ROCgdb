@@ -810,7 +810,8 @@ struct pdb_per_objfile
   gdb::byte_vector names_data;
   /* PDB_STREAM_DBI.  */
   gdb::byte_vector dbi_data;
-  /* Symbol record stream.  */
+  /* Symbol record stream.  It lives as long as the objfile, as the GSI
+     records and the pdb-sym-records dump point into it.  */
   gdb::byte_vector sym_record_data;
   /* PDB file mapping.  */
   pdb_file_mapping file_mapping;
@@ -918,6 +919,11 @@ struct pdb_per_objfile
     bfd_size_type section_size = section_sizes[section - 1];
     return offset <= section_size && size <= section_size - offset;
   }
+
+  /* Return the name of the BFD section that the CodeView section number
+     SECT_NUM names.  Return "(none)" for 0 and "(unknown)" for a number
+     that names no section.  */
+  const char *get_section_name (uint16_t sect_num) const;
 };
 
 /* The 12-byte header of a DEBUG_S_LINES subsection.  It gives the code range
@@ -1027,6 +1033,14 @@ extern pdb_per_objfile *get_pdb_per_objfile (objfile *objfile);
 extern compunit_symtab *pdb_build_module (pdb_per_objfile *pdb,
 					  pdb_module_info *mod);
 
+/* Flags for pdb_parse_symbols.  */
+enum pdb_sym_flag : unsigned
+{
+  /* Print the records instead of creating GDB symbols.  */
+  PDB_DUMP_SYM = 1 << 0,
+};
+DEF_ENUM_FLAGS_TYPE (enum pdb_sym_flag, pdb_sym_flags);
+
 /* Source files for a module's procedure symbols, and the module's line
    table.
 
@@ -1080,15 +1094,18 @@ struct pdb_symbol_lines
 
 /* Parse CodeView symbol records from a module stream into GDB symbols.
    MODULE_STREAM is the raw module stream data (caller owns it).
+   When FLAGS has PDB_DUMP_SYM, the records are printed instead, and CU
+   and FUNC_RANGES may be null.
    If FUNC_RANGES is non-null, each function's [start, end) is appended
    so the caller can register discontiguous block ranges.  LANG is the
-   module's language, and SYM_LINES the module's line rows, which give
-   each function its source file.  */
+   module's language, and SYM_LINES, when not null, the module's line rows,
+   which give each function its source file.  */
 extern void pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 			       gdb_byte *module_stream, buildsym_compunit *cu,
+			       pdb_sym_flags flags,
 			       pdb_range_pair_vec *func_ranges,
 			       enum language lang,
-			       pdb_symbol_lines *sym_lines);
+			       pdb_symbol_lines *sym_lines = nullptr);
 
 /* A procedure's prologue end.  CodeView line rows have no prologue_end
    flag, so the reader adds a row with that flag at this address when it
@@ -1259,6 +1276,12 @@ extern bool pdb_is_pdb_location (const symbol *sym);
    which no whole-scope entry overrides.  */
 extern const pdb_loc_entry *pdb_loclist_select (const pdb_loclist_baton *baton,
 						CORE_ADDR pc, bool *gapped);
+
+/* Print the symbol record at REC_DATA of kind RECTYPE and length RECLEN,
+   from the global symbol record stream.  RECLEN counts the kind field but
+   not itself.  */
+extern void pdb_dump_parse_record (pdb_per_objfile *pdb, gdb_byte *rec_data,
+				   uint16_t rectype, uint16_t reclen);
 
 /* Build minimal symbols from S_PUB32 records in the PSGSI stream.
    PDB init calls this after the sections are available.  */
@@ -1438,6 +1461,7 @@ inline constexpr uint32_t GSI_HASH_HDR_VERSION = 0xeffe0000 + 19990810;
 
 inline constexpr auto PSGSI_HDR_SIZE = 28;
 inline constexpr auto PSGSI_HDR_SYM_HASH_OFFS = 0;
+inline constexpr auto PSGSI_HDR_ADDR_MAP_OFFS = 4;
 
 inline constexpr auto GSI_HASH_RECORD_SIZE = 8;
 inline constexpr auto GSI_HASH_RECORD_SYMOFFS_OFFS = 0;
@@ -1452,7 +1476,16 @@ struct pdb_gsi_hdr
   uint32_t ver;
   /* HashRecord array.  */
   gdb::array_view<gdb_byte> hr;
+  /* Bucket data (after records).  */
+  gdb::array_view<gdb_byte> bucket;
 };
+
+/* Return the header of the GSI hash region of DATA_SIZE bytes at DATA, with
+   views of its hash records and its buckets, or std::nullopt when the
+   region is malformed.  DATA points to the GSI hash header, past any
+   publics stream header.  */
+extern std::optional<pdb_gsi_hdr>
+pdb_parse_gsi_hash_header (gdb_byte *data, uint32_t data_size);
 
 /* CodeView symbol record kinds.  */
 /* Global procedure.  */
@@ -1469,24 +1502,24 @@ inline constexpr auto S_GDATA32 = 0x110d;
 inline constexpr auto S_LDATA32 = 0x110c;
 /* Local variable.  */
 inline constexpr auto S_LOCAL = 0x113e;
+/* User-defined type.  */
+inline constexpr auto S_UDT = 0x1108;
 /* Block scope.  */
 inline constexpr auto S_BLOCK32 = 0x1103;
-/* WITH scope.  */
-inline constexpr auto S_WITH32 = 0x1104;
-/* Managed global procedure.  */
-inline constexpr auto S_GMANPROC = 0x112a;
-/* Managed local procedure.  */
-inline constexpr auto S_LMANPROC = 0x112b;
-/* Separated code.  */
-inline constexpr auto S_SEPCODE = 0x1132;
-/* DPC local procedure.  */
-inline constexpr auto S_LPROC32_DPC = 0x1155;
-/* DPC local procedure with ID.  */
-inline constexpr auto S_LPROC32_DPC_ID = 0x1156;
+/* Register-relative var.  */
+inline constexpr auto S_REGREL32 = 0x1111;
 /* Public symbol.  */
 inline constexpr auto S_PUB32 = 0x110e;
+/* Register variable.  */
+inline constexpr auto S_REGISTER = 0x1106;
+/* Constant value.  */
+inline constexpr auto S_CONSTANT = 0x1107;
+/* Code label.  */
+inline constexpr auto S_LABEL32 = 0x1105;
 /* End of scope.  */
 inline constexpr auto S_END = 0x0006;
+/* Padding that a tool left in place of a removed record.  */
+inline constexpr auto S_SKIP = 0x0007;
 /* Opens inlined function scope.  */
 inline constexpr auto S_INLINESITE = 0x114d;
 /* Closes an inlined function scope.  */
@@ -1495,16 +1528,128 @@ inline constexpr auto S_INLINESITE_END = 0x114e;
 inline constexpr auto S_PROC_ID_END = 0x114f;
 /* Thunk (opens scope).  */
 inline constexpr auto S_THUNK32 = 0x1102;
+/* Reference to procedure.  */
+inline constexpr auto S_PROCREF = 0x1125;
+/* Reference to local procedure.  */
+inline constexpr auto S_LPROCREF = 0x1127;
+
+/* CodeView symbol kinds the dump names.  The reader reads some of them
+   (S_FRAMEPROC), keeps others for their scope or range sequence, and
+   ignores the rest.  */
+/* Object file name.  */
+inline constexpr auto S_OBJNAME = 0x1101;
 /* Compiler info v2.  */
 inline constexpr auto S_COMPILE2 = 0x1116;
+/* Reference to data in module stream.  */
+inline constexpr auto S_DATAREF = 0x1126;
+/* Reference to annotation.  */
+inline constexpr auto S_ANNOTATIONREF = 0x1128;
 /* Compiler info v3.  */
 inline constexpr auto S_COMPILE3 = 0x113c;
+/* Environment block (key/value pairs).  */
+inline constexpr auto S_ENVBLOCK = 0x113d;
+/* Using namespace.  */
+inline constexpr auto S_UNAMESPACE = 0x1124;
+/* BP-relative variable.  */
+inline constexpr auto S_BPREL32 = 0x110b;
+/* Local thread-local storage.  */
+inline constexpr auto S_LTHREAD32 = 0x1112;
+/* Global thread-local storage.  */
+inline constexpr auto S_GTHREAD32 = 0x1113;
+/* Managed local data.  */
+inline constexpr auto S_LMANDATA = 0x111c;
+/* Managed global data.  */
+inline constexpr auto S_GMANDATA = 0x111d;
 /* Build information.  */
 inline constexpr auto S_BUILDINFO = 0x114c;
 /* Frame procedure info.  */
 inline constexpr auto S_FRAMEPROC = 0x1012;
+/* Call site information.  */
+inline constexpr auto S_CALLSITEINFO = 0x1139;
+/* File-scoped static.  */
+inline constexpr auto S_FILESTATIC = 0x1153;
+/* Exported symbol.  */
+inline constexpr auto S_EXPORT = 0x1138;
+/* PE section info.  */
+inline constexpr auto S_SECTION = 0x1136;
+/* COFF group info.  */
+inline constexpr auto S_COFFGROUP = 0x1137;
+/* Trampoline thunk.  */
+inline constexpr auto S_TRAMPOLINE = 0x112c;
+/* Security cookie on stack frame.  */
+inline constexpr auto S_FRAMECOOKIE = 0x113a;
+/* Heap allocation site.  */
+inline constexpr auto S_HEAPALLOCSITE = 0x115e;
+/* Callee list.  */
+inline constexpr auto S_CALLEES = 0x115a;
+/* Caller list.  */
+inline constexpr auto S_CALLERS = 0x115b;
+/* Profile-guided optimization data.  */
+inline constexpr auto S_POGODATA = 0x115c;
 /* Inline site v2.  */
 inline constexpr auto S_INLINESITE2 = 0x115d;
+/* Managed token reference.  */
+inline constexpr auto S_TOKENREF = 0x1129;
+/* Managed global procedure.  */
+inline constexpr auto S_GMANPROC = 0x112a;
+/* Managed local procedure.  */
+inline constexpr auto S_LMANPROC = 0x112b;
+/* COBOL UDT.  */
+inline constexpr auto S_COBOLUDT = 0x1109;
+/* Managed constant.  */
+inline constexpr auto S_MANCONSTANT = 0x112d;
+/* Separated code.  */
+inline constexpr auto S_SEPCODE = 0x1132;
+/* Discarded symbol.  */
+inline constexpr auto S_DISCARDED = 0x113b;
+/* Annotation.  */
+inline constexpr auto S_ANNOTATION = 0x1019;
+/* Local variable (2005 format).  */
+inline constexpr auto S_LOCAL_2005 = 0x1133;
+/* Def range (2005 format).  */
+inline constexpr auto S_DEFRANGE_2005 = 0x1134;
+/* Def range v2 (2005 format).  */
+inline constexpr auto S_DEFRANGE2_2005 = 0x1135;
+/* ARM switch table / jump table.  */
+inline constexpr auto S_ARMSWITCHTABLE = 0x1159;
+/* Module type reference.  */
+inline constexpr auto S_MOD_TYPEREF = 0x115f;
+/* Reference to mini PDB.  */
+inline constexpr auto S_REF_MINIPDB = 0x1160;
+/* PDB path mapping.  */
+inline constexpr auto S_PDBMAP = 0x1161;
+/* DPC local procedure.  */
+inline constexpr auto S_LPROC32_DPC = 0x1155;
+/* DPC local procedure with ID.  */
+inline constexpr auto S_LPROC32_DPC_ID = 0x1156;
+/* Inlinee list.  */
+inline constexpr auto S_INLINEES = 0x1168;
+/* Fast link info.  */
+inline constexpr auto S_FASTLINK = 0x1167;
+/* Hot-patch function.  */
+inline constexpr auto S_HOTPATCHFUNC = 0x1169;
+/* Frame register.  */
+inline constexpr auto S_FRAMEREG = 0x1166;
+/* Attributed frame-relative.  */
+inline constexpr auto S_ATTR_FRAMEREL = 0x112e;
+/* Attributed register.  */
+inline constexpr auto S_ATTR_REGISTER = 0x112f;
+/* Attributed register-relative.  */
+inline constexpr auto S_ATTR_REGREL = 0x1130;
+/* Attributed many-register.  */
+inline constexpr auto S_ATTR_MANYREG = 0x1131;
+/* Virtual function table.  */
+inline constexpr auto S_VFTABLE32 = 0x100c;
+/* WITH scope.  */
+inline constexpr auto S_WITH32 = 0x1104;
+/* Many-register variable.  */
+inline constexpr auto S_MANYREG = 0x110a;
+/* Many-register variable v2.  */
+inline constexpr auto S_MANYREG2 = 0x1117;
+/* Local managed slot.  */
+inline constexpr auto S_LOCALSLOT = 0x111a;
+/* Parameter managed slot.  */
+inline constexpr auto S_PARAMSLOT = 0x111b;
 
 /* Range of a local as a program evaluation index; not read.  */
 inline constexpr auto S_DEFRANGE = 0x113f;
@@ -1534,6 +1679,7 @@ inline constexpr auto PDB_RECORD_HDR_SIZE = 4;
 /* Name/field offsets in module symbol record bodies.  */
 inline constexpr auto PDB_SYMBOL_FUNC_NAME_OFFS = 35;
 inline constexpr auto PDB_SYMBOL_VAR_NAME_OFFS = 10;
+inline constexpr auto PDB_SYMBOL_UDT_NAME_OFFS = 4;
 
 /* CodeView type and id leaf kinds.  */
 
@@ -1843,6 +1989,10 @@ cv_ptr_mode_name (uint32_t mode)
       return "?";
     }
 }
+
+/* Return the name of the CodeView symbol record kind RECTYPE, or
+   "(unknown:NNNN)" for a kind GDB does not know.  */
+extern std::string pdb_sym_rec_type_name (uint16_t rectype);
 
 /* Index raw TPI records (stream 2) and allocate the type cache.  Missing
    streams and detected format errors raise pdb_error.  Record indexing

@@ -1,0 +1,53 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# The raw module-symbol dump, checked against records whose bytes are known
+# exactly because they were authored rather than compiled.  Every other test
+# of this command reads a compiled fixture, where the record set is whatever
+# the compiler chose to emit.
+#
+# The dump is the first thing consulted when a symbol looks wrong, so it has
+# to report the record kind, its type index and its name for each record --
+# including the ones the reader deliberately does not turn into symbols.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+set testfile pdb-yaml-rawsyms
+standard_testfile
+
+set exe ${binfile}.exe
+
+if {[pdb_prepare_yaml pdb-yaml-symbols $exe] != 0} {
+    return
+}
+
+clean_restart [file tail $exe]
+disable_pdb_symbol_server
+match_max 131072
+
+# The module is named and its records are listed under it.
+gdb_test "maintenance info pdb-symbols" \
+    ".*Mod 0000 \\| `pdb-yaml-symbols\\.obj`:\r\n +S_\[A-Z0-9_\]+ +len:.*" \
+    "the dump names the module the records came from"
+
+# A procedure prints its address range and the type index of its signature.
+gdb_test "maintenance info pdb-symbols" \
+    ".*S_GPROC32 .*\\.text:00000000-0000001F .*ti=1001 .*gfunc.*" \
+    "a procedure shows its range and signature type"
