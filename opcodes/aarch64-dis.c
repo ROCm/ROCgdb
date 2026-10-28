@@ -929,12 +929,10 @@ aarch64_ext_aimm (const aarch64_operand *self ATTRIBUTE_UNUSED,
 
   info->shifter.kind = AARCH64_MOD_LSL;
   /* shift */
-  value = extract_field (FLD_shift, code, 0);
-  if (value >= 2)
-    return false;
+  value = extract_field (self->fields[0], code, 0);
   info->shifter.amount = value ? 12 : 0;
   /* imm12 (unsigned) */
-  info->imm.value = extract_field (FLD_imm12, code, 0);
+  info->imm.value = extract_field (self->fields[1], code, 0);
 
   return true;
 }

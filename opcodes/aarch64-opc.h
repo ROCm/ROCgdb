@@ -109,7 +109,6 @@ typedef struct aarch64_field aarch64_field;
 #define FLD_imm4_11            AARCH64_FIELD(11,  4)
 #define FLD_imm5               AARCH64_FIELD(16,  5)
 #define FLD_imm6_10            AARCH64_FIELD(10,  6)
-#define FLD_imm12              AARCH64_FIELD(10, 12)
 #define FLD_immb               AARCH64_FIELD(16,  3)
 #define FLD_immh               AARCH64_FIELD(19,  4)
 #define FLD_ldst_size          AARCH64_FIELD(30,  2)
