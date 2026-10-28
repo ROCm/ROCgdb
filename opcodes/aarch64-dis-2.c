@@ -35790,128 +35790,179 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
   enum aarch64_opcode_idx value;
   switch (key)
     {
-    case A64_OPID_c120c000_fclamp_SME_Zdnx2_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_c120c000_bfclamp_SME_Zdnx2_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_0f000400_movi_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_0f000400_sshr_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120c800_fclamp_SME_Zdnx4_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_c120c800_bfclamp_SME_Zdnx4_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_0f001400_orr_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_0f001400_ssra_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a100_fmax_SME_Zdnx2_SME_Zdnx2_SME_Zm:
-      value = A64_OPID_c120a100_bfmax_SME_Zdnx2_SME_Zdnx2_SME_Zm;
+    case A64_OPID_0f008400_movi_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_0f008400_shrn_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a180_bfscale_SME_Zdnx2_SME_Zdnx2_SME_Zm:
-      value = A64_OPID_c120a180_fscale_SME_Zdnx2_SME_Zdnx2_SME_Zm;
+    case A64_OPID_0f009400_orr_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_0f009400_sqshrn_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a120_fmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zm:
-      value = A64_OPID_c120a120_bfmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zm;
+    case A64_OPID_0f00e400_movi_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_0f00e400_scvtf_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a101_fmin_SME_Zdnx2_SME_Zdnx2_SME_Zm:
-      value = A64_OPID_c120a101_bfmin_SME_Zdnx2_SME_Zdnx2_SME_Zm;
+    case A64_OPID_0f00fc00_fmov_Vd_SIMD_FPIMM:
+      value = A64_OPID_0f00fc00_fcvtzs_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a121_fminnm_SME_Zdnx2_SME_Zdnx2_SME_Zm:
-      value = A64_OPID_c120a121_bfminnm_SME_Zdnx2_SME_Zdnx2_SME_Zm;
+    case A64_OPID_2f000400_mvni_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_2f000400_ushr_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b100_fmax_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
-      value = A64_OPID_c120b100_bfmax_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+    case A64_OPID_2f001400_bic_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_2f001400_usra_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b180_bfscale_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
-      value = A64_OPID_c120b180_fscale_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+    case A64_OPID_2f008400_mvni_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_2f008400_sqshrun_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b120_fmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
-      value = A64_OPID_c120b120_bfmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+    case A64_OPID_2f009400_bic_Vd_SIMD_IMM_SFT:
+      value = A64_OPID_2f009400_uqshrn_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b101_fmin_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
-      value = A64_OPID_c120b101_bfmin_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+    case A64_OPID_2f00e400_movi_Sd_SIMD_IMM:
+      value = A64_OPID_6f00e400_movi_Vd_SIMD_IMM;
       break;
-    case A64_OPID_c120b121_fminnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
-      value = A64_OPID_c120b121_bfminnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+    case A64_OPID_6f00e400_movi_Vd_SIMD_IMM:
+      value = A64_OPID_2f00e400_ucvtf_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a900_fmax_SME_Zdnx4_SME_Zdnx4_SME_Zm:
-      value = A64_OPID_c120a900_bfmax_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+    case A64_OPID_0f000400_sshr_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_0f002400_srshr_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a980_bfscale_SME_Zdnx4_SME_Zdnx4_SME_Zm:
-      value = A64_OPID_c120a980_fscale_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+    case A64_OPID_0f001400_ssra_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_0f003400_srsra_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120e800_bfmul_SME_Zdnx2_SME_Znx2_SME_Zm_17:
-      value = A64_OPID_c120e800_fmul_SME_Zdnx2_SME_Znx2_SME_Zm_17;
+    case A64_OPID_0f003400_srsra_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_0f005400_shl_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_c121e800_bfmul_SME_Zdnx4_SME_Znx4_SME_Zm_17:
-      value = A64_OPID_c121e800_fmul_SME_Zdnx4_SME_Znx4_SME_Zm_17;
+    case A64_OPID_0f005400_shl_Vd_Vn_IMM_VLSL:
+      value = A64_OPID_0f007400_sqshl_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_c120b900_fmax_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
-      value = A64_OPID_c120b900_bfmax_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+    case A64_OPID_0f008400_shrn_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_4f008400_shrn2_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b980_bfscale_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
-      value = A64_OPID_c120b980_fscale_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+    case A64_OPID_4f008400_shrn2_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_0f00a400_sshll_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_c120a920_fmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zm:
-      value = A64_OPID_c120a920_bfmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+    case A64_OPID_0f009400_sqshrn_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_4f009400_sqshrn2_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b920_fmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
-      value = A64_OPID_c120b920_bfmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+    case A64_OPID_0f00a400_sshll_Vd_Vn_IMM_VLSL:
+      value = A64_OPID_4f00a400_sshll2_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_c120a901_fmin_SME_Zdnx4_SME_Zdnx4_SME_Zm:
-      value = A64_OPID_c120a901_bfmin_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+    case A64_OPID_0f00e400_scvtf_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_0f10e400_scvtf_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b901_fmin_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
-      value = A64_OPID_c120b901_bfmin_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+    case A64_OPID_0f00fc00_fcvtzs_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_0f10fc00_fcvtzs_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120a921_fminnm_SME_Zdnx4_SME_Zdnx4_SME_Zm:
-      value = A64_OPID_c120a921_bfminnm_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+    case A64_OPID_2f000400_ushr_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f002400_urshr_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120b921_fminnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
-      value = A64_OPID_c120b921_bfminnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+    case A64_OPID_2f001400_usra_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f003400_ursra_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c120e400_bfmul_SME_Zdnx2_SME_Znx2_SME_Zmx2:
-      value = A64_OPID_c120e400_fmul_SME_Zdnx2_SME_Znx2_SME_Zmx2;
+    case A64_OPID_2f002400_urshr_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f004400_sri_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_c121e400_bfmul_SME_Zdnx4_SME_Znx4_SME_Zmx4:
-      value = A64_OPID_c121e400_fmul_SME_Zdnx4_SME_Znx4_SME_Zmx4;
+    case A64_OPID_2f003400_ursra_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f005400_sli_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_f8a00800_prfm_PRFOP_ADDR_REGOFF:
-      value = A64_OPID_f8a04818_rprfm_RPRFMOP_Rm_SIMD_ADDR_SIMPLE;
+    case A64_OPID_2f004400_sri_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f006400_sqshlu_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_64202400_fclamp_SVE_Zd_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_64202400_bfclamp_SVE_Zd_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_2f005400_sli_Vd_Vn_IMM_VLSL:
+      value = A64_OPID_2f007400_uqshl_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_65000000_fadd_SVE_Zd_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_65000000_bfadd_SVE_Zd_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_2f008400_sqshrun_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_6f008400_sqshrun2_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_65000800_fmul_SVE_Zd_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_65000800_bfmul_SVE_Zd_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_6f008400_sqshrun2_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f00a400_ushll_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_65000400_fsub_SVE_Zd_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_65000400_bfsub_SVE_Zd_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_2f009400_uqshrn_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_6f009400_uqshrn2_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_65200000_fmla_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_65200000_bfmla_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_2f00a400_ushll_Vd_Vn_IMM_VLSL:
+      value = A64_OPID_6f00a400_ushll2_Vd_Vn_IMM_VLSL;
       break;
-    case A64_OPID_65202000_fmls_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_65202000_bfmls_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16;
+    case A64_OPID_2f00e400_ucvtf_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f10e400_ucvtf_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_65008000_fadd_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65008000_bfadd_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_2f00fc00_fcvtzu_Vd_Vn_IMM_VLSR:
+      value = A64_OPID_2f10fc00_fcvtzu_Vd_Vn_IMM_VLSR;
       break;
-    case A64_OPID_65048000_fmaxnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65048000_bfmaxnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_0c000000_st4_LVt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0c000000_st1_LVt_SIMD_ADDR_SIMPLE;
       break;
-    case A64_OPID_65028000_fmul_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65028000_bfmul_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_0c000000_st1_LVt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0c000000_st2_LVt_SIMD_ADDR_SIMPLE;
       break;
-    case A64_OPID_65068000_fmax_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65068000_bfmax_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_0c000000_st2_LVt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0c000000_st3_LVt_SIMD_ADDR_SIMPLE;
       break;
-    case A64_OPID_65018000_fsub_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65018000_bfsub_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_0c400000_ld4_LVt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0c400000_ld1_LVt_SIMD_ADDR_SIMPLE;
       break;
-    case A64_OPID_65058000_fminnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65058000_bfminnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_0c400000_ld1_LVt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0c400000_ld2_LVt_SIMD_ADDR_SIMPLE;
       break;
-    case A64_OPID_65078000_fmin_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65078000_bfmin_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_0c400000_ld2_LVt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0c400000_ld3_LVt_SIMD_ADDR_SIMPLE;
       break;
-    case A64_OPID_65098000_fscale_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
-      value = A64_OPID_65098000_bfscale_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+    case A64_OPID_0c800000_st4_LVt_SIMD_ADDR_POST:
+      value = A64_OPID_0c800000_st1_LVt_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0c800000_st1_LVt_SIMD_ADDR_POST:
+      value = A64_OPID_0c800000_st2_LVt_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0c800000_st2_LVt_SIMD_ADDR_POST:
+      value = A64_OPID_0c800000_st3_LVt_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0cc00000_ld4_LVt_SIMD_ADDR_POST:
+      value = A64_OPID_0cc00000_ld1_LVt_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0cc00000_ld1_LVt_SIMD_ADDR_POST:
+      value = A64_OPID_0cc00000_ld2_LVt_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0cc00000_ld2_LVt_SIMD_ADDR_POST:
+      value = A64_OPID_0cc00000_ld3_LVt_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0d400000_ld1_LEt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0d40c000_ld1r_LVt_AL_SIMD_ADDR_SIMPLE;
+      break;
+    case A64_OPID_0d402000_ld3_LEt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0d40e000_ld3r_LVt_AL_SIMD_ADDR_SIMPLE;
+      break;
+    case A64_OPID_0d600000_ld2_LEt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0d60c000_ld2r_LVt_AL_SIMD_ADDR_SIMPLE;
+      break;
+    case A64_OPID_0d602000_ld4_LEt_SIMD_ADDR_SIMPLE:
+      value = A64_OPID_0d60e000_ld4r_LVt_AL_SIMD_ADDR_SIMPLE;
+      break;
+    case A64_OPID_0dc00000_ld1_LEt_SIMD_ADDR_POST:
+      value = A64_OPID_0dc0c000_ld1r_LVt_AL_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0dc02000_ld3_LEt_SIMD_ADDR_POST:
+      value = A64_OPID_0dc0e000_ld3r_LVt_AL_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0de00000_ld2_LEt_SIMD_ADDR_POST:
+      value = A64_OPID_0de0c000_ld2r_LVt_AL_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_0de02000_ld4_LEt_SIMD_ADDR_POST:
+      value = A64_OPID_0de0e000_ld4r_LVt_AL_SIMD_ADDR_POST;
+      break;
+    case A64_OPID_5f00e400_scvtf_Sd_Sn_IMM_VLSR:
+      value = A64_OPID_5f10e400_scvtf_Sd_Sn_IMM_VLSR;
+      break;
+    case A64_OPID_5f00fc00_fcvtzs_Sd_Sn_IMM_VLSR:
+      value = A64_OPID_5f10fc00_fcvtzs_Sd_Sn_IMM_VLSR;
+      break;
+    case A64_OPID_7f00e400_ucvtf_Sd_Sn_IMM_VLSR:
+      value = A64_OPID_7f10e400_ucvtf_Sd_Sn_IMM_VLSR;
+      break;
+    case A64_OPID_7f00fc00_fcvtzu_Sd_Sn_IMM_VLSR:
+      value = A64_OPID_7f10fc00_fcvtzu_Sd_Sn_IMM_VLSR;
       break;
     case A64_OPID_d65f0bff_retaa:
       value = A64_OPID_d65f0be0_retaasppcr_Rd_NOT_ZR;
@@ -35919,14 +35970,194 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d65f0fff_retab:
       value = A64_OPID_d65f0fe0_retabsppcr_Rd_NOT_ZR;
       break;
+    case A64_OPID_1e020000_scvtf_Fd_Rn_FBITS:
+      value = A64_OPID_1ec20000_scvtf_Fd_Rn_FBITS;
+      break;
+    case A64_OPID_1e030000_ucvtf_Fd_Rn_FBITS:
+      value = A64_OPID_1ec30000_ucvtf_Fd_Rn_FBITS;
+      break;
+    case A64_OPID_1e180000_fcvtzs_Rd_Fn_FBITS:
+      value = A64_OPID_1ed80000_fcvtzs_Rd_Fn_FBITS;
+      break;
+    case A64_OPID_1e190000_fcvtzu_Rd_Fn_FBITS:
+      value = A64_OPID_1ed90000_fcvtzu_Rd_Fn_FBITS;
+      break;
+    case A64_OPID_1e200000_fcvtns_Rd_Fn:
+      value = A64_OPID_1ee00000_fcvtns_Rd_Fn;
+      break;
+    case A64_OPID_1e210000_fcvtnu_Rd_Fn:
+      value = A64_OPID_1ee10000_fcvtnu_Rd_Fn;
+      break;
+    case A64_OPID_1e220000_scvtf_Fd_Rn:
+      value = A64_OPID_1ee20000_scvtf_Fd_Rn;
+      break;
+    case A64_OPID_1e230000_ucvtf_Fd_Rn:
+      value = A64_OPID_1ee30000_ucvtf_Fd_Rn;
+      break;
+    case A64_OPID_1e240000_fcvtas_Rd_Fn:
+      value = A64_OPID_1ee40000_fcvtas_Rd_Fn;
+      break;
+    case A64_OPID_1e250000_fcvtau_Rd_Fn:
+      value = A64_OPID_1ee50000_fcvtau_Rd_Fn;
+      break;
+    case A64_OPID_1e260000_fmov_Rd_Fn:
+      value = A64_OPID_1ee60000_fmov_Rd_Fn;
+      break;
+    case A64_OPID_1e270000_fmov_Fd_Rn:
+      value = A64_OPID_1ee70000_fmov_Fd_Rn;
+      break;
+    case A64_OPID_1e280000_fcvtps_Rd_Fn:
+      value = A64_OPID_1ee80000_fcvtps_Rd_Fn;
+      break;
+    case A64_OPID_1e290000_fcvtpu_Rd_Fn:
+      value = A64_OPID_1ee90000_fcvtpu_Rd_Fn;
+      break;
+    case A64_OPID_1e300000_fcvtms_Rd_Fn:
+      value = A64_OPID_1ef00000_fcvtms_Rd_Fn;
+      break;
+    case A64_OPID_1e310000_fcvtmu_Rd_Fn:
+      value = A64_OPID_1ef10000_fcvtmu_Rd_Fn;
+      break;
+    case A64_OPID_1e380000_fcvtzs_Rd_Fn:
+      value = A64_OPID_1ef80000_fcvtzs_Rd_Fn;
+      break;
+    case A64_OPID_1e390000_fcvtzu_Rd_Fn:
+      value = A64_OPID_1ef90000_fcvtzu_Rd_Fn;
+      break;
+    case A64_OPID_1e200400_fccmp_Fn_Fm_NZCV_COND:
+      value = A64_OPID_1ee00400_fccmp_Fn_Fm_NZCV_COND;
+      break;
+    case A64_OPID_1e200410_fccmpe_Fn_Fm_NZCV_COND:
+      value = A64_OPID_1ee00410_fccmpe_Fn_Fm_NZCV_COND;
+      break;
+    case A64_OPID_1e202000_fcmp_Fn_Fm:
+      value = A64_OPID_1ee02000_fcmp_Fn_Fm;
+      break;
+    case A64_OPID_1e202010_fcmpe_Fn_Fm:
+      value = A64_OPID_1ee02010_fcmpe_Fn_Fm;
+      break;
+    case A64_OPID_1e202008_fcmp_Fn_FPIMM0:
+      value = A64_OPID_1ee02008_fcmp_Fn_FPIMM0;
+      break;
+    case A64_OPID_1e202018_fcmpe_Fn_FPIMM0:
+      value = A64_OPID_1ee02018_fcmpe_Fn_FPIMM0;
+      break;
     case A64_OPID_d500403f_xaflag:
       value = A64_OPID_d500405f_axflag;
       break;
     case A64_OPID_d500405f_axflag:
       value = A64_OPID_d503307f_tcommit;
       break;
+    case A64_OPID_1e204000_fmov_Fd_Fn:
+      value = A64_OPID_1ee04000_fmov_Fd_Fn;
+      break;
+    case A64_OPID_1e20c000_fabs_Fd_Fn:
+      value = A64_OPID_1ee0c000_fabs_Fd_Fn;
+      break;
+    case A64_OPID_1e214000_fneg_Fd_Fn:
+      value = A64_OPID_1ee14000_fneg_Fd_Fn;
+      break;
+    case A64_OPID_1e21c000_fsqrt_Fd_Fn:
+      value = A64_OPID_1ee1c000_fsqrt_Fd_Fn;
+      break;
+    case A64_OPID_1e224000_fcvt_Fd_Fn:
+      value = A64_OPID_1e634000_bfcvt_Fd_Fn;
+      break;
+    case A64_OPID_1e244000_frintn_Fd_Fn:
+      value = A64_OPID_1ee44000_frintn_Fd_Fn;
+      break;
+    case A64_OPID_1e24c000_frintp_Fd_Fn:
+      value = A64_OPID_1ee4c000_frintp_Fd_Fn;
+      break;
+    case A64_OPID_1e254000_frintm_Fd_Fn:
+      value = A64_OPID_1ee54000_frintm_Fd_Fn;
+      break;
+    case A64_OPID_1e25c000_frintz_Fd_Fn:
+      value = A64_OPID_1ee5c000_frintz_Fd_Fn;
+      break;
+    case A64_OPID_1e264000_frinta_Fd_Fn:
+      value = A64_OPID_1ee64000_frinta_Fd_Fn;
+      break;
+    case A64_OPID_1e274000_frintx_Fd_Fn:
+      value = A64_OPID_1ee74000_frintx_Fd_Fn;
+      break;
+    case A64_OPID_1e27c000_frinti_Fd_Fn:
+      value = A64_OPID_1ee7c000_frinti_Fd_Fn;
+      break;
+    case A64_OPID_1e200800_fmul_Fd_Fn_Fm:
+      value = A64_OPID_1ee00800_fmul_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e201800_fdiv_Fd_Fn_Fm:
+      value = A64_OPID_1ee01800_fdiv_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e202800_fadd_Fd_Fn_Fm:
+      value = A64_OPID_1ee02800_fadd_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e203800_fsub_Fd_Fn_Fm:
+      value = A64_OPID_1ee03800_fsub_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e204800_fmax_Fd_Fn_Fm:
+      value = A64_OPID_1ee04800_fmax_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e205800_fmin_Fd_Fn_Fm:
+      value = A64_OPID_1ee05800_fmin_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e206800_fmaxnm_Fd_Fn_Fm:
+      value = A64_OPID_1ee06800_fmaxnm_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e207800_fminnm_Fd_Fn_Fm:
+      value = A64_OPID_1ee07800_fminnm_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1e208800_fnmul_Fd_Fn_Fm:
+      value = A64_OPID_1ee08800_fnmul_Fd_Fn_Fm;
+      break;
+    case A64_OPID_1f000000_fmadd_Fd_Fn_Fm_Fa:
+      value = A64_OPID_1fc00000_fmadd_Fd_Fn_Fm_Fa;
+      break;
+    case A64_OPID_1f008000_fmsub_Fd_Fn_Fm_Fa:
+      value = A64_OPID_1fc08000_fmsub_Fd_Fn_Fm_Fa;
+      break;
+    case A64_OPID_1f200000_fnmadd_Fd_Fn_Fm_Fa:
+      value = A64_OPID_1fe00000_fnmadd_Fd_Fn_Fm_Fa;
+      break;
+    case A64_OPID_1f208000_fnmsub_Fd_Fn_Fm_Fa:
+      value = A64_OPID_1fe08000_fnmsub_Fd_Fn_Fm_Fa;
+      break;
+    case A64_OPID_1e201000_fmov_Fd_FPIMM:
+      value = A64_OPID_1ee01000_fmov_Fd_FPIMM;
+      break;
+    case A64_OPID_1e200c00_fcsel_Fd_Fn_Fm_COND:
+      value = A64_OPID_1ee00c00_fcsel_Fd_Fn_Fm_COND;
+      break;
+    case A64_OPID_f8a00800_prfm_PRFOP_ADDR_REGOFF:
+      value = A64_OPID_f8a04818_rprfm_RPRFMOP_Rm_SIMD_ADDR_SIMPLE;
+      break;
+    case A64_OPID_2c000000_stnp_Ft_Ft2_ADDR_SIMM7:
+      value = A64_OPID_ec000000_sttnp_Fd_Fa_ADDR_SIMM7;
+      break;
+    case A64_OPID_2c400000_ldnp_Ft_Ft2_ADDR_SIMM7:
+      value = A64_OPID_ec400000_ldtnp_Fd_Fa_ADDR_SIMM7;
+      break;
+    case A64_OPID_2d000000_stp_Ft_Ft2_ADDR_SIMM7:
+      value = A64_OPID_ed000000_sttp_Fd_Fa_ADDR_SIMM7;
+      break;
+    case A64_OPID_2d400000_ldp_Ft_Ft2_ADDR_SIMM7:
+      value = A64_OPID_ed400000_ldtp_Fd_Fa_ADDR_SIMM7;
+      break;
+    case A64_OPID_2c800000_stp_Ft_Ft2_ADDR_SIMM7:
+      value = A64_OPID_ec800000_sttp_Fd_Fa_ADDR_SIMM7;
+      break;
+    case A64_OPID_2cc00000_ldp_Ft_Ft2_ADDR_SIMM7:
+      value = A64_OPID_ecc00000_ldtp_Fd_Fa_ADDR_SIMM7;
+      break;
+    case A64_OPID_d5233060_tstart_Rd:
+      value = A64_OPID_d5233160_ttest_Rd;
+      break;
     case A64_OPID_d503307f_tcommit:
       value = A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4;
+      break;
+    case A64_OPID_d5233160_ttest_Rd:
+      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
       break;
     case A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4:
       value = A64_OPID_d503201f_hint_UIMM7;
@@ -35964,92 +36195,128 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d500401f_cfinv:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
       break;
-    case A64_OPID_d5233060_tstart_Rd:
-      value = A64_OPID_d5233160_ttest_Rd;
-      break;
-    case A64_OPID_d5233160_ttest_Rd:
-      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
-      break;
     case A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2:
       value = A64_OPID_d5200000_mrs_Rt_SYSREG;
       break;
-    case A64_OPID_0c000000_st4_LVt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0c000000_st1_LVt_SIMD_ADDR_SIMPLE;
+    case A64_OPID_65000000_fadd_SVE_Zd_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_65000000_bfadd_SVE_Zd_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_0c000000_st1_LVt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0c000000_st2_LVt_SIMD_ADDR_SIMPLE;
+    case A64_OPID_65008000_fadd_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65008000_bfadd_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_0c000000_st2_LVt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0c000000_st3_LVt_SIMD_ADDR_SIMPLE;
+    case A64_OPID_65068000_fmax_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65068000_bfmax_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_2c000000_stnp_Ft_Ft2_ADDR_SIMM7:
-      value = A64_OPID_ec000000_sttnp_Fd_Fa_ADDR_SIMM7;
+    case A64_OPID_65048000_fmaxnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65048000_bfmaxnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_2d000000_stp_Ft_Ft2_ADDR_SIMM7:
-      value = A64_OPID_ed000000_sttp_Fd_Fa_ADDR_SIMM7;
+    case A64_OPID_65078000_fmin_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65078000_bfmin_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_0c800000_st4_LVt_SIMD_ADDR_POST:
-      value = A64_OPID_0c800000_st1_LVt_SIMD_ADDR_POST;
+    case A64_OPID_65058000_fminnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65058000_bfminnm_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_0c800000_st1_LVt_SIMD_ADDR_POST:
-      value = A64_OPID_0c800000_st2_LVt_SIMD_ADDR_POST;
+    case A64_OPID_65200000_fmla_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_65200000_bfmla_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_0c800000_st2_LVt_SIMD_ADDR_POST:
-      value = A64_OPID_0c800000_st3_LVt_SIMD_ADDR_POST;
+    case A64_OPID_65202000_fmls_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_65202000_bfmls_SVE_Zd_SVE_Pg3_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_2c800000_stp_Ft_Ft2_ADDR_SIMM7:
-      value = A64_OPID_ec800000_sttp_Fd_Fa_ADDR_SIMM7;
+    case A64_OPID_65000800_fmul_SVE_Zd_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_65000800_bfmul_SVE_Zd_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_0c400000_ld4_LVt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0c400000_ld1_LVt_SIMD_ADDR_SIMPLE;
+    case A64_OPID_65028000_fmul_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65028000_bfmul_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_0c400000_ld1_LVt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0c400000_ld2_LVt_SIMD_ADDR_SIMPLE;
+    case A64_OPID_65098000_fscale_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65098000_bfscale_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_0c400000_ld2_LVt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0c400000_ld3_LVt_SIMD_ADDR_SIMPLE;
+    case A64_OPID_65000400_fsub_SVE_Zd_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_65000400_bfsub_SVE_Zd_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_2c400000_ldnp_Ft_Ft2_ADDR_SIMM7:
-      value = A64_OPID_ec400000_ldtnp_Fd_Fa_ADDR_SIMM7;
+    case A64_OPID_65018000_fsub_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
+      value = A64_OPID_65018000_bfsub_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
       break;
-    case A64_OPID_0d400000_ld1_LEt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0d40c000_ld1r_LVt_AL_SIMD_ADDR_SIMPLE;
+    case A64_OPID_64202400_fclamp_SVE_Zd_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_64202400_bfclamp_SVE_Zd_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_0d600000_ld2_LEt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0d60c000_ld2r_LVt_AL_SIMD_ADDR_SIMPLE;
+    case A64_OPID_c120c000_fclamp_SME_Zdnx2_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_c120c000_bfclamp_SME_Zdnx2_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_0d402000_ld3_LEt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0d40e000_ld3r_LVt_AL_SIMD_ADDR_SIMPLE;
+    case A64_OPID_c120c800_fclamp_SME_Zdnx4_SVE_Zn_SVE_Zm_16:
+      value = A64_OPID_c120c800_bfclamp_SME_Zdnx4_SVE_Zn_SVE_Zm_16;
       break;
-    case A64_OPID_0d602000_ld4_LEt_SIMD_ADDR_SIMPLE:
-      value = A64_OPID_0d60e000_ld4r_LVt_AL_SIMD_ADDR_SIMPLE;
+    case A64_OPID_c120a100_fmax_SME_Zdnx2_SME_Zdnx2_SME_Zm:
+      value = A64_OPID_c120a100_bfmax_SME_Zdnx2_SME_Zdnx2_SME_Zm;
       break;
-    case A64_OPID_2d400000_ldp_Ft_Ft2_ADDR_SIMM7:
-      value = A64_OPID_ed400000_ldtp_Fd_Fa_ADDR_SIMM7;
+    case A64_OPID_c120a900_fmax_SME_Zdnx4_SME_Zdnx4_SME_Zm:
+      value = A64_OPID_c120a900_bfmax_SME_Zdnx4_SME_Zdnx4_SME_Zm;
       break;
-    case A64_OPID_0cc00000_ld4_LVt_SIMD_ADDR_POST:
-      value = A64_OPID_0cc00000_ld1_LVt_SIMD_ADDR_POST;
+    case A64_OPID_c120b100_fmax_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
+      value = A64_OPID_c120b100_bfmax_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
       break;
-    case A64_OPID_0cc00000_ld1_LVt_SIMD_ADDR_POST:
-      value = A64_OPID_0cc00000_ld2_LVt_SIMD_ADDR_POST;
+    case A64_OPID_c120b900_fmax_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
+      value = A64_OPID_c120b900_bfmax_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
       break;
-    case A64_OPID_0cc00000_ld2_LVt_SIMD_ADDR_POST:
-      value = A64_OPID_0cc00000_ld3_LVt_SIMD_ADDR_POST;
+    case A64_OPID_c120a120_fmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zm:
+      value = A64_OPID_c120a120_bfmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zm;
       break;
-    case A64_OPID_0dc00000_ld1_LEt_SIMD_ADDR_POST:
-      value = A64_OPID_0dc0c000_ld1r_LVt_AL_SIMD_ADDR_POST;
+    case A64_OPID_c120a920_fmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zm:
+      value = A64_OPID_c120a920_bfmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zm;
       break;
-    case A64_OPID_0dc02000_ld3_LEt_SIMD_ADDR_POST:
-      value = A64_OPID_0dc0e000_ld3r_LVt_AL_SIMD_ADDR_POST;
+    case A64_OPID_c120b120_fmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
+      value = A64_OPID_c120b120_bfmaxnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
       break;
-    case A64_OPID_0de00000_ld2_LEt_SIMD_ADDR_POST:
-      value = A64_OPID_0de0c000_ld2r_LVt_AL_SIMD_ADDR_POST;
+    case A64_OPID_c120b920_fmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
+      value = A64_OPID_c120b920_bfmaxnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
       break;
-    case A64_OPID_0de02000_ld4_LEt_SIMD_ADDR_POST:
-      value = A64_OPID_0de0e000_ld4r_LVt_AL_SIMD_ADDR_POST;
+    case A64_OPID_c120a101_fmin_SME_Zdnx2_SME_Zdnx2_SME_Zm:
+      value = A64_OPID_c120a101_bfmin_SME_Zdnx2_SME_Zdnx2_SME_Zm;
       break;
-    case A64_OPID_2cc00000_ldp_Ft_Ft2_ADDR_SIMM7:
-      value = A64_OPID_ecc00000_ldtp_Fd_Fa_ADDR_SIMM7;
+    case A64_OPID_c120a901_fmin_SME_Zdnx4_SME_Zdnx4_SME_Zm:
+      value = A64_OPID_c120a901_bfmin_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+      break;
+    case A64_OPID_c120b101_fmin_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
+      value = A64_OPID_c120b101_bfmin_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+      break;
+    case A64_OPID_c120b901_fmin_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
+      value = A64_OPID_c120b901_bfmin_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+      break;
+    case A64_OPID_c120a121_fminnm_SME_Zdnx2_SME_Zdnx2_SME_Zm:
+      value = A64_OPID_c120a121_bfminnm_SME_Zdnx2_SME_Zdnx2_SME_Zm;
+      break;
+    case A64_OPID_c120a921_fminnm_SME_Zdnx4_SME_Zdnx4_SME_Zm:
+      value = A64_OPID_c120a921_bfminnm_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+      break;
+    case A64_OPID_c120b121_fminnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
+      value = A64_OPID_c120b121_bfminnm_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+      break;
+    case A64_OPID_c120b921_fminnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
+      value = A64_OPID_c120b921_bfminnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+      break;
+    case A64_OPID_c120a180_bfscale_SME_Zdnx2_SME_Zdnx2_SME_Zm:
+      value = A64_OPID_c120a180_fscale_SME_Zdnx2_SME_Zdnx2_SME_Zm;
+      break;
+    case A64_OPID_c120a980_bfscale_SME_Zdnx4_SME_Zdnx4_SME_Zm:
+      value = A64_OPID_c120a980_fscale_SME_Zdnx4_SME_Zdnx4_SME_Zm;
+      break;
+    case A64_OPID_c120b180_bfscale_SME_Zdnx2_SME_Zdnx2_SME_Zmx2:
+      value = A64_OPID_c120b180_fscale_SME_Zdnx2_SME_Zdnx2_SME_Zmx2;
+      break;
+    case A64_OPID_c120b980_bfscale_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
+      value = A64_OPID_c120b980_fscale_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+      break;
+    case A64_OPID_c120e800_bfmul_SME_Zdnx2_SME_Znx2_SME_Zm_17:
+      value = A64_OPID_c120e800_fmul_SME_Zdnx2_SME_Znx2_SME_Zm_17;
+      break;
+    case A64_OPID_c121e800_bfmul_SME_Zdnx4_SME_Znx4_SME_Zm_17:
+      value = A64_OPID_c121e800_fmul_SME_Zdnx4_SME_Znx4_SME_Zm_17;
+      break;
+    case A64_OPID_c120e400_bfmul_SME_Zdnx2_SME_Znx2_SME_Zmx2:
+      value = A64_OPID_c120e400_fmul_SME_Zdnx2_SME_Znx2_SME_Zmx2;
+      break;
+    case A64_OPID_c121e400_bfmul_SME_Zdnx4_SME_Znx4_SME_Zmx4:
+      value = A64_OPID_c121e400_fmul_SME_Zdnx4_SME_Znx4_SME_Zmx4;
       break;
     case A64_OPID_3c200000_ldfadd_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3c200000_ldbfadd_Fm_Fd_ADDR_SIMPLE;
@@ -36057,17 +36324,11 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_3ca00000_ldfadda_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ca00000_ldbfadda_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c600000_ldfaddl_Fm_Fd_ADDR_SIMPLE:
-      value = A64_OPID_3c600000_ldbfaddl_Fm_Fd_ADDR_SIMPLE;
-      break;
     case A64_OPID_3ce00000_ldfaddal_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ce00000_ldbfaddal_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c20801f_stfadd_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c20801f_stbfadd_Fm_ADDR_SIMPLE;
-      break;
-    case A64_OPID_3c60801f_stfaddl_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c60801f_stbfaddl_Fm_ADDR_SIMPLE;
+    case A64_OPID_3c600000_ldfaddl_Fm_Fd_ADDR_SIMPLE:
+      value = A64_OPID_3c600000_ldbfaddl_Fm_Fd_ADDR_SIMPLE;
       break;
     case A64_OPID_3c204000_ldfmax_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3c204000_ldbfmax_Fm_Fd_ADDR_SIMPLE;
@@ -36075,17 +36336,11 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_3ca04000_ldfmaxa_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ca04000_ldbfmaxa_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c604000_ldfmaxl_Fm_Fd_ADDR_SIMPLE:
-      value = A64_OPID_3c604000_ldbfmaxl_Fm_Fd_ADDR_SIMPLE;
-      break;
     case A64_OPID_3ce04000_ldfmaxal_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ce04000_ldbfmaxal_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c20c01f_stfmax_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c20c01f_stbfmax_Fm_ADDR_SIMPLE;
-      break;
-    case A64_OPID_3c60c01f_stfmaxl_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c60c01f_stbfmaxl_Fm_ADDR_SIMPLE;
+    case A64_OPID_3c604000_ldfmaxl_Fm_Fd_ADDR_SIMPLE:
+      value = A64_OPID_3c604000_ldbfmaxl_Fm_Fd_ADDR_SIMPLE;
       break;
     case A64_OPID_3c206000_ldfmaxnm_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3c206000_ldbfmaxnm_Fm_Fd_ADDR_SIMPLE;
@@ -36093,17 +36348,11 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_3ca06000_ldfmaxnma_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ca06000_ldbfmaxnma_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c606000_ldfmaxnml_Fm_Fd_ADDR_SIMPLE:
-      value = A64_OPID_3c606000_ldbfmaxnml_Fm_Fd_ADDR_SIMPLE;
-      break;
     case A64_OPID_3ce06000_ldfmaxnmal_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ce06000_ldbfmaxnmal_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c20e01f_stfmaxnm_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c20e01f_stbfmaxnm_Fm_ADDR_SIMPLE;
-      break;
-    case A64_OPID_3c60e01f_stfmaxnml_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c60e01f_stbfmaxnml_Fm_ADDR_SIMPLE;
+    case A64_OPID_3c606000_ldfmaxnml_Fm_Fd_ADDR_SIMPLE:
+      value = A64_OPID_3c606000_ldbfmaxnml_Fm_Fd_ADDR_SIMPLE;
       break;
     case A64_OPID_3c205000_ldfmin_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3c205000_ldbfmin_Fm_Fd_ADDR_SIMPLE;
@@ -36111,17 +36360,11 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_3ca05000_ldfmina_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ca05000_ldbfmina_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c605000_ldfminl_Fm_Fd_ADDR_SIMPLE:
-      value = A64_OPID_3c605000_ldbfminl_Fm_Fd_ADDR_SIMPLE;
-      break;
     case A64_OPID_3ce05000_ldfminal_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ce05000_ldbfminal_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3c20d01f_stfmin_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c20d01f_stbfmin_Fm_ADDR_SIMPLE;
-      break;
-    case A64_OPID_3c60d01f_stfminl_Fm_ADDR_SIMPLE:
-      value = A64_OPID_3c60d01f_stbfminl_Fm_ADDR_SIMPLE;
+    case A64_OPID_3c605000_ldfminl_Fm_Fd_ADDR_SIMPLE:
+      value = A64_OPID_3c605000_ldbfminl_Fm_Fd_ADDR_SIMPLE;
       break;
     case A64_OPID_3c207000_ldfminnm_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3c207000_ldbfminnm_Fm_Fd_ADDR_SIMPLE;
@@ -36129,284 +36372,41 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_3ca07000_ldfminnma_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3ca07000_ldbfminnma_Fm_Fd_ADDR_SIMPLE;
       break;
+    case A64_OPID_3ce07000_ldfminnmal_Fm_Fd_ADDR_SIMPLE:
+      value = A64_OPID_3ce07000_ldbfminnmal_Fm_Fd_ADDR_SIMPLE;
+      break;
     case A64_OPID_3c607000_ldfminnml_Fm_Fd_ADDR_SIMPLE:
       value = A64_OPID_3c607000_ldbfminnml_Fm_Fd_ADDR_SIMPLE;
       break;
-    case A64_OPID_3ce07000_ldfminnmal_Fm_Fd_ADDR_SIMPLE:
-      value = A64_OPID_3ce07000_ldbfminnmal_Fm_Fd_ADDR_SIMPLE;
+    case A64_OPID_3c20801f_stfadd_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c20801f_stbfadd_Fm_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3c60801f_stfaddl_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c60801f_stbfaddl_Fm_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3c20c01f_stfmax_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c20c01f_stbfmax_Fm_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3c60c01f_stfmaxl_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c60c01f_stbfmaxl_Fm_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3c20e01f_stfmaxnm_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c20e01f_stbfmaxnm_Fm_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3c60e01f_stfmaxnml_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c60e01f_stbfmaxnml_Fm_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3c20d01f_stfmin_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c20d01f_stbfmin_Fm_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3c60d01f_stfminl_Fm_ADDR_SIMPLE:
+      value = A64_OPID_3c60d01f_stbfminl_Fm_ADDR_SIMPLE;
       break;
     case A64_OPID_3c20f01f_stfminnm_Fm_ADDR_SIMPLE:
       value = A64_OPID_3c20f01f_stbfminnm_Fm_ADDR_SIMPLE;
       break;
     case A64_OPID_3c60f01f_stfminnml_Fm_ADDR_SIMPLE:
       value = A64_OPID_3c60f01f_stbfminnml_Fm_ADDR_SIMPLE;
-      break;
-    case A64_OPID_1e180000_fcvtzs_Rd_Fn_FBITS:
-      value = A64_OPID_1ed80000_fcvtzs_Rd_Fn_FBITS;
-      break;
-    case A64_OPID_1e020000_scvtf_Fd_Rn_FBITS:
-      value = A64_OPID_1ec20000_scvtf_Fd_Rn_FBITS;
-      break;
-    case A64_OPID_1e190000_fcvtzu_Rd_Fn_FBITS:
-      value = A64_OPID_1ed90000_fcvtzu_Rd_Fn_FBITS;
-      break;
-    case A64_OPID_1e030000_ucvtf_Fd_Rn_FBITS:
-      value = A64_OPID_1ec30000_ucvtf_Fd_Rn_FBITS;
-      break;
-    case A64_OPID_1e200000_fcvtns_Rd_Fn:
-      value = A64_OPID_1ee00000_fcvtns_Rd_Fn;
-      break;
-    case A64_OPID_1e300000_fcvtms_Rd_Fn:
-      value = A64_OPID_1ef00000_fcvtms_Rd_Fn;
-      break;
-    case A64_OPID_1e280000_fcvtps_Rd_Fn:
-      value = A64_OPID_1ee80000_fcvtps_Rd_Fn;
-      break;
-    case A64_OPID_1e380000_fcvtzs_Rd_Fn:
-      value = A64_OPID_1ef80000_fcvtzs_Rd_Fn;
-      break;
-    case A64_OPID_1e240000_fcvtas_Rd_Fn:
-      value = A64_OPID_1ee40000_fcvtas_Rd_Fn;
-      break;
-    case A64_OPID_1e220000_scvtf_Fd_Rn:
-      value = A64_OPID_1ee20000_scvtf_Fd_Rn;
-      break;
-    case A64_OPID_1e260000_fmov_Rd_Fn:
-      value = A64_OPID_1ee60000_fmov_Rd_Fn;
-      break;
-    case A64_OPID_1e210000_fcvtnu_Rd_Fn:
-      value = A64_OPID_1ee10000_fcvtnu_Rd_Fn;
-      break;
-    case A64_OPID_1e310000_fcvtmu_Rd_Fn:
-      value = A64_OPID_1ef10000_fcvtmu_Rd_Fn;
-      break;
-    case A64_OPID_1e290000_fcvtpu_Rd_Fn:
-      value = A64_OPID_1ee90000_fcvtpu_Rd_Fn;
-      break;
-    case A64_OPID_1e390000_fcvtzu_Rd_Fn:
-      value = A64_OPID_1ef90000_fcvtzu_Rd_Fn;
-      break;
-    case A64_OPID_1e250000_fcvtau_Rd_Fn:
-      value = A64_OPID_1ee50000_fcvtau_Rd_Fn;
-      break;
-    case A64_OPID_1e230000_ucvtf_Fd_Rn:
-      value = A64_OPID_1ee30000_ucvtf_Fd_Rn;
-      break;
-    case A64_OPID_1e270000_fmov_Fd_Rn:
-      value = A64_OPID_1ee70000_fmov_Fd_Rn;
-      break;
-    case A64_OPID_1e204000_fmov_Fd_Fn:
-      value = A64_OPID_1ee04000_fmov_Fd_Fn;
-      break;
-    case A64_OPID_1e244000_frintn_Fd_Fn:
-      value = A64_OPID_1ee44000_frintn_Fd_Fn;
-      break;
-    case A64_OPID_1e214000_fneg_Fd_Fn:
-      value = A64_OPID_1ee14000_fneg_Fd_Fn;
-      break;
-    case A64_OPID_1e254000_frintm_Fd_Fn:
-      value = A64_OPID_1ee54000_frintm_Fd_Fn;
-      break;
-    case A64_OPID_1e20c000_fabs_Fd_Fn:
-      value = A64_OPID_1ee0c000_fabs_Fd_Fn;
-      break;
-    case A64_OPID_1e24c000_frintp_Fd_Fn:
-      value = A64_OPID_1ee4c000_frintp_Fd_Fn;
-      break;
-    case A64_OPID_1e21c000_fsqrt_Fd_Fn:
-      value = A64_OPID_1ee1c000_fsqrt_Fd_Fn;
-      break;
-    case A64_OPID_1e25c000_frintz_Fd_Fn:
-      value = A64_OPID_1ee5c000_frintz_Fd_Fn;
-      break;
-    case A64_OPID_1e224000_fcvt_Fd_Fn:
-      value = A64_OPID_1e634000_bfcvt_Fd_Fn;
-      break;
-    case A64_OPID_1e264000_frinta_Fd_Fn:
-      value = A64_OPID_1ee64000_frinta_Fd_Fn;
-      break;
-    case A64_OPID_1e274000_frintx_Fd_Fn:
-      value = A64_OPID_1ee74000_frintx_Fd_Fn;
-      break;
-    case A64_OPID_1e27c000_frinti_Fd_Fn:
-      value = A64_OPID_1ee7c000_frinti_Fd_Fn;
-      break;
-    case A64_OPID_1e202000_fcmp_Fn_Fm:
-      value = A64_OPID_1ee02000_fcmp_Fn_Fm;
-      break;
-    case A64_OPID_1e202010_fcmpe_Fn_Fm:
-      value = A64_OPID_1ee02010_fcmpe_Fn_Fm;
-      break;
-    case A64_OPID_1e202008_fcmp_Fn_FPIMM0:
-      value = A64_OPID_1ee02008_fcmp_Fn_FPIMM0;
-      break;
-    case A64_OPID_1e202018_fcmpe_Fn_FPIMM0:
-      value = A64_OPID_1ee02018_fcmpe_Fn_FPIMM0;
-      break;
-    case A64_OPID_1e201000_fmov_Fd_FPIMM:
-      value = A64_OPID_1ee01000_fmov_Fd_FPIMM;
-      break;
-    case A64_OPID_1e200800_fmul_Fd_Fn_Fm:
-      value = A64_OPID_1ee00800_fmul_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e208800_fnmul_Fd_Fn_Fm:
-      value = A64_OPID_1ee08800_fnmul_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e204800_fmax_Fd_Fn_Fm:
-      value = A64_OPID_1ee04800_fmax_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e202800_fadd_Fd_Fn_Fm:
-      value = A64_OPID_1ee02800_fadd_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e206800_fmaxnm_Fd_Fn_Fm:
-      value = A64_OPID_1ee06800_fmaxnm_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e201800_fdiv_Fd_Fn_Fm:
-      value = A64_OPID_1ee01800_fdiv_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e205800_fmin_Fd_Fn_Fm:
-      value = A64_OPID_1ee05800_fmin_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e203800_fsub_Fd_Fn_Fm:
-      value = A64_OPID_1ee03800_fsub_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e207800_fminnm_Fd_Fn_Fm:
-      value = A64_OPID_1ee07800_fminnm_Fd_Fn_Fm;
-      break;
-    case A64_OPID_1e200400_fccmp_Fn_Fm_NZCV_COND:
-      value = A64_OPID_1ee00400_fccmp_Fn_Fm_NZCV_COND;
-      break;
-    case A64_OPID_1e200410_fccmpe_Fn_Fm_NZCV_COND:
-      value = A64_OPID_1ee00410_fccmpe_Fn_Fm_NZCV_COND;
-      break;
-    case A64_OPID_1e200c00_fcsel_Fd_Fn_Fm_COND:
-      value = A64_OPID_1ee00c00_fcsel_Fd_Fn_Fm_COND;
-      break;
-    case A64_OPID_0f000400_movi_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_0f000400_sshr_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f000400_sshr_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_0f002400_srshr_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f000400_mvni_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_2f000400_ushr_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f000400_ushr_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f002400_urshr_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f002400_urshr_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f004400_sri_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f004400_sri_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f006400_sqshlu_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_0f001400_orr_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_0f001400_ssra_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f001400_ssra_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_0f003400_srsra_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f003400_srsra_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_0f005400_shl_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_0f005400_shl_Vd_Vn_IMM_VLSL:
-      value = A64_OPID_0f007400_sqshl_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_2f001400_bic_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_2f001400_usra_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f001400_usra_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f003400_ursra_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f003400_ursra_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f005400_sli_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_2f005400_sli_Vd_Vn_IMM_VLSL:
-      value = A64_OPID_2f007400_uqshl_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_1f000000_fmadd_Fd_Fn_Fm_Fa:
-      value = A64_OPID_1fc00000_fmadd_Fd_Fn_Fm_Fa;
-      break;
-    case A64_OPID_1f200000_fnmadd_Fd_Fn_Fm_Fa:
-      value = A64_OPID_1fe00000_fnmadd_Fd_Fn_Fm_Fa;
-      break;
-    case A64_OPID_0f008400_movi_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_0f008400_shrn_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f008400_shrn_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_4f008400_shrn2_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_4f008400_shrn2_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_0f00a400_sshll_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_0f00a400_sshll_Vd_Vn_IMM_VLSL:
-      value = A64_OPID_4f00a400_sshll2_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_2f008400_mvni_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_2f008400_sqshrun_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f008400_sqshrun_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_6f008400_sqshrun2_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_6f008400_sqshrun2_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f00a400_ushll_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_2f00a400_ushll_Vd_Vn_IMM_VLSL:
-      value = A64_OPID_6f00a400_ushll2_Vd_Vn_IMM_VLSL;
-      break;
-    case A64_OPID_0f009400_orr_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_0f009400_sqshrn_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f009400_sqshrn_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_4f009400_sqshrn2_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f009400_bic_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_2f009400_uqshrn_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f009400_uqshrn_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_6f009400_uqshrn2_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f00e400_movi_Vd_SIMD_IMM_SFT:
-      value = A64_OPID_0f00e400_scvtf_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f00e400_scvtf_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_0f10e400_scvtf_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f00e400_movi_Sd_SIMD_IMM:
-      value = A64_OPID_6f00e400_movi_Vd_SIMD_IMM;
-      break;
-    case A64_OPID_6f00e400_movi_Vd_SIMD_IMM:
-      value = A64_OPID_2f00e400_ucvtf_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f00e400_ucvtf_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f10e400_ucvtf_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f00fc00_fmov_Vd_SIMD_FPIMM:
-      value = A64_OPID_0f00fc00_fcvtzs_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_0f00fc00_fcvtzs_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_0f10fc00_fcvtzs_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_2f00fc00_fcvtzu_Vd_Vn_IMM_VLSR:
-      value = A64_OPID_2f10fc00_fcvtzu_Vd_Vn_IMM_VLSR;
-      break;
-    case A64_OPID_1f008000_fmsub_Fd_Fn_Fm_Fa:
-      value = A64_OPID_1fc08000_fmsub_Fd_Fn_Fm_Fa;
-      break;
-    case A64_OPID_1f208000_fnmsub_Fd_Fn_Fm_Fa:
-      value = A64_OPID_1fe08000_fnmsub_Fd_Fn_Fm_Fa;
-      break;
-    case A64_OPID_5f00e400_scvtf_Sd_Sn_IMM_VLSR:
-      value = A64_OPID_5f10e400_scvtf_Sd_Sn_IMM_VLSR;
-      break;
-    case A64_OPID_5f00fc00_fcvtzs_Sd_Sn_IMM_VLSR:
-      value = A64_OPID_5f10fc00_fcvtzs_Sd_Sn_IMM_VLSR;
-      break;
-    case A64_OPID_7f00e400_ucvtf_Sd_Sn_IMM_VLSR:
-      value = A64_OPID_7f10e400_ucvtf_Sd_Sn_IMM_VLSR;
-      break;
-    case A64_OPID_7f00fc00_fcvtzu_Sd_Sn_IMM_VLSR:
-      value = A64_OPID_7f10fc00_fcvtzu_Sd_Sn_IMM_VLSR;
       break;
     default: return NULL;
     }

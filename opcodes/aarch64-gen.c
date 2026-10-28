@@ -363,6 +363,15 @@ new_bittree_node (void)
    here.  */
 static int max_num_opcodes_at_leaf_node = 0;
 
+/* The mapping used for the switch statement in aarch64_find_next_opcode.  After
+   failing to decode an instruction using the opcode at position INDEX in the
+   opcode table, we should next try the opcode at position
+   next_opcode_map[INDEX].  If that entry is -1, then there are no more opcodes
+   left to try, in which case aarch64_find_next_opcode will return null
+
+   The map will be filled in incrementally by divide_table_1.  */
+static int *next_opcode_map;
+
 /* Given a list of opcodes headed by *OPCODE, try to establish one bit that
    is shared by all the opcodes in the list as one of base opcode bits.  If
    such a bit is found, divide the list of the opcodes into two based on the
@@ -507,8 +516,13 @@ divide_table_1 (struct bittree *bittree, opcode_node *opcode)
     printf ("Leave from depth %d\n", depth);
   --depth;
 
-  /* Record the opcode entries on this leaf node.  */
-  bittree->list = opcode;
+  if (!bittree->bits[0])
+    {
+      /* Record the opcode entries on this leaf node.  */
+      bittree->list = opcode;
+      for (opcode_node *node = opcode; node->next; node = node->next)
+	next_opcode_map[node->index] = node->next->index;
+    }
 
   return;
 }
@@ -518,6 +532,12 @@ divide_table_1 (struct bittree *bittree, opcode_node *opcode)
 static struct bittree *
 divide_table (opcode_node *head)
 {
+  /* Allocate and initialise next_opcode_map.  */
+  unsigned count = sizeof (aarch64_opcode_table) / sizeof (aarch64_opcode);
+  next_opcode_map = malloc (count * sizeof (int));
+  for (int i = 0; i < count; i++)
+    next_opcode_map[i] = -1;
+
   struct bittree *bittree = new_bittree_node ();
   divide_table_1 (bittree, head);
   return bittree;
@@ -601,40 +621,6 @@ print_decision_tree (struct bittree* bittree)
   printf ("}\n");
 }
 
-static void
-print_find_next_opcode_1 (struct bittree* bittree)
-{
-  assert (bittree != NULL);
-
-  /* Leaf node located.  */
-  if (bittree->bits[0] == NULL && bittree->bits[1] == NULL)
-    {
-      assert (bittree->list != NULL);
-      /* Find multiple opcode entries in one leaf node.  */
-      if (bittree->list->next != NULL)
-	{
-	  opcode_node *list = bittree->list;
-	  while (list->next != NULL)
-	    {
-	      const aarch64_opcode *curr = get_aarch64_opcode (list);
-	      const aarch64_opcode *next = get_aarch64_opcode (list->next);
-
-	      printf ("    case %s:\n",
-		      opcode_node_labels[curr - aarch64_opcode_table]);
-	      printf ("      value = %s;\n      break;\n",
-		      opcode_node_labels[list->next->index]);
-
-	      list = list->next;
-	    }
-	}
-      return;
-    }
-
-  /* Walk down the decoder tree.  */
-  print_find_next_opcode_1 (bittree->bits[0]);
-  print_find_next_opcode_1 (bittree->bits[1]);
-}
-
 /* Generate aarch64_find_next_opcode in C code to the standard output.  */
 
 static void
@@ -653,7 +639,16 @@ print_find_next_opcode (struct bittree* bittree)
   printf ("  switch (key)\n");
   printf ("    {\n");
 
-  print_find_next_opcode_1 (bittree);
+  unsigned count = sizeof (aarch64_opcode_table) / sizeof (aarch64_opcode);
+  for (int i = 0; i < count; i++)
+    {
+      if (next_opcode_map[i] != -1)
+	{
+	  printf ("    case %s:\n", opcode_node_labels[i]);
+	  printf ("      value = %s;\n      break;\n",
+		  opcode_node_labels[next_opcode_map[i]]);
+	}
+    }
 
   printf ("    default: return NULL;\n");
   printf ("    }\n\n");
@@ -1333,8 +1328,9 @@ main (int argc, char **argv)
 	print_divide_result (decoder_tree);
 
       print_decision_tree (decoder_tree);
-      print_find_next_opcode (decoder_tree);
       release_resource_decoder_tree (decoder_tree);
+      print_find_next_opcode (decoder_tree);
+      free (next_opcode_map);
 
       /* print_find_next_alias_opcode modifies the indices in has_alias_list
 	 destructively, but we don't need them afterwards.  */
