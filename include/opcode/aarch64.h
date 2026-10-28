@@ -1581,7 +1581,7 @@ opcode_has_alias (const aarch64_opcode *opcode)
 static inline int
 opcode_priority (const aarch64_opcode *opcode)
 {
-  return alias_opcode_p (opcode) ? (((opcode->flags >> 2) + 1) & 0x3) : 0;
+  return ((opcode->flags >> 2) + 1) & 0x3;
 }
 
 static inline bool
