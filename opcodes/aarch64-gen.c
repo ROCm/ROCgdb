@@ -409,10 +409,6 @@ print_decision_tree_1 (unsigned int indent,
 
   if (blocked_node)
     {
-      /* Temporarily force blocked_node to the first opcode, to match the
-	 existing generated code.  */
-      blocked_node = opcodes;
-
       /* No usable bits can fully split the remaining opcodes.  If there are
 	 any more opcodes after node, chain them together now.  */
       chain_length++;
