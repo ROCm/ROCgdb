@@ -168,7 +168,6 @@ struct dummy_target : public target_ops
   bool can_use_agent () override;
   struct btrace_target_info *enable_btrace (thread_info *arg0, const struct btrace_config *arg1) override;
   void disable_btrace (struct btrace_target_info *arg0) override;
-  void teardown_btrace (struct btrace_target_info *arg0) override;
   enum btrace_error read_btrace (struct btrace_data *arg0, struct btrace_target_info *arg1, enum btrace_read_type arg2) override;
   const struct btrace_config *btrace_conf (const struct btrace_target_info *arg0) override;
   enum record_method record_method (ptid_t arg0) override;
@@ -349,7 +348,6 @@ struct debug_target : public target_ops
   bool can_use_agent () override;
   struct btrace_target_info *enable_btrace (thread_info *arg0, const struct btrace_config *arg1) override;
   void disable_btrace (struct btrace_target_info *arg0) override;
-  void teardown_btrace (struct btrace_target_info *arg0) override;
   enum btrace_error read_btrace (struct btrace_data *arg0, struct btrace_target_info *arg1, enum btrace_read_type arg2) override;
   const struct btrace_config *btrace_conf (const struct btrace_target_info *arg0) override;
   enum record_method record_method (ptid_t arg0) override;
@@ -3689,28 +3687,6 @@ debug_target::disable_btrace (struct btrace_target_info *arg0)
   target_debug_printf_nofunc ("-> %s->disable_btrace (...)", this->beneath ()->shortname ());
   this->beneath ()->disable_btrace (arg0);
   target_debug_printf_nofunc ("<- %s->disable_btrace (%s)",
-	      this->beneath ()->shortname (),
-	      target_debug_print_btrace_target_info_p (arg0).c_str ());
-}
-
-void
-target_ops::teardown_btrace (struct btrace_target_info *arg0)
-{
-  this->beneath ()->teardown_btrace (arg0);
-}
-
-void
-dummy_target::teardown_btrace (struct btrace_target_info *arg0)
-{
-  tcomplain ();
-}
-
-void
-debug_target::teardown_btrace (struct btrace_target_info *arg0)
-{
-  target_debug_printf_nofunc ("-> %s->teardown_btrace (...)", this->beneath ()->shortname ());
-  this->beneath ()->teardown_btrace (arg0);
-  target_debug_printf_nofunc ("<- %s->teardown_btrace (%s)",
 	      this->beneath ()->shortname (),
 	      target_debug_print_btrace_target_info_p (arg0).c_str ());
 }

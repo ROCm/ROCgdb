@@ -1208,13 +1208,6 @@ struct target_ops
     virtual void disable_btrace (struct btrace_target_info *tinfo)
       TARGET_DEFAULT_NORETURN (tcomplain ());
 
-    /* Disable branch tracing and deallocate TINFO.  This function is similar
-       to to_disable_btrace, except that it is called during teardown and is
-       only allowed to perform actions that are safe.  A counter-example would
-       be attempting to talk to a remote target.  */
-    virtual void teardown_btrace (struct btrace_target_info *tinfo)
-      TARGET_DEFAULT_NORETURN (tcomplain ());
-
     /* Read branch trace data for the thread indicated by BTINFO into DATA.
        DATA is cleared before new trace is added.  */
     virtual enum btrace_error read_btrace (struct btrace_data *data,
@@ -2617,9 +2610,6 @@ extern struct btrace_target_info *
 
 /* See to_disable_btrace in struct target_ops.  */
 extern void target_disable_btrace (struct btrace_target_info *btinfo);
-
-/* See to_teardown_btrace in struct target_ops.  */
-extern void target_teardown_btrace (struct btrace_target_info *btinfo);
 
 /* See to_read_btrace in struct target_ops.  */
 extern enum btrace_error target_read_btrace (struct btrace_data *,

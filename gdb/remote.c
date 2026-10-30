@@ -1232,8 +1232,6 @@ public:
 
   void disable_btrace (struct btrace_target_info *tinfo) override;
 
-  void teardown_btrace (struct btrace_target_info *tinfo) override;
-
   enum btrace_error read_btrace (struct btrace_data *data,
 				 struct btrace_target_info *btinfo,
 				 enum btrace_read_type type) override;
@@ -15720,15 +15718,6 @@ remote_target::disable_btrace (struct btrace_target_info *tinfo)
 	error (_("Could not disable branch tracing for %s: %s"),
 	       target_pid_to_str (tinfo->ptid).c_str (), result.err_msg ());
 
-  delete tinfo;
-}
-
-/* Teardown branch tracing.  */
-
-void
-remote_target::teardown_btrace (struct btrace_target_info *tinfo)
-{
-  /* We must not talk to the target during teardown.  */
   delete tinfo;
 }
 

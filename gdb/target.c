@@ -4051,14 +4051,6 @@ target_disable_btrace (struct btrace_target_info *btinfo)
 
 /* See target.h.  */
 
-void
-target_teardown_btrace (struct btrace_target_info *btinfo)
-{
-  current_inferior ()->top_target ()->teardown_btrace (btinfo);
-}
-
-/* See target.h.  */
-
 enum btrace_error
 target_read_btrace (struct btrace_data *btrace,
 		    struct btrace_target_info *btinfo,

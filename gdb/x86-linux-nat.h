@@ -37,7 +37,6 @@ struct x86_linux_nat_target : public x86_nat_target<linux_nat_target>
   struct btrace_target_info *enable_btrace (thread_info *tp,
 					    const struct btrace_config *conf) override;
   void disable_btrace (struct btrace_target_info *tinfo) override;
-  void teardown_btrace (struct btrace_target_info *tinfo) override;
   enum btrace_error read_btrace (struct btrace_data *data,
 				 struct btrace_target_info *btinfo,
 				 enum btrace_read_type type) override;
