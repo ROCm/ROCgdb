@@ -454,11 +454,6 @@ record_btrace_target::close ()
   /* Make sure automatic recording gets disabled even if we did not stop
      recording before closing the record-btrace target.  */
   record_btrace_auto_disable ();
-
-  /* We should have already stopped recording.
-     Tear down btrace in case we have not.  */
-  for (thread_info &tp : current_inferior ()->non_exited_threads ())
-    btrace_teardown (&tp);
 }
 
 /* The async method of target record-btrace.  */
