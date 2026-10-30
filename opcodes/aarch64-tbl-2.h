@@ -1428,7 +1428,6 @@ enum aarch64_opcode_idx
   A64_OPID_d50b7740_gcsss1_Rt,
   A64_OPID_d50b7700_gcspushm_Rt,
   A64_OPID_d52b7760_gcsss2_Rt,
-  A64_OPID_d52b773f_gcspopm,
   A64_OPID_d52b7720_gcspopm_Rt,
   A64_OPID_d91f0c00_gcsstr_Rt_ADDR_SIMPLE,
   A64_OPID_d91f1c00_gcssttr_Rt_ADDR_SIMPLE,

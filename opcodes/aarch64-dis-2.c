@@ -36074,9 +36074,6 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
       value = A64_OPID_d52b7760_gcsss2_Rt;
       break;
     case A64_OPID_d52b7760_gcsss2_Rt:
-      value = A64_OPID_d52b773f_gcspopm;
-      break;
-    case A64_OPID_d52b773f_gcspopm:
       value = A64_OPID_d52b7720_gcspopm_Rt;
       break;
     case A64_OPID_d52b7720_gcspopm_Rt:
