@@ -196,7 +196,7 @@ clear_thread_inferior_resources (struct thread_info *tp)
 
   bpstat_clear (&tp->control.stop_bpstat);
 
-  btrace_teardown (tp);
+  clear_btrace_resources (tp);
 
   thread_cancel_execution_command (tp);
 
