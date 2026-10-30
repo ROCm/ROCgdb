@@ -274,9 +274,9 @@ validate_table (opcode_node *has_alias_list)
 static void
 read_table (opcode_node **tree_opcodes, opcode_node **alias_opcodes)
 {
-  opcode_node *heads[8] = {};
-  opcode_node **tails[8];
-  for (int i = 0; i < 8; i++)
+  opcode_node *heads[12] = {};
+  opcode_node **tails[12];
+  for (int i = 0; i < 12; i++)
     tails[i] = &heads[i];
 
   for (unsigned int index = 0; ; index++)
@@ -289,7 +289,9 @@ read_table (opcode_node **tree_opcodes, opcode_node **alias_opcodes)
       if (pseudo_opcode_p (ent))
 	continue;
 
-      unsigned int part = (alias_opcode_p (ent) ? 4 : 0)
+      unsigned int part = (alias_opcode_p (ent)
+			   ? (ent->flags & F_CONV ? 8 : 4)
+			   : 0)
 			  + opcode_priority (ent);
 
       opcode_node *node = new_opcode_node ();
@@ -301,13 +303,13 @@ read_table (opcode_node **tree_opcodes, opcode_node **alias_opcodes)
     }
 
   /* Splice the lists together.  */
-  for (int i = 1; i < 8; i++)
-    if (i != 4)
+  for (int i = 1; i < 12; i++)
+    if (i != 8)
       /* Append list i-1 to list i.  */
       *tails[i] = heads[i - 1];
 
-  *tree_opcodes = heads[3];
-  *alias_opcodes = heads[7];
+  *tree_opcodes = heads[7];
+  *alias_opcodes = heads[11];
 }
 
 static inline void

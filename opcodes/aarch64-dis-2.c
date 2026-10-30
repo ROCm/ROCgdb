@@ -471,7 +471,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                   /* 33222222222211111111110000000000
                                                      10987654321098765432109876543210
                                                      x1000000xx00000xxxxxxxxxxxxxxxxx.  */
-                                                  return A64_OPID_c0000000_mova_SME_ZA_HV_idx_dest_SVE_Pg3_SVE_Zn;
+                                                  return A64_OPID_c0000000_mov_SME_ZA_HV_idx_dest_SVE_Pg3_SVE_Zn;
                                                 }
                                               else
                                                 {
@@ -548,7 +548,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                   /* 33222222222211111111110000000000
                                                      10987654321098765432109876543210
                                                      x1000000xx0x001xxxxxxx0xxxxxxxxx.  */
-                                                  return A64_OPID_c0020000_mova_SVE_Zd_SVE_Pg3_SME_ZA_HV_idx_src;
+                                                  return A64_OPID_c0020000_mov_SVE_Zd_SVE_Pg3_SME_ZA_HV_idx_src;
                                                 }
                                               else
                                                 {
@@ -700,7 +700,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          x1000000xx0x010xxxxx00xxxxxxxxxx.  */
-                                                      return A64_OPID_c0040000_mova_SME_ZA_HV_idx_destxN_SME_Znx2;
+                                                      return A64_OPID_c0040000_mov_SME_ZA_HV_idx_destxN_SME_Znx2;
                                                     }
                                                   else
                                                     {
@@ -709,7 +709,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              x1000000xx0x011xxxxx000xxxxxxxxx.  */
-                                                          return A64_OPID_c0060000_mova_SME_Zdnx2_SME_ZA_HV_idx_srcxN;
+                                                          return A64_OPID_c0060000_mov_SME_Zdnx2_SME_ZA_HV_idx_srcxN;
                                                         }
                                                       else
                                                         {
@@ -915,7 +915,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                   /* 33222222222211111111110000000000
                                                      10987654321098765432109876543210
                                                      x1000000xx0xx10xxxxx10xxxxxxxxxx.  */
-                                                  return A64_OPID_c0040800_mova_SME_ZA_array_off3_0_SME_Znx2;
+                                                  return A64_OPID_c0040800_mov_SME_ZA_array_off3_0_SME_Znx2;
                                                 }
                                               else
                                                 {
@@ -924,7 +924,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          x1000000xx0xx11xxxxx100xxxxxxxxx.  */
-                                                      return A64_OPID_c0060800_mova_SME_Zdnx2_SME_ZA_array_off3_5;
+                                                      return A64_OPID_c0060800_mov_SME_Zdnx2_SME_ZA_array_off3_5;
                                                     }
                                                   else
                                                     {
@@ -945,7 +945,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                   /* 33222222222211111111110000000000
                                                      10987654321098765432109876543210
                                                      x1000000xx0xx10xxxxx01xxxxxxxxxx.  */
-                                                  return A64_OPID_c0040400_mova_SME_ZA_HV_idx_destxN_SME_Znx4;
+                                                  return A64_OPID_c0040400_mov_SME_ZA_HV_idx_destxN_SME_Znx4;
                                                 }
                                               else
                                                 {
@@ -954,7 +954,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          x1000000xx0xx11xxxxx010xxxxxxxxx.  */
-                                                      return A64_OPID_c0060400_mova_SME_Zdnx4_SME_ZA_HV_idx_srcxN;
+                                                      return A64_OPID_c0060400_mov_SME_Zdnx4_SME_ZA_HV_idx_srcxN;
                                                     }
                                                   else
                                                     {
@@ -1002,7 +1002,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                   /* 33222222222211111111110000000000
                                                      10987654321098765432109876543210
                                                      x1000000xx0xx10xxxxx11xxxxxxxxxx.  */
-                                                  return A64_OPID_c0040c00_mova_SME_ZA_array_off3_0_SME_Znx4;
+                                                  return A64_OPID_c0040c00_mov_SME_ZA_array_off3_0_SME_Znx4;
                                                 }
                                               else
                                                 {
@@ -1011,7 +1011,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          x1000000xx0xx11xxxxx110xxxxxxxxx.  */
-                                                      return A64_OPID_c0060c00_mova_SME_Zdnx4_SME_ZA_array_off3_5;
+                                                      return A64_OPID_c0060c00_mov_SME_Zdnx4_SME_ZA_array_off3_5;
                                                     }
                                                   else
                                                     {
@@ -7990,7 +7990,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x00100010xxxxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_11000000_add_Rd_SP_Rn_SP_AIMM;
+                                  return A64_OPID_11000000_mov_Rd_SP_Rn_SP;
                                 }
                               else
                                 {
@@ -8007,14 +8007,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x01100010xxxxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_31000000_adds_Rd_Rn_SP_AIMM;
+                                  return A64_OPID_3100001f_cmn_Rn_SP_AIMM;
                                 }
                               else
                                 {
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x11100010xxxxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_71000000_subs_Rd_Rn_SP_AIMM;
+                                  return A64_OPID_7100001f_cmp_Rn_SP_AIMM;
                                 }
                             }
                         }
@@ -8952,14 +8952,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000001xxxxx000000xxxxxxxxxx.  */
-                                                                      return A64_OPID_38200000_ldaddb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3820001f_staddb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000001xxxxx000000xxxxxxxxxx.  */
-                                                                      return A64_OPID_78200000_ldaddh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7820001f_staddh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -8967,7 +8967,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000001xxxxx000000xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8200000_ldadd_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b820001f_stadd_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9009,14 +9009,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000011xxxxx000000xxxxxxxxxx.  */
-                                                                      return A64_OPID_38600000_ldaddlb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3860001f_staddlb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000011xxxxx000000xxxxxxxxxx.  */
-                                                                      return A64_OPID_78600000_ldaddlh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7860001f_staddlh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9024,7 +9024,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000011xxxxx000000xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8600000_ldaddl_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b860001f_staddl_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9189,14 +9189,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000001xxxxx010000xxxxxxxxxx.  */
-                                                                      return A64_OPID_38204000_ldsmaxb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3820401f_stsmaxb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000001xxxxx010000xxxxxxxxxx.  */
-                                                                      return A64_OPID_78204000_ldsmaxh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7820401f_stsmaxh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9204,7 +9204,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000001xxxxx010000xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8204000_ldsmax_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b820401f_stsmax_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9246,14 +9246,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000011xxxxx010000xxxxxxxxxx.  */
-                                                                      return A64_OPID_38604000_ldsmaxlb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3860401f_stsmaxlb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000011xxxxx010000xxxxxxxxxx.  */
-                                                                      return A64_OPID_78604000_ldsmaxlh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7860401f_stsmaxlh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9261,7 +9261,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000011xxxxx010000xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8604000_ldsmaxl_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b860401f_stsmaxl_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9339,14 +9339,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000001xxxxx001000xxxxxxxxxx.  */
-                                                                      return A64_OPID_38202000_ldeorb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3820201f_steorb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000001xxxxx001000xxxxxxxxxx.  */
-                                                                      return A64_OPID_78202000_ldeorh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7820201f_steorh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9354,7 +9354,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000001xxxxx001000xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8202000_ldeor_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b820201f_steor_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9396,14 +9396,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000011xxxxx001000xxxxxxxxxx.  */
-                                                                      return A64_OPID_38602000_ldeorlb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3860201f_steorlb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000011xxxxx001000xxxxxxxxxx.  */
-                                                                      return A64_OPID_78602000_ldeorlh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7860201f_steorlh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9411,7 +9411,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000011xxxxx001000xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8602000_ldeorl_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b860201f_steorl_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9554,14 +9554,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      00111000001xxxxxx11000xxxxxxxxxx.  */
-                                                                  return A64_OPID_38206000_ldumaxb_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_3820601f_stumaxb_Rs_ADDR_SIMPLE;
                                                                 }
                                                               else
                                                                 {
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      01111000001xxxxxx11000xxxxxxxxxx.  */
-                                                                  return A64_OPID_78206000_ldumaxh_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_7820601f_stumaxh_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9569,7 +9569,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  1x111000001xxxxxx11000xxxxxxxxxx.  */
-                                                              return A64_OPID_b8206000_ldumax_Rs_Rt_ADDR_SIMPLE;
+                                                              return A64_OPID_b820601f_stumax_Rs_ADDR_SIMPLE;
                                                             }
                                                         }
                                                       else
@@ -9611,14 +9611,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      00111000011xxxxxx11000xxxxxxxxxx.  */
-                                                                  return A64_OPID_38606000_ldumaxlb_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_3860601f_stumaxlb_Rs_ADDR_SIMPLE;
                                                                 }
                                                               else
                                                                 {
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      01111000011xxxxxx11000xxxxxxxxxx.  */
-                                                                  return A64_OPID_78606000_ldumaxlh_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_7860601f_stumaxlh_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9626,7 +9626,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  1x111000011xxxxxx11000xxxxxxxxxx.  */
-                                                              return A64_OPID_b8606000_ldumaxl_Rs_Rt_ADDR_SIMPLE;
+                                                              return A64_OPID_b860601f_stumaxl_Rs_ADDR_SIMPLE;
                                                             }
                                                         }
                                                       else
@@ -9679,14 +9679,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000001xxxxx000100xxxxxxxxxx.  */
-                                                                      return A64_OPID_38201000_ldclrb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3820101f_stclrb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000001xxxxx000100xxxxxxxxxx.  */
-                                                                      return A64_OPID_78201000_ldclrh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7820101f_stclrh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9694,7 +9694,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000001xxxxx000100xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8201000_ldclr_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b820101f_stclr_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9736,14 +9736,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000011xxxxx000100xxxxxxxxxx.  */
-                                                                      return A64_OPID_38601000_ldclrlb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3860101f_stclrlb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000011xxxxx000100xxxxxxxxxx.  */
-                                                                      return A64_OPID_78601000_ldclrlh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7860101f_stclrlh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9751,7 +9751,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000011xxxxx000100xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8601000_ldclrl_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b860101f_stclrl_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9896,14 +9896,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000001xxxxx010100xxxxxxxxxx.  */
-                                                                      return A64_OPID_38205000_ldsminb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3820501f_stsminb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000001xxxxx010100xxxxxxxxxx.  */
-                                                                      return A64_OPID_78205000_ldsminh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7820501f_stsminh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9911,7 +9911,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000001xxxxx010100xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8205000_ldsmin_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b820501f_stsmin_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -9953,14 +9953,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000011xxxxx010100xxxxxxxxxx.  */
-                                                                      return A64_OPID_38605000_ldsminlb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3860501f_stsminlb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000011xxxxx010100xxxxxxxxxx.  */
-                                                                      return A64_OPID_78605000_ldsminlh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7860501f_stsminlh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -9968,7 +9968,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000011xxxxx010100xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8605000_ldsminl_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b860501f_stsminl_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -10036,14 +10036,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000001xxxxx001100xxxxxxxxxx.  */
-                                                                      return A64_OPID_38203000_ldsetb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3820301f_stsetb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000001xxxxx001100xxxxxxxxxx.  */
-                                                                      return A64_OPID_78203000_ldseth_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7820301f_stseth_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -10051,7 +10051,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000001xxxxx001100xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8203000_ldset_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b820301f_stset_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -10093,14 +10093,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          00111000011xxxxx001100xxxxxxxxxx.  */
-                                                                      return A64_OPID_38603000_ldsetlb_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_3860301f_stsetlb_Rs_ADDR_SIMPLE;
                                                                     }
                                                                   else
                                                                     {
                                                                       /* 33222222222211111111110000000000
                                                                          10987654321098765432109876543210
                                                                          01111000011xxxxx001100xxxxxxxxxx.  */
-                                                                      return A64_OPID_78603000_ldsetlh_Rs_Rt_ADDR_SIMPLE;
+                                                                      return A64_OPID_7860301f_stsetlh_Rs_ADDR_SIMPLE;
                                                                     }
                                                                 }
                                                               else
@@ -10108,7 +10108,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      1x111000011xxxxx001100xxxxxxxxxx.  */
-                                                                  return A64_OPID_b8603000_ldsetl_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_b860301f_stsetl_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -10251,14 +10251,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      00111000001xxxxxx11100xxxxxxxxxx.  */
-                                                                  return A64_OPID_38207000_lduminb_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_3820701f_stuminb_Rs_ADDR_SIMPLE;
                                                                 }
                                                               else
                                                                 {
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      01111000001xxxxxx11100xxxxxxxxxx.  */
-                                                                  return A64_OPID_78207000_lduminh_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_7820701f_stuminh_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -10266,7 +10266,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  1x111000001xxxxxx11100xxxxxxxxxx.  */
-                                                              return A64_OPID_b8207000_ldumin_Rs_Rt_ADDR_SIMPLE;
+                                                              return A64_OPID_b820701f_stumin_Rs_ADDR_SIMPLE;
                                                             }
                                                         }
                                                       else
@@ -10308,14 +10308,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      00111000011xxxxxx11100xxxxxxxxxx.  */
-                                                                  return A64_OPID_38607000_lduminlb_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_3860701f_stuminlb_Rs_ADDR_SIMPLE;
                                                                 }
                                                               else
                                                                 {
                                                                   /* 33222222222211111111110000000000
                                                                      10987654321098765432109876543210
                                                                      01111000011xxxxxx11100xxxxxxxxxx.  */
-                                                                  return A64_OPID_78607000_lduminlh_Rs_Rt_ADDR_SIMPLE;
+                                                                  return A64_OPID_7860701f_stuminlh_Rs_ADDR_SIMPLE;
                                                                 }
                                                             }
                                                           else
@@ -10323,7 +10323,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  1x111000011xxxxxx11100xxxxxxxxxx.  */
-                                                              return A64_OPID_b8607000_lduminl_Rs_Rt_ADDR_SIMPLE;
+                                                              return A64_OPID_b860701f_stuminl_Rs_ADDR_SIMPLE;
                                                             }
                                                         }
                                                       else
@@ -11043,7 +11043,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x011001001xxxxx0xx001xxxxxxxxxx.  */
-                                                          return A64_OPID_19200400_ldtadd_Rs_Rt_ADDR_SIMPLE;
+                                                          return A64_OPID_1920041f_sttadd_Rs_ADDR_SIMPLE;
                                                         }
                                                       else
                                                         {
@@ -11060,14 +11060,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x011001001xxxxxxx0101xxxxxxxxxx.  */
-                                                          return A64_OPID_19201400_ldtclr_Rs_Rt_ADDR_SIMPLE;
+                                                          return A64_OPID_1920141f_sttclr_Rs_ADDR_SIMPLE;
                                                         }
                                                       else
                                                         {
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x011001001xxxxxxx1101xxxxxxxxxx.  */
-                                                          return A64_OPID_19203400_ldtset_Rs_Rt_ADDR_SIMPLE;
+                                                          return A64_OPID_1920341f_sttset_Rs_ADDR_SIMPLE;
                                                         }
                                                     }
                                                 }
@@ -11500,7 +11500,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x011001011xxxxx0xx001xxxxxxxxxx.  */
-                                                          return A64_OPID_19600400_ldtaddl_Rs_Rt_ADDR_SIMPLE;
+                                                          return A64_OPID_1960041f_sttaddl_Rs_ADDR_SIMPLE;
                                                         }
                                                       else
                                                         {
@@ -11517,14 +11517,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x011001011xxxxxxx0101xxxxxxxxxx.  */
-                                                          return A64_OPID_19601400_ldtclrl_Rs_Rt_ADDR_SIMPLE;
+                                                          return A64_OPID_1960141f_sttclrl_Rs_ADDR_SIMPLE;
                                                         }
                                                       else
                                                         {
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x011001011xxxxxxx1101xxxxxxxxxx.  */
-                                                          return A64_OPID_19603400_ldtsetl_Rs_Rt_ADDR_SIMPLE;
+                                                          return A64_OPID_1960341f_sttsetl_Rs_ADDR_SIMPLE;
                                                         }
                                                     }
                                                 }
@@ -12415,7 +12415,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                               /* 33222222222211111111110000000000
                                  10987654321098765432109876543210
                                  x11x00100xxxxxxxxxxxxxxxxxxxxxxx.  */
-                              return A64_OPID_72000000_ands_Rd_Rn_LIMM;
+                              return A64_OPID_7200001f_tst_Rn_LIMM;
                             }
                         }
                     }
@@ -12477,14 +12477,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x0101010xx0xxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_2a000000_orr_Rd_Rn_Rm_SFT;
+                                  return A64_OPID_2a0003e0_mov_Rd_Rm_SFT;
                                 }
                               else
                                 {
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x1101010xx0xxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_6a000000_ands_Rd_Rn_Rm_SFT;
+                                  return A64_OPID_6a00001f_tst_Rn_Rm_SFT;
                                 }
                             }
                         }
@@ -12514,7 +12514,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          x1011010000xxxxxxx0x00xxxxxxxxxx.  */
-                                                      return A64_OPID_5a000000_sbc_Rd_Rn_Rm;
+                                                      return A64_OPID_5a0003e0_ngc_Rd_Rm;
                                                     }
                                                 }
                                               else
@@ -12531,7 +12531,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          x1111010000xxxxxxx0x00xxxxxxxxxx.  */
-                                                      return A64_OPID_7a000000_sbcs_Rd_Rn_Rm;
+                                                      return A64_OPID_7a0003e0_ngcs_Rd_Rm;
                                                     }
                                                 }
                                             }
@@ -12682,7 +12682,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  xx111010110xxxxx000000xxxxxxxxxx.  */
-                                                              return A64_OPID_bac00000_subps_Rd_Rn_SP_Rm_SP;
+                                                              return A64_OPID_bac0001f_cmpp_Rn_SP_Rm_SP;
                                                             }
                                                         }
                                                       else
@@ -12722,7 +12722,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  x0x11010110xxxxx001000xxxxxxxxxx.  */
-                                                              return A64_OPID_1ac02000_lslv_Rd_Rn_Rm;
+                                                              return A64_OPID_1ac02000_lsl_Rd_Rn_Rm;
                                                             }
                                                           else
                                                             {
@@ -12917,7 +12917,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              x0x11010110xxxxxx01010xxxxxxxxxx.  */
-                                                          return A64_OPID_1ac02800_asrv_Rd_Rn_Rm;
+                                                          return A64_OPID_1ac02800_asr_Rd_Rn_Rm;
                                                         }
                                                       else
                                                         {
@@ -13050,7 +13050,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              x0x11010x10xxxxx001001xxxxxxxxxx.  */
-                                                          return A64_OPID_1ac02400_lsrv_Rd_Rn_Rm;
+                                                          return A64_OPID_1ac02400_lsr_Rd_Rn_Rm;
                                                         }
                                                       else
                                                         {
@@ -13195,7 +13195,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          x0x11010x10xxxxxx01011xxxxxxxxxx.  */
-                                                      return A64_OPID_1ac02c00_rorv_Rd_Rn_Rm;
+                                                      return A64_OPID_1ac02c00_ror_Rd_Rn_Rm;
                                                     }
                                                   else
                                                     {
@@ -13292,7 +13292,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                               /* 33222222222211111111110000000000
                                  10987654321098765432109876543210
                                  x01x1010xx1xxxxxxxxxxxxxxxxxxxxx.  */
-                              return A64_OPID_2a200000_orn_Rd_Rn_Rm_SFT;
+                              return A64_OPID_2a2003e0_mvn_Rd_Rm_SFT;
                             }
                           else
                             {
@@ -13315,17 +13315,47 @@ aarch64_opcode_lookup_1 (uint32_t word)
                         {
                           if (((word >> 30) & 0x1) == 0)
                             {
-                              /* 33222222222211111111110000000000
-                                 10987654321098765432109876543210
-                                 x00x00110xxxxxxxxxxxxxxxxxxxxxxx.  */
-                              return A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS;
+                              if (((word >> 13) & 0x1) == 0)
+                                {
+                                  /* 33222222222211111111110000000000
+                                     10987654321098765432109876543210
+                                     x00x00110xxxxxxxxx0xxxxxxxxxxxxx.  */
+                                  return A64_OPID_13001c00_sxtb_Rd_Rn;
+                                }
+                              else
+                                {
+                                  if (((word >> 14) & 0x1) == 0)
+                                    {
+                                      /* 33222222222211111111110000000000
+                                         10987654321098765432109876543210
+                                         x00x00110xxxxxxxx01xxxxxxxxxxxxx.  */
+                                      return A64_OPID_13003c00_sxth_Rd_Rn;
+                                    }
+                                  else
+                                    {
+                                      /* 33222222222211111111110000000000
+                                         10987654321098765432109876543210
+                                         x00x00110xxxxxxxx11xxxxxxxxxxxxx.  */
+                                      return A64_OPID_93407c00_sxtw_Rd_Rn;
+                                    }
+                                }
                             }
                           else
                             {
-                              /* 33222222222211111111110000000000
-                                 10987654321098765432109876543210
-                                 x10x00110xxxxxxxxxxxxxxxxxxxxxxx.  */
-                              return A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
+                              if (((word >> 13) & 0x1) == 0)
+                                {
+                                  /* 33222222222211111111110000000000
+                                     10987654321098765432109876543210
+                                     x10x00110xxxxxxxxx0xxxxxxxxxxxxx.  */
+                                  return A64_OPID_53001c00_uxtb_Rd_Rn;
+                                }
+                              else
+                                {
+                                  /* 33222222222211111111110000000000
+                                     10987654321098765432109876543210
+                                     x10x00110xxxxxxxxx1xxxxxxxxxxxxx.  */
+                                  return A64_OPID_53003c00_uxth_Rd_Rn;
+                                }
                             }
                         }
                       else
@@ -13384,7 +13414,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x1001011xx0xxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_4b000000_sub_Rd_Rn_Rm_SFT;
+                                  return A64_OPID_4b0003e0_neg_Rd_Rm_SFT;
                                 }
                             }
                           else
@@ -13394,14 +13424,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x0101011xx0xxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_2b000000_adds_Rd_Rn_Rm_SFT;
+                                  return A64_OPID_2b00001f_cmn_Rn_Rm_SFT;
                                 }
                               else
                                 {
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      x1101011xx0xxxxxxxxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_6b000000_subs_Rd_Rn_Rm_SFT;
+                                  return A64_OPID_6b00001f_cmp_Rn_Rm_SFT;
                                 }
                             }
                         }
@@ -13414,7 +13444,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      xxx11011x00xxxxx0xxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_1b000000_madd_Rd_Rn_Rm_Ra;
+                                  return A64_OPID_1b007c00_mul_Rd_Rn_Rm;
                                 }
                               else
                                 {
@@ -13439,7 +13469,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                               /* 33222222222211111111110000000000
                                  10987654321098765432109876543210
                                  xxx11011xx0xxxxx1xxxxxxxxxxxxxxx.  */
-                              return A64_OPID_1b008000_msub_Rd_Rn_Rm_Ra;
+                              return A64_OPID_1b00fc00_mneg_Rd_Rn_Rm;
                             }
                         }
                     }
@@ -13475,14 +13505,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                           /* 33222222222211111111110000000000
                                              10987654321098765432109876543210
                                              x0101011001xxxxxxxxxxxxxxxxxxxxx.  */
-                                          return A64_OPID_2b200000_adds_Rd_Rn_SP_Rm_EXT;
+                                          return A64_OPID_2b20001f_cmn_Rn_SP_Rm_EXT;
                                         }
                                       else
                                         {
                                           /* 33222222222211111111110000000000
                                              10987654321098765432109876543210
                                              x1101011001xxxxxxxxxxxxxxxxxxxxx.  */
-                                          return A64_OPID_6b200000_subs_Rd_Rn_SP_Rm_EXT;
+                                          return A64_OPID_6b20001f_cmp_Rn_SP_Rm_EXT;
                                         }
                                     }
                                 }
@@ -13493,14 +13523,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                       /* 33222222222211111111110000000000
                                          10987654321098765432109876543210
                                          xxx11011001xxxxx0xxxxxxxxxxxxxxx.  */
-                                      return A64_OPID_9b200000_smaddl_Rd_Rn_Rm_Ra;
+                                      return A64_OPID_9b207c00_smull_Rd_Rn_Rm;
                                     }
                                   else
                                     {
                                       /* 33222222222211111111110000000000
                                          10987654321098765432109876543210
                                          xxx11011001xxxxx1xxxxxxxxxxxxxxx.  */
-                                      return A64_OPID_9b208000_smsubl_Rd_Rn_Rm_Ra;
+                                      return A64_OPID_9b20fc00_smnegl_Rd_Rn_Rm;
                                     }
                                 }
                             }
@@ -13511,14 +13541,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      xxxx1011101xxxxx0xxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_9ba00000_umaddl_Rd_Rn_Rm_Ra;
+                                  return A64_OPID_9ba07c00_umull_Rd_Rn_Rm;
                                 }
                               else
                                 {
                                   /* 33222222222211111111110000000000
                                      10987654321098765432109876543210
                                      xxxx1011101xxxxx1xxxxxxxxxxxxxxx.  */
-                                  return A64_OPID_9ba08000_umsubl_Rd_Rn_Rm_Ra;
+                                  return A64_OPID_9ba0fc00_umnegl_Rd_Rn_Rm;
                                 }
                             }
                         }
@@ -15998,7 +16028,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  000001x0011xxxxx001x00xxxxxxxxxx.  */
-                                                              return A64_OPID_04603000_orr_SVE_Zd_SVE_Zn_SVE_Zm_16;
+                                                              return A64_OPID_04603000_mov_SVE_Zd_SVE_Zn;
                                                             }
                                                           else
                                                             {
@@ -20660,7 +20690,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                               /* 33222222222211111111110000000000
                                                  10987654321098765432109876543210
                                                  000001x11100xxxxxxxxxxxxxxxxxxxx.  */
-                                              return A64_OPID_05c00000_dupm_SVE_Zd_SVE_LIMM;
+                                              return A64_OPID_05c00000_mov_SVE_Zd_SVE_LIMM_MOV;
                                             }
                                         }
                                     }
@@ -20671,14 +20701,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                           /* 33222222222211111111110000000000
                                              10987654321098765432109876543210
                                              000001x1xx01xxxx0xxxxxxxxxxxxxxx.  */
-                                          return A64_OPID_05100000_cpy_SVE_Zd_SVE_Pg4_16_SVE_ASIMM;
+                                          return A64_OPID_05100000_mov_SVE_Zd_SVE_Pg4_16_SVE_ASIMM;
                                         }
                                       else
                                         {
                                           /* 33222222222211111111110000000000
                                              10987654321098765432109876543210
                                              000001x1xx01xxxx1xxxxxxxxxxxxxxx.  */
-                                          return A64_OPID_0510c000_fcpy_SVE_Zd_SVE_Pg4_16_SVE_FPIMM8;
+                                          return A64_OPID_0510c000_fmov_SVE_Zd_SVE_Pg4_16_SVE_FPIMM8;
                                         }
                                     }
                                 }
@@ -20778,7 +20808,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  000001x1xx1x0000100xxxxxxxxxxxxx.  */
-                                                              return A64_OPID_05208000_cpy_SVE_Zd_SVE_Pg3_SVE_Vn;
+                                                              return A64_OPID_05208000_mov_SVE_Zd_SVE_Pg3_SVE_Vn;
                                                             }
                                                           else
                                                             {
@@ -20946,7 +20976,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              000001x1xx1xxxxx001000xxxxxxxxxx.  */
-                                                          return A64_OPID_05202000_dup_SVE_Zd_SVE_Zn_INDEX;
+                                                          return A64_OPID_05202000_mov_SVE_Zd_SVE_VZn;
                                                         }
                                                       else
                                                         {
@@ -20980,7 +21010,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                               /* 33222222222211111111110000000000
                                                                                  10987654321098765432109876543210
                                                                                  000001x1xx100000001110xxxxxxxxxx.  */
-                                                                              return A64_OPID_05203800_dup_SVE_Zd_Rn_SP;
+                                                                              return A64_OPID_05203800_mov_SVE_Zd_Rn_SP;
                                                                             }
                                                                           else
                                                                             {
@@ -21192,7 +21222,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  000001x1xx1x1000101xxxxxxxxxxxxx.  */
-                                                              return A64_OPID_0528a000_cpy_SVE_Zd_SVE_Pg3_Rn_SP;
+                                                              return A64_OPID_0528a000_mov_SVE_Zd_SVE_Pg3_Rn_SP;
                                                             }
                                                         }
                                                       else
@@ -21415,7 +21445,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                           /* 33222222222211111111110000000000
                                              10987654321098765432109876543210
                                              000001x1xx1xxxxx11xxxxxxxxxxxxxx.  */
-                                          return A64_OPID_0520c000_sel_SVE_Zd_SVE_Pg4_10_SVE_Zn_SVE_Zm_16;
+                                          return A64_OPID_0520c000_mov_SVE_Zd_SVE_Pg4_10_SVE_Zn;
                                         }
                                     }
                                 }
@@ -24148,7 +24178,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  001001x10000xxxx01xxxx0xxxx0xxxx.  */
-                                                              return A64_OPID_25004000_and_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+                                                              return A64_OPID_25004000_mov_SVE_Pd_SVE_Pg4_10_SVE_Pn;
                                                             }
                                                           else
                                                             {
@@ -24183,14 +24213,14 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              001001x1000xxxxx01xxxx1xxxx0xxxx.  */
-                                                          return A64_OPID_25004200_eor_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+                                                          return A64_OPID_25004200_not_SVE_Pd_SVE_Pg4_10_SVE_Pn;
                                                         }
                                                       else
                                                         {
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              001001x1000xxxxx01xxxx1xxxx1xxxx.  */
-                                                          return A64_OPID_25004210_sel_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+                                                          return A64_OPID_25004210_mov_SVE_Pd_SVE_Pg4_10_SVE_Pn;
                                                         }
                                                     }
                                                 }
@@ -24225,7 +24255,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  001001x11000xxxx01xxxx0xxxx0xxxx.  */
-                                                              return A64_OPID_25804000_orr_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+                                                              return A64_OPID_25804000_mov_SVE_Pd_SVE_Pn;
                                                             }
                                                           else
                                                             {
@@ -24295,7 +24325,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  001001x10100xxxx01xxxx0xxxx0xxxx.  */
-                                                              return A64_OPID_25404000_ands_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+                                                              return A64_OPID_25404000_movs_SVE_Pd_SVE_Pg4_10_SVE_Pn;
                                                             }
                                                           else
                                                             {
@@ -24320,7 +24350,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              001001x1010xxxxx01xxxx1xxxx0xxxx.  */
-                                                          return A64_OPID_25404200_eors_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+                                                          return A64_OPID_25404200_nots_SVE_Pd_SVE_Pg4_10_SVE_Pn;
                                                         }
                                                     }
                                                   else
@@ -24362,7 +24392,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  001001x11100xxxx01xxxx0xxxx0xxxx.  */
-                                                              return A64_OPID_25c04000_orrs_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+                                                              return A64_OPID_25c04000_movs_SVE_Pd_SVE_Pn;
                                                             }
                                                           else
                                                             {
@@ -26516,7 +26546,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  001001x1xx11100011xxxxxxxxxxxxxx.  */
-                                                              return A64_OPID_2538c000_dup_SVE_Zd_SVE_ASIMM;
+                                                              return A64_OPID_2538c000_mov_SVE_Zd_SVE_ASIMM;
                                                             }
                                                         }
                                                     }
@@ -26573,7 +26603,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                               /* 33222222222211111111110000000000
                                                                  10987654321098765432109876543210
                                                                  001001x1xx11100111xxxxxxxxxxxxxx.  */
-                                                              return A64_OPID_2539c000_fdup_SVE_Zd_SVE_FPIMM8;
+                                                              return A64_OPID_2539c000_fmov_SVE_Zd_SVE_FPIMM8;
                                                             }
                                                         }
                                                     }
@@ -27169,18 +27199,368 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                             }
                                                           else
                                                             {
-                                                              /* 33222222222211111111110000000000
-                                                                 10987654321098765432109876543210
-                                                                 11010101000x0xxxxx00xxxxxx1xxxxx.  */
-                                                              return A64_OPID_d500403f_xaflag;
+                                                              if (((word >> 6) & 0x1) == 0)
+                                                                {
+                                                                  /* 33222222222211111111110000000000
+                                                                     10987654321098765432109876543210
+                                                                     11010101000x0xxxxx00xxxxx01xxxxx.  */
+                                                                  return A64_OPID_d500403f_xaflag;
+                                                                }
+                                                              else
+                                                                {
+                                                                  if (((word >> 8) & 0x1) == 0)
+                                                                    {
+                                                                      /* 33222222222211111111110000000000
+                                                                         10987654321098765432109876543210
+                                                                         11010101000x0xxxxx00xxx0x11xxxxx.  */
+                                                                      return A64_OPID_d503467f_smstop;
+                                                                    }
+                                                                  else
+                                                                    {
+                                                                      /* 33222222222211111111110000000000
+                                                                         10987654321098765432109876543210
+                                                                         11010101000x0xxxxx00xxx1x11xxxxx.  */
+                                                                      return A64_OPID_d503477f_smstart;
+                                                                    }
+                                                                }
                                                             }
                                                         }
                                                       else
                                                         {
-                                                          /* 33222222222211111111110000000000
-                                                             10987654321098765432109876543210
-                                                             11010101000x0xxxxx10xxxxxxxxxxxx.  */
-                                                          return A64_OPID_d503201f_hint_UIMM7;
+                                                          if (((word >> 8) & 0x1) == 0)
+                                                            {
+                                                              if (((word >> 9) & 0x1) == 0)
+                                                                {
+                                                                  if (((word >> 5) & 0x1) == 0)
+                                                                    {
+                                                                      if (((word >> 10) & 0x1) == 0)
+                                                                        {
+                                                                          if (((word >> 6) & 0x1) == 0)
+                                                                            {
+                                                                              if (((word >> 7) & 0x1) == 0)
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x000000xxxxx.  */
+                                                                                  return A64_OPID_d503201f_nop;
+                                                                                }
+                                                                              else
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x000100xxxxx.  */
+                                                                                  return A64_OPID_d503209f_sev;
+                                                                                }
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              if (((word >> 7) & 0x1) == 0)
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x000010xxxxx.  */
+                                                                                  return A64_OPID_d503205f_wfe;
+                                                                                }
+                                                                              else
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x000110xxxxx.  */
+                                                                                  return A64_OPID_d50320df_dgh;
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          /* 33222222222211111111110000000000
+                                                                             10987654321098765432109876543210
+                                                                             11010101000x0xxxxx10x100xx0xxxxx.  */
+                                                                          return A64_OPID_d503241f_bti_BTI_TARGET;
+                                                                        }
+                                                                    }
+                                                                  else
+                                                                    {
+                                                                      if (((word >> 6) & 0x1) == 0)
+                                                                        {
+                                                                          if (((word >> 7) & 0x1) == 0)
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx00001xxxxx.  */
+                                                                              return A64_OPID_d503203f_yield;
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx00101xxxxx.  */
+                                                                              return A64_OPID_d50320bf_sevl;
+                                                                            }
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          if (((word >> 7) & 0x1) == 0)
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx00011xxxxx.  */
+                                                                              return A64_OPID_d503207f_wfi;
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              if (((word >> 10) & 0x1) == 0)
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x000111xxxxx.  */
+                                                                                  return A64_OPID_d50320ff_xpaclri;
+                                                                                }
+                                                                              else
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x100111xxxxx.  */
+                                                                                  return A64_OPID_d50324ff_pacm;
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                              else
+                                                                {
+                                                                  if (((word >> 6) & 0x1) == 0)
+                                                                    {
+                                                                      if (((word >> 7) & 0x1) == 0)
+                                                                        {
+                                                                          if (((word >> 10) & 0x1) == 0)
+                                                                            {
+                                                                              if (((word >> 5) & 0x1) == 0)
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x010000xxxxx.  */
+                                                                                  return A64_OPID_d503221f_esb;
+                                                                                }
+                                                                              else
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x010001xxxxx.  */
+                                                                                  return A64_OPID_d503223f_psb_BARRIER_PSB;
+                                                                                }
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10x11000xxxxxx.  */
+                                                                              return A64_OPID_d503261f_stshh_STSHH_POLICY;
+                                                                            }
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          if (((word >> 10) & 0x1) == 0)
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10x01010xxxxxx.  */
+                                                                              return A64_OPID_d503229f_csdb;
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10x11010xxxxxx.  */
+                                                                              return A64_OPID_d503269f_stcph;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                  else
+                                                                    {
+                                                                      if (((word >> 7) & 0x1) == 0)
+                                                                        {
+                                                                          if (((word >> 10) & 0x1) == 0)
+                                                                            {
+                                                                              if (((word >> 5) & 0x1) == 0)
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x010010xxxxx.  */
+                                                                                  return A64_OPID_d503225f_tsb_BARRIER_PSB;
+                                                                                }
+                                                                              else
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x010011xxxxx.  */
+                                                                                  return A64_OPID_d503227f_gcsb_BARRIER_GCSB;
+                                                                                }
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10x11001xxxxxx.  */
+                                                                              return A64_OPID_d503265f_shuh_SHUH_PHINT;
+                                                                            }
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          if (((word >> 10) & 0x1) == 0)
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10x01011xxxxxx.  */
+                                                                              return A64_OPID_d50322df_clrbhb;
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10x11011xxxxxx.  */
+                                                                              return A64_OPID_d50326df_srls_SRLS_STSHSTRM;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                          else
+                                                            {
+                                                              if (((word >> 5) & 0x1) == 0)
+                                                                {
+                                                                  if (((word >> 6) & 0x1) == 0)
+                                                                    {
+                                                                      if (((word >> 7) & 0x1) == 0)
+                                                                        {
+                                                                          if (((word >> 9) & 0x1) == 0)
+                                                                            {
+                                                                              if (((word >> 10) & 0x1) == 0)
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x001000xxxxx.  */
+                                                                                  return A64_OPID_d503211f_pacia1716;
+                                                                                }
+                                                                              else
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x101000xxxxx.  */
+                                                                                  return A64_OPID_d503251f_chkfeat_X16;
+                                                                                }
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              if (((word >> 10) & 0x1) == 0)
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x011000xxxxx.  */
+                                                                                  return A64_OPID_d503231f_paciaz;
+                                                                                }
+                                                                              else
+                                                                                {
+                                                                                  /* 33222222222211111111110000000000
+                                                                                     10987654321098765432109876543210
+                                                                                     11010101000x0xxxxx10x111000xxxxx.  */
+                                                                                  return A64_OPID_d503271f_slbnd;
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          if (((word >> 9) & 0x1) == 0)
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx01100xxxxx.  */
+                                                                              return A64_OPID_d503219f_autia1716;
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx11100xxxxx.  */
+                                                                              return A64_OPID_d503239f_autiaz;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                  else
+                                                                    {
+                                                                      if (((word >> 7) & 0x1) == 0)
+                                                                        {
+                                                                          if (((word >> 9) & 0x1) == 0)
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx01010xxxxx.  */
+                                                                              return A64_OPID_d503215f_pacib1716;
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx11010xxxxx.  */
+                                                                              return A64_OPID_d503235f_pacibz;
+                                                                            }
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          if (((word >> 9) & 0x1) == 0)
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx01110xxxxx.  */
+                                                                              return A64_OPID_d50321df_autib1716;
+                                                                            }
+                                                                          else
+                                                                            {
+                                                                              /* 33222222222211111111110000000000
+                                                                                 10987654321098765432109876543210
+                                                                                 11010101000x0xxxxx10xx11110xxxxx.  */
+                                                                              return A64_OPID_d50323df_autibz;
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                              else
+                                                                {
+                                                                  if (((word >> 6) & 0x1) == 0)
+                                                                    {
+                                                                      if (((word >> 7) & 0x1) == 0)
+                                                                        {
+                                                                          /* 33222222222211111111110000000000
+                                                                             10987654321098765432109876543210
+                                                                             11010101000x0xxxxx10xxx1001xxxxx.  */
+                                                                          return A64_OPID_d503233f_paciasp;
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          /* 33222222222211111111110000000000
+                                                                             10987654321098765432109876543210
+                                                                             11010101000x0xxxxx10xxx1101xxxxx.  */
+                                                                          return A64_OPID_d50323bf_autiasp;
+                                                                        }
+                                                                    }
+                                                                  else
+                                                                    {
+                                                                      if (((word >> 7) & 0x1) == 0)
+                                                                        {
+                                                                          /* 33222222222211111111110000000000
+                                                                             10987654321098765432109876543210
+                                                                             11010101000x0xxxxx10xxx1011xxxxx.  */
+                                                                          return A64_OPID_d503237f_pacibsp;
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          /* 33222222222211111111110000000000
+                                                                             10987654321098765432109876543210
+                                                                             11010101000x0xxxxx10xxx1111xxxxx.  */
+                                                                          return A64_OPID_d50323ff_autibsp;
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                   else
@@ -27198,10 +27578,30 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                                 }
                                                               else
                                                                 {
-                                                                  /* 33222222222211111111110000000000
-                                                                     10987654321098765432109876543210
-                                                                     11010101000x0xxxxxx1xxxx100xxxxx.  */
-                                                                  return A64_OPID_d503309f_dsb_BARRIER;
+                                                                  if (((word >> 10) & 0x1) == 0)
+                                                                    {
+                                                                      /* 33222222222211111111110000000000
+                                                                         10987654321098765432109876543210
+                                                                         11010101000x0xxxxxx1x0xx100xxxxx.  */
+                                                                      return A64_OPID_d503309f_ssbb;
+                                                                    }
+                                                                  else
+                                                                    {
+                                                                      if (((word >> 11) & 0x1) == 0)
+                                                                        {
+                                                                          /* 33222222222211111111110000000000
+                                                                             10987654321098765432109876543210
+                                                                             11010101000x0xxxxxx101xx100xxxxx.  */
+                                                                          return A64_OPID_d503349f_pssbb;
+                                                                        }
+                                                                      else
+                                                                        {
+                                                                          /* 33222222222211111111110000000000
+                                                                             10987654321098765432109876543210
+                                                                             11010101000x0xxxxxx111xx100xxxxx.  */
+                                                                          return A64_OPID_d5033c9f_dfb;
+                                                                        }
+                                                                    }
                                                                 }
                                                             }
                                                           else
@@ -27273,10 +27673,50 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                 }
                                               else
                                                 {
-                                                  /* 33222222222211111111110000000000
-                                                     10987654321098765432109876543210
-                                                     11010101000x1xxxxxxxxxxxxxxxxxxx.  */
-                                                  return A64_OPID_d5080000_sys_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt;
+                                                  if (((word >> 5) & 0x1) == 0)
+                                                    {
+                                                      if (((word >> 6) & 0x1) == 0)
+                                                        {
+                                                          if (((word >> 7) & 0x1) == 0)
+                                                            {
+                                                              /* 33222222222211111111110000000000
+                                                                 10987654321098765432109876543210
+                                                                 11010101000x1xxxxxxxxxxx000xxxxx.  */
+                                                              return A64_OPID_d50b7700_gcspushm_Rt;
+                                                            }
+                                                          else
+                                                            {
+                                                              /* 33222222222211111111110000000000
+                                                                 10987654321098765432109876543210
+                                                                 11010101000x1xxxxxxxxxxx100xxxxx.  */
+                                                              return A64_OPID_d508779f_gcspushx;
+                                                            }
+                                                        }
+                                                      else
+                                                        {
+                                                          if (((word >> 7) & 0x1) == 0)
+                                                            {
+                                                              /* 33222222222211111111110000000000
+                                                                 10987654321098765432109876543210
+                                                                 11010101000x1xxxxxxxxxxx010xxxxx.  */
+                                                              return A64_OPID_d50b7740_gcsss1_Rt;
+                                                            }
+                                                          else
+                                                            {
+                                                              /* 33222222222211111111110000000000
+                                                                 10987654321098765432109876543210
+                                                                 11010101000x1xxxxxxxxxxx110xxxxx.  */
+                                                              return A64_OPID_d50877df_gcspopx;
+                                                            }
+                                                        }
+                                                    }
+                                                  else
+                                                    {
+                                                      /* 33222222222211111111110000000000
+                                                         10987654321098765432109876543210
+                                                         11010101000x1xxxxxxxxxxxxx1xxxxx.  */
+                                                      return A64_OPID_d50877bf_gcspopcx;
+                                                    }
                                                 }
                                             }
                                         }
@@ -27343,7 +27783,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                       /* 33222222222211111111110000000000
                                          10987654321098765432109876543210
                                          x10101x1x100xxxxxxxxxxxxxxxxxxxx.  */
-                                      return A64_OPID_d5480000_sysp_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt_PAIRREG_OR_XZR;
+                                      return A64_OPID_d5480000_tlbip_SYSREG_TLBIP_Rt_SYS_PAIRREG_OR_XZR;
                                     }
                                   else
                                     {
@@ -27388,10 +27828,20 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                             }
                                           else
                                             {
-                                              /* 33222222222211111111110000000000
-                                                 10987654321098765432109876543210
-                                                 11010101x01x1xxxxxxxxxxxxxxxxxxx.  */
-                                              return A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
+                                              if (((word >> 6) & 0x1) == 0)
+                                                {
+                                                  /* 33222222222211111111110000000000
+                                                     10987654321098765432109876543210
+                                                     11010101x01x1xxxxxxxxxxxx0xxxxxx.  */
+                                                  return A64_OPID_d52b7720_gcspopm_Rt;
+                                                }
+                                              else
+                                                {
+                                                  /* 33222222222211111111110000000000
+                                                     10987654321098765432109876543210
+                                                     11010101x01x1xxxxxxxxxxxx1xxxxxx.  */
+                                                  return A64_OPID_d52b7760_gcsss2_Rt;
+                                                }
                                             }
                                         }
                                     }
@@ -29490,7 +29940,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x001110x00xxxxx0x0111xxxxxxxxxx.  */
-                                                          return A64_OPID_4e001c00_ins_Ed_Rn;
+                                                          return A64_OPID_4e001c00_mov_Ed_Rn;
                                                         }
                                                       else
                                                         {
@@ -29527,7 +29977,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                           /* 33222222222211111111110000000000
                                                              10987654321098765432109876543210
                                                              0x001110x00xxxxxx01111xxxxxxxxxx.  */
-                                                          return A64_OPID_0e003c00_umov_Rd_En;
+                                                          return A64_OPID_0e003c00_mov_Rd_En;
                                                         }
                                                       else
                                                         {
@@ -29705,7 +30155,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                           /* 33222222222211111111110000000000
                                              10987654321098765432109876543210
                                              xx101110x00xxxxx0xxxx1xxxxxxxxxx.  */
-                                          return A64_OPID_6e000400_ins_Ed_En;
+                                          return A64_OPID_6e000400_mov_Ed_En;
                                         }
                                       else
                                         {
@@ -30084,7 +30534,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                               /* 33222222222211111111110000000000
                                                  10987654321098765432109876543210
                                                  x1011110xx0xxxxxxx0x01xxxxxxxxxx.  */
-                                              return A64_OPID_5e000400_dup_Sd_En;
+                                              return A64_OPID_5e000400_mov_Sd_En;
                                             }
                                           else
                                             {
@@ -31055,7 +31505,7 @@ aarch64_opcode_lookup_1 (uint32_t word)
                                                       /* 33222222222211111111110000000000
                                                          10987654321098765432109876543210
                                                          xx101110x01xxxxx0x0110xxxxxxxxxx.  */
-                                                      return A64_OPID_2e205800_not_Vd_Vn;
+                                                      return A64_OPID_2e205800_mvn_Vd_Vn;
                                                     }
                                                   else
                                                     {
@@ -35940,6 +36390,39 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
   enum aarch64_opcode_idx value;
   switch (key)
     {
+    case A64_OPID_5a0003e0_ngc_Rd_Rm:
+      value = A64_OPID_5a000000_sbc_Rd_Rn_Rm;
+      break;
+    case A64_OPID_7a0003e0_ngcs_Rd_Rm:
+      value = A64_OPID_7a000000_sbcs_Rd_Rn_Rm;
+      break;
+    case A64_OPID_2b20001f_cmn_Rn_SP_Rm_EXT:
+      value = A64_OPID_2b200000_adds_Rd_Rn_SP_Rm_EXT;
+      break;
+    case A64_OPID_6b20001f_cmp_Rn_SP_Rm_EXT:
+      value = A64_OPID_6b200000_subs_Rd_Rn_SP_Rm_EXT;
+      break;
+    case A64_OPID_11000000_mov_Rd_SP_Rn_SP:
+      value = A64_OPID_11000000_add_Rd_SP_Rn_SP_AIMM;
+      break;
+    case A64_OPID_3100001f_cmn_Rn_SP_AIMM:
+      value = A64_OPID_31000000_adds_Rd_Rn_SP_AIMM;
+      break;
+    case A64_OPID_7100001f_cmp_Rn_SP_AIMM:
+      value = A64_OPID_71000000_subs_Rd_Rn_SP_AIMM;
+      break;
+    case A64_OPID_2b00001f_cmn_Rn_Rm_SFT:
+      value = A64_OPID_2b000000_adds_Rd_Rn_Rm_SFT;
+      break;
+    case A64_OPID_4b0003e0_neg_Rd_Rm_SFT:
+      value = A64_OPID_4b000000_sub_Rd_Rn_Rm_SFT;
+      break;
+    case A64_OPID_6b00001f_cmp_Rn_Rm_SFT:
+      value = A64_OPID_6b0003e0_negs_Rd_Rm_SFT;
+      break;
+    case A64_OPID_6b0003e0_negs_Rd_Rm_SFT:
+      value = A64_OPID_6b000000_subs_Rd_Rn_Rm_SFT;
+      break;
     case A64_OPID_0f000400_movi_Vd_SIMD_IMM_SFT:
       value = A64_OPID_0f000400_sshr_Vd_Vn_IMM_VLSR;
       break;
@@ -35975,6 +36458,18 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
       break;
     case A64_OPID_6f00e400_movi_Vd_SIMD_IMM:
       value = A64_OPID_2f00e400_ucvtf_Vd_Vn_IMM_VLSR;
+      break;
+    case A64_OPID_0e003c00_mov_Rd_En:
+      value = A64_OPID_0e003c00_umov_Rd_En;
+      break;
+    case A64_OPID_4e001c00_mov_Ed_Rn:
+      value = A64_OPID_4e001c00_ins_Ed_Rn;
+      break;
+    case A64_OPID_6e000400_mov_Ed_En:
+      value = A64_OPID_6e000400_ins_Ed_En;
+      break;
+    case A64_OPID_2e205800_mvn_Vd_Vn:
+      value = A64_OPID_2e205800_not_Vd_Vn;
       break;
     case A64_OPID_0f000400_sshr_Vd_Vn_IMM_VLSR:
       value = A64_OPID_0f002400_srshr_Vd_Vn_IMM_VLSR;
@@ -36102,6 +36597,9 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_0de02000_ld4_LEt_SIMD_ADDR_POST:
       value = A64_OPID_0de0e000_ld4r_LVt_AL_SIMD_ADDR_POST;
       break;
+    case A64_OPID_5e000400_mov_Sd_En:
+      value = A64_OPID_5e000400_dup_Sd_En;
+      break;
     case A64_OPID_5f00e400_scvtf_Sd_Sn_IMM_VLSR:
       value = A64_OPID_5f10e400_scvtf_Sd_Sn_IMM_VLSR;
       break;
@@ -36114,11 +36612,59 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_7f00fc00_fcvtzu_Sd_Sn_IMM_VLSR:
       value = A64_OPID_7f10fc00_fcvtzu_Sd_Sn_IMM_VLSR;
       break;
+    case A64_OPID_13001c00_sxtb_Rd_Rn:
+      value = A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_13003c00_sxth_Rd_Rn:
+      value = A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_93407c00_sxtw_Rd_Rn:
+      value = A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_53001c00_uxtb_Rd_Rn:
+      value = A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
+      break;
+    case A64_OPID_53003c00_uxth_Rd_Rn:
+      value = A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS;
+      break;
     case A64_OPID_d65f0bff_retaa:
       value = A64_OPID_d65f0be0_retaasppcr_Rd_NOT_ZR;
       break;
     case A64_OPID_d65f0fff_retab:
       value = A64_OPID_d65f0fe0_retabsppcr_Rd_NOT_ZR;
+      break;
+    case A64_OPID_1ac02000_lsl_Rd_Rn_Rm:
+      value = A64_OPID_1ac02000_lslv_Rd_Rn_Rm;
+      break;
+    case A64_OPID_1ac02400_lsr_Rd_Rn_Rm:
+      value = A64_OPID_1ac02400_lsrv_Rd_Rn_Rm;
+      break;
+    case A64_OPID_1ac02800_asr_Rd_Rn_Rm:
+      value = A64_OPID_1ac02800_asrv_Rd_Rn_Rm;
+      break;
+    case A64_OPID_1ac02c00_ror_Rd_Rn_Rm:
+      value = A64_OPID_1ac02c00_rorv_Rd_Rn_Rm;
+      break;
+    case A64_OPID_bac0001f_cmpp_Rn_SP_Rm_SP:
+      value = A64_OPID_bac00000_subps_Rd_Rn_SP_Rm_SP;
+      break;
+    case A64_OPID_1b007c00_mul_Rd_Rn_Rm:
+      value = A64_OPID_1b000000_madd_Rd_Rn_Rm_Ra;
+      break;
+    case A64_OPID_1b00fc00_mneg_Rd_Rn_Rm:
+      value = A64_OPID_1b008000_msub_Rd_Rn_Rm_Ra;
+      break;
+    case A64_OPID_9b207c00_smull_Rd_Rn_Rm:
+      value = A64_OPID_9b200000_smaddl_Rd_Rn_Rm_Ra;
+      break;
+    case A64_OPID_9b20fc00_smnegl_Rd_Rn_Rm:
+      value = A64_OPID_9b208000_smsubl_Rd_Rn_Rm_Ra;
+      break;
+    case A64_OPID_9ba07c00_umull_Rd_Rn_Rm:
+      value = A64_OPID_9ba00000_umaddl_Rd_Rn_Rm_Ra;
+      break;
+    case A64_OPID_9ba0fc00_umnegl_Rd_Rn_Rm:
+      value = A64_OPID_9ba08000_umsubl_Rd_Rn_Rm_Ra;
       break;
     case A64_OPID_1e020000_scvtf_Fd_Rn_FBITS:
       value = A64_OPID_1ec20000_scvtf_Fd_Rn_FBITS;
@@ -36300,6 +36846,180 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_2cc00000_ldp_Ft_Ft2_ADDR_SIMM7:
       value = A64_OPID_ecc00000_ldtp_Fd_Fa_ADDR_SIMM7;
       break;
+    case A64_OPID_7200001f_tst_Rn_LIMM:
+      value = A64_OPID_72000000_ands_Rd_Rn_LIMM;
+      break;
+    case A64_OPID_2a0003e0_mov_Rd_Rm_SFT:
+      value = A64_OPID_2a000000_orr_Rd_Rn_Rm_SFT;
+      break;
+    case A64_OPID_2a2003e0_mvn_Rd_Rm_SFT:
+      value = A64_OPID_2a200000_orn_Rd_Rn_Rm_SFT;
+      break;
+    case A64_OPID_6a00001f_tst_Rn_Rm_SFT:
+      value = A64_OPID_6a000000_ands_Rd_Rn_Rm_SFT;
+      break;
+    case A64_OPID_3820001f_staddb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38200000_ldaddb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820001f_staddh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78200000_ldaddh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820001f_stadd_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8200000_ldadd_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860001f_staddlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38600000_ldaddlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860001f_staddlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78600000_ldaddlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860001f_staddl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8600000_ldaddl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3820101f_stclrb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38201000_ldclrb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820101f_stclrh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78201000_ldclrh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820101f_stclr_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8201000_ldclr_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860101f_stclrlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38601000_ldclrlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860101f_stclrlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78601000_ldclrlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860101f_stclrl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8601000_ldclrl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3820201f_steorb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38202000_ldeorb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820201f_steorh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78202000_ldeorh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820201f_steor_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8202000_ldeor_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860201f_steorlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38602000_ldeorlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860201f_steorlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78602000_ldeorlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860201f_steorl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8602000_ldeorl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3820301f_stsetb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38203000_ldsetb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820301f_stseth_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78203000_ldseth_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820301f_stset_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8203000_ldset_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860301f_stsetlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38603000_ldsetlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860301f_stsetlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78603000_ldsetlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860301f_stsetl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8603000_ldsetl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3820401f_stsmaxb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38204000_ldsmaxb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820401f_stsmaxh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78204000_ldsmaxh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820401f_stsmax_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8204000_ldsmax_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860401f_stsmaxlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38604000_ldsmaxlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860401f_stsmaxlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78604000_ldsmaxlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860401f_stsmaxl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8604000_ldsmaxl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3820501f_stsminb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38205000_ldsminb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820501f_stsminh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78205000_ldsminh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820501f_stsmin_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8205000_ldsmin_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860501f_stsminlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38605000_ldsminlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860501f_stsminlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78605000_ldsminlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860501f_stsminl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8605000_ldsminl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3820601f_stumaxb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38206000_ldumaxb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820601f_stumaxh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78206000_ldumaxh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820601f_stumax_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8206000_ldumax_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860601f_stumaxlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38606000_ldumaxlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860601f_stumaxlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78606000_ldumaxlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860601f_stumaxl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8606000_ldumaxl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3820701f_stuminb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38207000_lduminb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7820701f_stuminh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78207000_lduminh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b820701f_stumin_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8207000_ldumin_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_3860701f_stuminlb_Rs_ADDR_SIMPLE:
+      value = A64_OPID_38607000_lduminlb_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_7860701f_stuminlh_Rs_ADDR_SIMPLE:
+      value = A64_OPID_78607000_lduminlh_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_b860701f_stuminl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_b8607000_lduminl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_1920041f_sttadd_Rs_ADDR_SIMPLE:
+      value = A64_OPID_19200400_ldtadd_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_1960041f_sttaddl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_19600400_ldtaddl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_1920141f_sttclr_Rs_ADDR_SIMPLE:
+      value = A64_OPID_19201400_ldtclr_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_1960141f_sttclrl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_19601400_ldtclrl_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_1920341f_sttset_Rs_ADDR_SIMPLE:
+      value = A64_OPID_19203400_ldtset_Rs_Rt_ADDR_SIMPLE;
+      break;
+    case A64_OPID_1960341f_sttsetl_Rs_ADDR_SIMPLE:
+      value = A64_OPID_19603400_ldtsetl_Rs_Rt_ADDR_SIMPLE;
+      break;
     case A64_OPID_d5233060_tstart_Rd:
       value = A64_OPID_d5200000_mrs_Rt_SYSREG;
       break;
@@ -36309,11 +37029,95 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d5233160_ttest_Rd:
       value = A64_OPID_d5200000_mrs_Rt_SYSREG;
       break;
+    case A64_OPID_d503477f_smstart:
+      value = A64_OPID_d503417f_smstart_SME_SM_ZA;
+      break;
+    case A64_OPID_d503467f_smstop:
+      value = A64_OPID_d503407f_smstop_SME_SM_ZA;
+      break;
+    case A64_OPID_d503417f_smstart_SME_SM_ZA:
+      value = A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4;
+      break;
+    case A64_OPID_d503407f_smstop_SME_SM_ZA:
+      value = A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4;
+      break;
+    case A64_OPID_d503251f_chkfeat_X16:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503261f_stshh_STSHH_POLICY:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503269f_stcph:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503265f_shuh_SHUH_PHINT:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503271f_slbnd:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50326df_srls_SRLS_STSHSTRM:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
     case A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4:
       value = A64_OPID_d500401f_cfinv;
       break;
     case A64_OPID_d503201f_hint_UIMM7:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
+      break;
+    case A64_OPID_d503201f_nop:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503229f_csdb:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503241f_bti_BTI_TARGET:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503203f_yield:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503205f_wfe:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503207f_wfi:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503209f_sev:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50320bf_sevl:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50320df_dgh:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50320ff_xpaclri:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503211f_pacia1716:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503215f_pacib1716:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503219f_autia1716:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50321df_autib1716:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50324ff_pacm:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503221f_esb:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503223f_psb_BARRIER_PSB:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503225f_tsb_BARRIER_PSB:
+      value = A64_OPID_d503201f_hint_UIMM7;
       break;
     case A64_OPID_d503305f_clrex_UIMM4:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
@@ -36324,6 +37128,15 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d503323f_dsb_BARRIER_DSB_NXS:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
       break;
+    case A64_OPID_d5033c9f_dfb:
+      value = A64_OPID_d503309f_dsb_BARRIER;
+      break;
+    case A64_OPID_d503309f_ssbb:
+      value = A64_OPID_d503309f_dsb_BARRIER;
+      break;
+    case A64_OPID_d503349f_pssbb:
+      value = A64_OPID_d503309f_dsb_BARRIER;
+      break;
     case A64_OPID_d50330bf_dmb_BARRIER:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
       break;
@@ -36333,8 +37146,47 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d50330ff_sb:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
       break;
+    case A64_OPID_d508779f_gcspushx:
+      value = A64_OPID_d5080000_at_SYSREG_AT_Rt;
+      break;
+    case A64_OPID_d50877df_gcspopx:
+      value = A64_OPID_d5080000_at_SYSREG_AT_Rt;
+      break;
+    case A64_OPID_d50877bf_gcspopcx:
+      value = A64_OPID_d5080000_at_SYSREG_AT_Rt;
+      break;
+    case A64_OPID_d50b7740_gcsss1_Rt:
+      value = A64_OPID_d5080000_at_SYSREG_AT_Rt;
+      break;
+    case A64_OPID_d50b7700_gcspushm_Rt:
+      value = A64_OPID_d5080000_at_SYSREG_AT_Rt;
+      break;
+    case A64_OPID_d52b7760_gcsss2_Rt:
+      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
+      break;
+    case A64_OPID_d52b7720_gcspopm_Rt:
+      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
+      break;
+    case A64_OPID_d503227f_gcsb_BARRIER_GCSB:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
     case A64_OPID_d5080000_sys_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
+      break;
+    case A64_OPID_d5080000_at_SYSREG_AT_Rt:
+      value = A64_OPID_d5080000_dc_SYSREG_DC_Rt;
+      break;
+    case A64_OPID_d5080000_dc_SYSREG_DC_Rt:
+      value = A64_OPID_d5080000_ic_SYSREG_IC_Rt_SYS;
+      break;
+    case A64_OPID_d5080000_ic_SYSREG_IC_Rt_SYS:
+      value = A64_OPID_d5080000_tlbi_SYSREG_TLBI_Rt_SYS;
+      break;
+    case A64_OPID_d5080000_tlbi_SYSREG_TLBI_Rt_SYS:
+      value = A64_OPID_d50b7380_cfp_SYSREG_SR_Rt;
+      break;
+    case A64_OPID_d5480000_tlbip_SYSREG_TLBIP_Rt_SYS_PAIRREG_OR_XZR:
+      value = A64_OPID_d5480000_sysp_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt_PAIRREG_OR_XZR;
       break;
     case A64_OPID_d5031000_wfet_Rd:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
@@ -36342,11 +37194,107 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_d5031020_wfit_Rd:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
       break;
+    case A64_OPID_d50b7380_cfp_SYSREG_SR_Rt:
+      value = A64_OPID_d50b73a0_dvp_SYSREG_SR_Rt;
+      break;
+    case A64_OPID_d50b73a0_dvp_SYSREG_SR_Rt:
+      value = A64_OPID_d50b73e0_cpp_SYSREG_SR_Rt;
+      break;
+    case A64_OPID_d50b73e0_cpp_SYSREG_SR_Rt:
+      value = A64_OPID_d50b73c0_cosp_SYSREG_SR_Rt;
+      break;
+    case A64_OPID_d50b73c0_cosp_SYSREG_SR_Rt:
+      value = A64_OPID_d5097280_brb_BRBOP_Rt_IN_SYS_ALIASES;
+      break;
+    case A64_OPID_d5097280_brb_BRBOP_Rt_IN_SYS_ALIASES:
+      value = A64_OPID_d50b72e0_trcit_Rt;
+      break;
     case A64_OPID_d500401f_cfinv:
       value = A64_OPID_d5000000_msr_SYSREG_Rt;
       break;
     case A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2:
       value = A64_OPID_d5200000_mrs_Rt_SYSREG;
+      break;
+    case A64_OPID_d503231f_paciaz:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503233f_paciasp:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503235f_pacibz:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503237f_pacibsp:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d503239f_autiaz:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50323bf_autiasp:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50323df_autibz:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50323ff_autibsp:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_2539c000_fmov_SVE_Zd_SVE_FPIMM8:
+      value = A64_OPID_2539c000_fdup_SVE_Zd_SVE_FPIMM8;
+      break;
+    case A64_OPID_0510c000_fmov_SVE_Zd_SVE_Pg4_16_SVE_FPIMM8:
+      value = A64_OPID_0510c000_fcpy_SVE_Zd_SVE_Pg4_16_SVE_FPIMM8;
+      break;
+    case A64_OPID_04603000_mov_SVE_Zd_SVE_Zn:
+      value = A64_OPID_04603000_orr_SVE_Zd_SVE_Zn_SVE_Zm_16;
+      break;
+    case A64_OPID_05202000_mov_SVE_Zd_SVE_VZn:
+      value = A64_OPID_05202000_mov_SVE_Zd_SVE_Zn_INDEX;
+      break;
+    case A64_OPID_05203800_mov_SVE_Zd_Rn_SP:
+      value = A64_OPID_05203800_dup_SVE_Zd_Rn_SP;
+      break;
+    case A64_OPID_25804000_mov_SVE_Pd_SVE_Pn:
+      value = A64_OPID_25804000_orr_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+      break;
+    case A64_OPID_05202000_mov_SVE_Zd_SVE_Zn_INDEX:
+      value = A64_OPID_05202000_dup_SVE_Zd_SVE_Zn_INDEX;
+      break;
+    case A64_OPID_05c00000_mov_SVE_Zd_SVE_LIMM_MOV:
+      value = A64_OPID_05c00000_dupm_SVE_Zd_SVE_LIMM;
+      break;
+    case A64_OPID_2538c000_mov_SVE_Zd_SVE_ASIMM:
+      value = A64_OPID_2538c000_dup_SVE_Zd_SVE_ASIMM;
+      break;
+    case A64_OPID_05208000_mov_SVE_Zd_SVE_Pg3_SVE_Vn:
+      value = A64_OPID_05208000_cpy_SVE_Zd_SVE_Pg3_SVE_Vn;
+      break;
+    case A64_OPID_0520c000_mov_SVE_Zd_SVE_Pg4_10_SVE_Zn:
+      value = A64_OPID_0520c000_sel_SVE_Zd_SVE_Pg4_10_SVE_Zn_SVE_Zm_16;
+      break;
+    case A64_OPID_0528a000_mov_SVE_Zd_SVE_Pg3_Rn_SP:
+      value = A64_OPID_0528a000_cpy_SVE_Zd_SVE_Pg3_Rn_SP;
+      break;
+    case A64_OPID_25004000_mov_SVE_Pd_SVE_Pg4_10_SVE_Pn:
+      value = A64_OPID_25004000_and_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+      break;
+    case A64_OPID_25004210_mov_SVE_Pd_SVE_Pg4_10_SVE_Pn:
+      value = A64_OPID_25004210_sel_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+      break;
+    case A64_OPID_05100000_mov_SVE_Zd_SVE_Pg4_16_SVE_ASIMM:
+      value = A64_OPID_05100000_cpy_SVE_Zd_SVE_Pg4_16_SVE_ASIMM;
+      break;
+    case A64_OPID_25c04000_movs_SVE_Pd_SVE_Pn:
+      value = A64_OPID_25c04000_orrs_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+      break;
+    case A64_OPID_25404000_movs_SVE_Pd_SVE_Pg4_10_SVE_Pn:
+      value = A64_OPID_25404000_ands_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+      break;
+    case A64_OPID_25004200_not_SVE_Pd_SVE_Pg4_10_SVE_Pn:
+      value = A64_OPID_25004200_eor_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
+      break;
+    case A64_OPID_25404200_nots_SVE_Pd_SVE_Pg4_10_SVE_Pn:
+      value = A64_OPID_25404200_eors_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm;
       break;
     case A64_OPID_65000000_fadd_SVE_Zd_SVE_Zn_SVE_Zm_16:
       value = A64_OPID_65000000_bfadd_SVE_Zd_SVE_Zn_SVE_Zm_16;
@@ -36386,6 +37334,12 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
       break;
     case A64_OPID_65018000_fsub_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5:
       value = A64_OPID_65018000_bfsub_SVE_Zd_SVE_Pg3_SVE_Zd_SVE_Zm_5;
+      break;
+    case A64_OPID_c0020000_mov_SVE_Zd_SVE_Pg3_SME_ZA_HV_idx_src:
+      value = A64_OPID_c0020000_mova_SVE_Zd_SVE_Pg3_SME_ZA_HV_idx_src;
+      break;
+    case A64_OPID_c0000000_mov_SME_ZA_HV_idx_dest_SVE_Pg3_SVE_Zn:
+      value = A64_OPID_c0000000_mova_SME_ZA_HV_idx_dest_SVE_Pg3_SVE_Zn;
       break;
     case A64_OPID_64202400_fclamp_SVE_Zd_SVE_Zn_SVE_Zm_16:
       value = A64_OPID_64202400_bfclamp_SVE_Zd_SVE_Zn_SVE_Zm_16;
@@ -36443,6 +37397,30 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
       break;
     case A64_OPID_c120b921_fminnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4:
       value = A64_OPID_c120b921_bfminnm_SME_Zdnx4_SME_Zdnx4_SME_Zmx4;
+      break;
+    case A64_OPID_c0060800_mov_SME_Zdnx2_SME_ZA_array_off3_5:
+      value = A64_OPID_c0060800_mova_SME_Zdnx2_SME_ZA_array_off3_5;
+      break;
+    case A64_OPID_c0060c00_mov_SME_Zdnx4_SME_ZA_array_off3_5:
+      value = A64_OPID_c0060c00_mova_SME_Zdnx4_SME_ZA_array_off3_5;
+      break;
+    case A64_OPID_c0060000_mov_SME_Zdnx2_SME_ZA_HV_idx_srcxN:
+      value = A64_OPID_c0060000_mova_SME_Zdnx2_SME_ZA_HV_idx_srcxN;
+      break;
+    case A64_OPID_c0060400_mov_SME_Zdnx4_SME_ZA_HV_idx_srcxN:
+      value = A64_OPID_c0060400_mova_SME_Zdnx4_SME_ZA_HV_idx_srcxN;
+      break;
+    case A64_OPID_c0040800_mov_SME_ZA_array_off3_0_SME_Znx2:
+      value = A64_OPID_c0040800_mova_SME_ZA_array_off3_0_SME_Znx2;
+      break;
+    case A64_OPID_c0040c00_mov_SME_ZA_array_off3_0_SME_Znx4:
+      value = A64_OPID_c0040c00_mova_SME_ZA_array_off3_0_SME_Znx4;
+      break;
+    case A64_OPID_c0040000_mov_SME_ZA_HV_idx_destxN_SME_Znx2:
+      value = A64_OPID_c0040000_mova_SME_ZA_HV_idx_destxN_SME_Znx2;
+      break;
+    case A64_OPID_c0040400_mov_SME_ZA_HV_idx_destxN_SME_Znx4:
+      value = A64_OPID_c0040400_mova_SME_ZA_HV_idx_destxN_SME_Znx4;
       break;
     case A64_OPID_c120a180_bfscale_SME_Zdnx2_SME_Zdnx2_SME_Zm:
       value = A64_OPID_c120a180_fscale_SME_Zdnx2_SME_Zdnx2_SME_Zm;
@@ -36558,6 +37536,24 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
     case A64_OPID_3c60f01f_stfminnml_Fm_ADDR_SIMPLE:
       value = A64_OPID_3c60f01f_stbfminnml_Fm_ADDR_SIMPLE;
       break;
+    case A64_OPID_d50322df_clrbhb:
+      value = A64_OPID_d503201f_hint_UIMM7;
+      break;
+    case A64_OPID_d50b72e0_trcit_Rt:
+      value = A64_OPID_d5080000_gic_GIC_Rd;
+      break;
+    case A64_OPID_d5080000_gic_GIC_Rd:
+      value = A64_OPID_d5080000_gicr_Rd_GICR;
+      break;
+    case A64_OPID_d5080000_gicr_Rd_GICR:
+      value = A64_OPID_d508001f_gsb_GSB;
+      break;
+    case A64_OPID_d508001f_gsb_GSB:
+      value = A64_OPID_d5080000_plbi_SYSREG_PLBI_Rt_SYS;
+      break;
+    case A64_OPID_d5080000_plbi_SYSREG_PLBI_Rt_SYS:
+      value = A64_OPID_d5080000_sys_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt;
+      break;
     default: return NULL;
     }
 
@@ -36572,25 +37568,10 @@ aarch64_find_next_alias_opcode (const aarch64_opcode *opcode)
   enum aarch64_opcode_idx value;
   switch (key)
     {
-    case A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS:
-      value = A64_OPID_13001c00_sxtb_Rd_Rn;
-      break;
-    case A64_OPID_13001c00_sxtb_Rd_Rn:
-      value = A64_OPID_13003c00_sxth_Rd_Rn;
-      break;
-    case A64_OPID_13003c00_sxth_Rd_Rn:
-      value = A64_OPID_93407c00_sxtw_Rd_Rn;
-      break;
     case A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS:
-      value = A64_OPID_53001c00_uxtb_Rd_Rn;
-      break;
-    case A64_OPID_53001c00_uxtb_Rd_Rn:
-      value = A64_OPID_53003c00_uxth_Rd_Rn;
-      break;
-    case A64_OPID_53003c00_uxth_Rd_Rn:
       value = A64_OPID_53000000_lsr_Rd_Rn_IMM;
       break;
-    case A64_OPID_93407c00_sxtw_Rd_Rn:
+    case A64_OPID_13000000_sbfm_Rd_Rn_IMMR_IMMS:
       value = A64_OPID_13000000_asr_Rd_Rn_IMM;
       break;
     case A64_OPID_33000000_bfm_Rd_Rn_IMMR_IMMS:
@@ -36598,48 +37579,6 @@ aarch64_find_next_alias_opcode (const aarch64_opcode *opcode)
       break;
     case A64_OPID_53000000_lsr_Rd_Rn_IMM:
       value = A64_OPID_53000000_lsl_Rd_Rn_IMM;
-      break;
-    case A64_OPID_5a000000_sbc_Rd_Rn_Rm:
-      value = A64_OPID_5a0003e0_ngc_Rd_Rm;
-      break;
-    case A64_OPID_7a000000_sbcs_Rd_Rn_Rm:
-      value = A64_OPID_7a0003e0_ngcs_Rd_Rm;
-      break;
-    case A64_OPID_2b200000_adds_Rd_Rn_SP_Rm_EXT:
-      value = A64_OPID_2b20001f_cmn_Rn_SP_Rm_EXT;
-      break;
-    case A64_OPID_6b200000_subs_Rd_Rn_SP_Rm_EXT:
-      value = A64_OPID_6b20001f_cmp_Rn_SP_Rm_EXT;
-      break;
-    case A64_OPID_11000000_add_Rd_SP_Rn_SP_AIMM:
-      value = A64_OPID_11000000_mov_Rd_SP_Rn_SP;
-      break;
-    case A64_OPID_31000000_adds_Rd_Rn_SP_AIMM:
-      value = A64_OPID_3100001f_cmn_Rn_SP_AIMM;
-      break;
-    case A64_OPID_71000000_subs_Rd_Rn_SP_AIMM:
-      value = A64_OPID_7100001f_cmp_Rn_SP_AIMM;
-      break;
-    case A64_OPID_2b000000_adds_Rd_Rn_Rm_SFT:
-      value = A64_OPID_2b00001f_cmn_Rn_Rm_SFT;
-      break;
-    case A64_OPID_4b000000_sub_Rd_Rn_Rm_SFT:
-      value = A64_OPID_4b0003e0_neg_Rd_Rm_SFT;
-      break;
-    case A64_OPID_6b000000_subs_Rd_Rn_Rm_SFT:
-      value = A64_OPID_6b00001f_cmp_Rn_Rm_SFT;
-      break;
-    case A64_OPID_0e003c00_umov_Rd_En:
-      value = A64_OPID_0e003c00_mov_Rd_En;
-      break;
-    case A64_OPID_4e001c00_ins_Ed_Rn:
-      value = A64_OPID_4e001c00_mov_Ed_Rn;
-      break;
-    case A64_OPID_6e000400_ins_Ed_En:
-      value = A64_OPID_6e000400_mov_Ed_En;
-      break;
-    case A64_OPID_2e205800_not_Vd_Vn:
-      value = A64_OPID_2e205800_mvn_Vd_Vn;
       break;
     case A64_OPID_0ea01c00_orr_Vd_Vn_Vm:
       value = A64_OPID_0ea01c00_mov_Vd_Vn;
@@ -36655,9 +37594,6 @@ aarch64_find_next_alias_opcode (const aarch64_opcode *opcode)
       break;
     case A64_OPID_6f00a400_ushll2_Vd_Vn_IMM_VLSL:
       value = A64_OPID_6f00a400_uxtl2_Vd_Vn;
-      break;
-    case A64_OPID_5e000400_dup_Sd_En:
-      value = A64_OPID_5e000400_mov_Sd_En;
       break;
     case A64_OPID_13000000_asr_Rd_Rn_IMM:
       value = A64_OPID_13000000_sbfx_Rd_Rn_IMM_WIDTH;
@@ -36677,500 +37613,17 @@ aarch64_find_next_alias_opcode (const aarch64_opcode *opcode)
     case A64_OPID_5a800400_csneg_Rd_Rn_Rm_COND:
       value = A64_OPID_5a800400_cneg_Rd_Rn_COND1;
       break;
-    case A64_OPID_1ac02000_lslv_Rd_Rn_Rm:
-      value = A64_OPID_1ac02000_lsl_Rd_Rn_Rm;
-      break;
-    case A64_OPID_1ac02400_lsrv_Rd_Rn_Rm:
-      value = A64_OPID_1ac02400_lsr_Rd_Rn_Rm;
-      break;
-    case A64_OPID_1ac02800_asrv_Rd_Rn_Rm:
-      value = A64_OPID_1ac02800_asr_Rd_Rn_Rm;
-      break;
-    case A64_OPID_1ac02c00_rorv_Rd_Rn_Rm:
-      value = A64_OPID_1ac02c00_ror_Rd_Rn_Rm;
-      break;
-    case A64_OPID_bac00000_subps_Rd_Rn_SP_Rm_SP:
-      value = A64_OPID_bac0001f_cmpp_Rn_SP_Rm_SP;
-      break;
-    case A64_OPID_1b000000_madd_Rd_Rn_Rm_Ra:
-      value = A64_OPID_1b007c00_mul_Rd_Rn_Rm;
-      break;
-    case A64_OPID_1b008000_msub_Rd_Rn_Rm_Ra:
-      value = A64_OPID_1b00fc00_mneg_Rd_Rn_Rm;
-      break;
-    case A64_OPID_9b200000_smaddl_Rd_Rn_Rm_Ra:
-      value = A64_OPID_9b207c00_smull_Rd_Rn_Rm;
-      break;
-    case A64_OPID_9b208000_smsubl_Rd_Rn_Rm_Ra:
-      value = A64_OPID_9b20fc00_smnegl_Rd_Rn_Rm;
-      break;
-    case A64_OPID_9ba00000_umaddl_Rd_Rn_Rm_Ra:
-      value = A64_OPID_9ba07c00_umull_Rd_Rn_Rm;
-      break;
-    case A64_OPID_9ba08000_umsubl_Rd_Rn_Rm_Ra:
-      value = A64_OPID_9ba0fc00_umnegl_Rd_Rn_Rm;
-      break;
     case A64_OPID_13800000_extr_Rd_Rn_Rm_IMMS:
       value = A64_OPID_13800000_ror_Rd_Rm_IMMS;
       break;
     case A64_OPID_32000000_orr_Rd_SP_Rn_LIMM:
       value = A64_OPID_320003e0_mov_Rd_SP_IMM_MOV;
       break;
-    case A64_OPID_72000000_ands_Rd_Rn_LIMM:
-      value = A64_OPID_7200001f_tst_Rn_LIMM;
-      break;
-    case A64_OPID_2a000000_orr_Rd_Rn_Rm_SFT:
-      value = A64_OPID_2a0003e0_mov_Rd_Rm_SFT;
-      break;
-    case A64_OPID_2a200000_orn_Rd_Rn_Rm_SFT:
-      value = A64_OPID_2a2003e0_mvn_Rd_Rm_SFT;
-      break;
-    case A64_OPID_6a000000_ands_Rd_Rn_Rm_SFT:
-      value = A64_OPID_6a00001f_tst_Rn_Rm_SFT;
-      break;
-    case A64_OPID_38200000_ldaddb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820001f_staddb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78200000_ldaddh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820001f_staddh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8200000_ldadd_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820001f_stadd_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38600000_ldaddlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860001f_staddlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78600000_ldaddlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860001f_staddlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8600000_ldaddl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860001f_staddl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38201000_ldclrb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820101f_stclrb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78201000_ldclrh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820101f_stclrh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8201000_ldclr_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820101f_stclr_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38601000_ldclrlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860101f_stclrlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78601000_ldclrlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860101f_stclrlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8601000_ldclrl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860101f_stclrl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38202000_ldeorb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820201f_steorb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78202000_ldeorh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820201f_steorh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8202000_ldeor_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820201f_steor_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38602000_ldeorlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860201f_steorlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78602000_ldeorlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860201f_steorlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8602000_ldeorl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860201f_steorl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38203000_ldsetb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820301f_stsetb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78203000_ldseth_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820301f_stseth_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8203000_ldset_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820301f_stset_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38603000_ldsetlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860301f_stsetlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78603000_ldsetlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860301f_stsetlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8603000_ldsetl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860301f_stsetl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38204000_ldsmaxb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820401f_stsmaxb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78204000_ldsmaxh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820401f_stsmaxh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8204000_ldsmax_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820401f_stsmax_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38604000_ldsmaxlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860401f_stsmaxlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78604000_ldsmaxlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860401f_stsmaxlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8604000_ldsmaxl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860401f_stsmaxl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38205000_ldsminb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820501f_stsminb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78205000_ldsminh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820501f_stsminh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8205000_ldsmin_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820501f_stsmin_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38605000_ldsminlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860501f_stsminlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78605000_ldsminlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860501f_stsminlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8605000_ldsminl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860501f_stsminl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38206000_ldumaxb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820601f_stumaxb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78206000_ldumaxh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820601f_stumaxh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8206000_ldumax_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820601f_stumax_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38606000_ldumaxlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860601f_stumaxlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78606000_ldumaxlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860601f_stumaxlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8606000_ldumaxl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860601f_stumaxl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38207000_lduminb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3820701f_stuminb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78207000_lduminh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7820701f_stuminh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8207000_ldumin_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b820701f_stumin_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_38607000_lduminlb_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_3860701f_stuminlb_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_78607000_lduminlh_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_7860701f_stuminlh_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_b8607000_lduminl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_b860701f_stuminl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_19200400_ldtadd_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_1920041f_sttadd_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_19600400_ldtaddl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_1960041f_sttaddl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_19201400_ldtclr_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_1920141f_sttclr_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_19601400_ldtclrl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_1960141f_sttclrl_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_19203400_ldtset_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_1920341f_sttset_Rs_ADDR_SIMPLE;
-      break;
-    case A64_OPID_19603400_ldtsetl_Rs_Rt_ADDR_SIMPLE:
-      value = A64_OPID_1960341f_sttsetl_Rs_ADDR_SIMPLE;
-      break;
     case A64_OPID_12800000_movn_Rd_HALF:
       value = A64_OPID_12800000_mov_Rd_IMM_MOV;
       break;
     case A64_OPID_52800000_movz_Rd_HALF:
       value = A64_OPID_52800000_mov_Rd_IMM_MOV;
-      break;
-    case A64_OPID_d500401f_msr_PSTATEFIELD_UIMM4:
-      value = A64_OPID_d503477f_smstart;
-      break;
-    case A64_OPID_d503477f_smstart:
-      value = A64_OPID_d503467f_smstop;
-      break;
-    case A64_OPID_d503467f_smstop:
-      value = A64_OPID_d503417f_smstart_SME_SM_ZA;
-      break;
-    case A64_OPID_d503417f_smstart_SME_SM_ZA:
-      value = A64_OPID_d503407f_smstop_SME_SM_ZA;
-      break;
-    case A64_OPID_d503201f_hint_UIMM7:
-      value = A64_OPID_d503251f_chkfeat_X16;
-      break;
-    case A64_OPID_d503251f_chkfeat_X16:
-      value = A64_OPID_d503261f_stshh_STSHH_POLICY;
-      break;
-    case A64_OPID_d503261f_stshh_STSHH_POLICY:
-      value = A64_OPID_d503269f_stcph;
-      break;
-    case A64_OPID_d503269f_stcph:
-      value = A64_OPID_d503265f_shuh_SHUH_PHINT;
-      break;
-    case A64_OPID_d503265f_shuh_SHUH_PHINT:
-      value = A64_OPID_d503271f_slbnd;
-      break;
-    case A64_OPID_d503271f_slbnd:
-      value = A64_OPID_d50326df_srls_SRLS_STSHSTRM;
-      break;
-    case A64_OPID_d50326df_srls_SRLS_STSHSTRM:
-      value = A64_OPID_d503201f_nop;
-      break;
-    case A64_OPID_d503201f_nop:
-      value = A64_OPID_d503229f_csdb;
-      break;
-    case A64_OPID_d503229f_csdb:
-      value = A64_OPID_d503241f_bti_BTI_TARGET;
-      break;
-    case A64_OPID_d503241f_bti_BTI_TARGET:
-      value = A64_OPID_d503203f_yield;
-      break;
-    case A64_OPID_d503203f_yield:
-      value = A64_OPID_d503205f_wfe;
-      break;
-    case A64_OPID_d503205f_wfe:
-      value = A64_OPID_d503207f_wfi;
-      break;
-    case A64_OPID_d503207f_wfi:
-      value = A64_OPID_d503209f_sev;
-      break;
-    case A64_OPID_d503209f_sev:
-      value = A64_OPID_d50320bf_sevl;
-      break;
-    case A64_OPID_d50320bf_sevl:
-      value = A64_OPID_d50320df_dgh;
-      break;
-    case A64_OPID_d50320df_dgh:
-      value = A64_OPID_d50320ff_xpaclri;
-      break;
-    case A64_OPID_d50320ff_xpaclri:
-      value = A64_OPID_d503211f_pacia1716;
-      break;
-    case A64_OPID_d503211f_pacia1716:
-      value = A64_OPID_d503215f_pacib1716;
-      break;
-    case A64_OPID_d503215f_pacib1716:
-      value = A64_OPID_d503219f_autia1716;
-      break;
-    case A64_OPID_d503219f_autia1716:
-      value = A64_OPID_d50321df_autib1716;
-      break;
-    case A64_OPID_d50321df_autib1716:
-      value = A64_OPID_d50324ff_pacm;
-      break;
-    case A64_OPID_d50324ff_pacm:
-      value = A64_OPID_d503221f_esb;
-      break;
-    case A64_OPID_d503221f_esb:
-      value = A64_OPID_d503223f_psb_BARRIER_PSB;
-      break;
-    case A64_OPID_d503223f_psb_BARRIER_PSB:
-      value = A64_OPID_d503225f_tsb_BARRIER_PSB;
-      break;
-    case A64_OPID_d503309f_dsb_BARRIER:
-      value = A64_OPID_d5033c9f_dfb;
-      break;
-    case A64_OPID_d5033c9f_dfb:
-      value = A64_OPID_d503309f_ssbb;
-      break;
-    case A64_OPID_d503309f_ssbb:
-      value = A64_OPID_d503349f_pssbb;
-      break;
-    case A64_OPID_d5080000_sys_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt:
-      value = A64_OPID_d508779f_gcspushx;
-      break;
-    case A64_OPID_d508779f_gcspushx:
-      value = A64_OPID_d50877df_gcspopx;
-      break;
-    case A64_OPID_d50877df_gcspopx:
-      value = A64_OPID_d50877bf_gcspopcx;
-      break;
-    case A64_OPID_d50877bf_gcspopcx:
-      value = A64_OPID_d50b7740_gcsss1_Rt;
-      break;
-    case A64_OPID_d50b7740_gcsss1_Rt:
-      value = A64_OPID_d50b7700_gcspushm_Rt;
-      break;
-    case A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2:
-      value = A64_OPID_d52b7760_gcsss2_Rt;
-      break;
-    case A64_OPID_d52b7760_gcsss2_Rt:
-      value = A64_OPID_d52b7720_gcspopm_Rt;
-      break;
-    case A64_OPID_d503225f_tsb_BARRIER_PSB:
-      value = A64_OPID_d503227f_gcsb_BARRIER_GCSB;
-      break;
-    case A64_OPID_d50b7700_gcspushm_Rt:
-      value = A64_OPID_d5080000_at_SYSREG_AT_Rt;
-      break;
-    case A64_OPID_d5080000_at_SYSREG_AT_Rt:
-      value = A64_OPID_d5080000_dc_SYSREG_DC_Rt;
-      break;
-    case A64_OPID_d5080000_dc_SYSREG_DC_Rt:
-      value = A64_OPID_d5080000_ic_SYSREG_IC_Rt_SYS;
-      break;
-    case A64_OPID_d5080000_ic_SYSREG_IC_Rt_SYS:
-      value = A64_OPID_d5080000_tlbi_SYSREG_TLBI_Rt_SYS;
-      break;
-    case A64_OPID_d5480000_sysp_UIMM3_OP1_CRn_CRm_UIMM3_OP2_Rt_PAIRREG_OR_XZR:
-      value = A64_OPID_d5480000_tlbip_SYSREG_TLBIP_Rt_SYS_PAIRREG_OR_XZR;
-      break;
-    case A64_OPID_d5080000_tlbi_SYSREG_TLBI_Rt_SYS:
-      value = A64_OPID_d50b7380_cfp_SYSREG_SR_Rt;
-      break;
-    case A64_OPID_d50b7380_cfp_SYSREG_SR_Rt:
-      value = A64_OPID_d50b73a0_dvp_SYSREG_SR_Rt;
-      break;
-    case A64_OPID_d50b73a0_dvp_SYSREG_SR_Rt:
-      value = A64_OPID_d50b73e0_cpp_SYSREG_SR_Rt;
-      break;
-    case A64_OPID_d50b73e0_cpp_SYSREG_SR_Rt:
-      value = A64_OPID_d50b73c0_cosp_SYSREG_SR_Rt;
-      break;
-    case A64_OPID_d50b73c0_cosp_SYSREG_SR_Rt:
-      value = A64_OPID_d5097280_brb_BRBOP_Rt_IN_SYS_ALIASES;
-      break;
-    case A64_OPID_d503227f_gcsb_BARRIER_GCSB:
-      value = A64_OPID_d503231f_paciaz;
-      break;
-    case A64_OPID_d503231f_paciaz:
-      value = A64_OPID_d503233f_paciasp;
-      break;
-    case A64_OPID_d503233f_paciasp:
-      value = A64_OPID_d503235f_pacibz;
-      break;
-    case A64_OPID_d503235f_pacibz:
-      value = A64_OPID_d503237f_pacibsp;
-      break;
-    case A64_OPID_d503237f_pacibsp:
-      value = A64_OPID_d503239f_autiaz;
-      break;
-    case A64_OPID_d503239f_autiaz:
-      value = A64_OPID_d50323bf_autiasp;
-      break;
-    case A64_OPID_d50323bf_autiasp:
-      value = A64_OPID_d50323df_autibz;
-      break;
-    case A64_OPID_d50323df_autibz:
-      value = A64_OPID_d50323ff_autibsp;
-      break;
-    case A64_OPID_2539c000_fdup_SVE_Zd_SVE_FPIMM8:
-      value = A64_OPID_2539c000_fmov_SVE_Zd_SVE_FPIMM8;
-      break;
-    case A64_OPID_0510c000_fcpy_SVE_Zd_SVE_Pg4_16_SVE_FPIMM8:
-      value = A64_OPID_0510c000_fmov_SVE_Zd_SVE_Pg4_16_SVE_FPIMM8;
-      break;
-    case A64_OPID_04603000_orr_SVE_Zd_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_04603000_mov_SVE_Zd_SVE_Zn;
-      break;
-    case A64_OPID_05202000_dup_SVE_Zd_SVE_Zn_INDEX:
-      value = A64_OPID_05202000_mov_SVE_Zd_SVE_VZn;
-      break;
-    case A64_OPID_05203800_dup_SVE_Zd_Rn_SP:
-      value = A64_OPID_05203800_mov_SVE_Zd_Rn_SP;
-      break;
-    case A64_OPID_25804000_orr_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm:
-      value = A64_OPID_25804000_mov_SVE_Pd_SVE_Pn;
-      break;
-    case A64_OPID_05c00000_dupm_SVE_Zd_SVE_LIMM:
-      value = A64_OPID_05c00000_mov_SVE_Zd_SVE_LIMM_MOV;
-      break;
-    case A64_OPID_2538c000_dup_SVE_Zd_SVE_ASIMM:
-      value = A64_OPID_2538c000_mov_SVE_Zd_SVE_ASIMM;
-      break;
-    case A64_OPID_05208000_cpy_SVE_Zd_SVE_Pg3_SVE_Vn:
-      value = A64_OPID_05208000_mov_SVE_Zd_SVE_Pg3_SVE_Vn;
-      break;
-    case A64_OPID_0520c000_sel_SVE_Zd_SVE_Pg4_10_SVE_Zn_SVE_Zm_16:
-      value = A64_OPID_0520c000_mov_SVE_Zd_SVE_Pg4_10_SVE_Zn;
-      break;
-    case A64_OPID_0528a000_cpy_SVE_Zd_SVE_Pg3_Rn_SP:
-      value = A64_OPID_0528a000_mov_SVE_Zd_SVE_Pg3_Rn_SP;
-      break;
-    case A64_OPID_25004000_and_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm:
-      value = A64_OPID_25004000_mov_SVE_Pd_SVE_Pg4_10_SVE_Pn;
-      break;
-    case A64_OPID_25004210_sel_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm:
-      value = A64_OPID_25004210_mov_SVE_Pd_SVE_Pg4_10_SVE_Pn;
-      break;
-    case A64_OPID_05100000_cpy_SVE_Zd_SVE_Pg4_16_SVE_ASIMM:
-      value = A64_OPID_05100000_mov_SVE_Zd_SVE_Pg4_16_SVE_ASIMM;
-      break;
-    case A64_OPID_25c04000_orrs_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm:
-      value = A64_OPID_25c04000_movs_SVE_Pd_SVE_Pn;
-      break;
-    case A64_OPID_25404000_ands_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm:
-      value = A64_OPID_25404000_movs_SVE_Pd_SVE_Pg4_10_SVE_Pn;
-      break;
-    case A64_OPID_25004200_eor_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm:
-      value = A64_OPID_25004200_not_SVE_Pd_SVE_Pg4_10_SVE_Pn;
-      break;
-    case A64_OPID_25404200_eors_SVE_Pd_SVE_Pg4_10_SVE_Pn_SVE_Pm:
-      value = A64_OPID_25404200_nots_SVE_Pd_SVE_Pg4_10_SVE_Pn;
-      break;
-    case A64_OPID_c0020000_mova_SVE_Zd_SVE_Pg3_SME_ZA_HV_idx_src:
-      value = A64_OPID_c0020000_mov_SVE_Zd_SVE_Pg3_SME_ZA_HV_idx_src;
-      break;
-    case A64_OPID_c0000000_mova_SME_ZA_HV_idx_dest_SVE_Pg3_SVE_Zn:
-      value = A64_OPID_c0000000_mov_SME_ZA_HV_idx_dest_SVE_Pg3_SVE_Zn;
-      break;
-    case A64_OPID_c0060800_mova_SME_Zdnx2_SME_ZA_array_off3_5:
-      value = A64_OPID_c0060800_mov_SME_Zdnx2_SME_ZA_array_off3_5;
-      break;
-    case A64_OPID_c0060c00_mova_SME_Zdnx4_SME_ZA_array_off3_5:
-      value = A64_OPID_c0060c00_mov_SME_Zdnx4_SME_ZA_array_off3_5;
-      break;
-    case A64_OPID_c0060000_mova_SME_Zdnx2_SME_ZA_HV_idx_srcxN:
-      value = A64_OPID_c0060000_mov_SME_Zdnx2_SME_ZA_HV_idx_srcxN;
-      break;
-    case A64_OPID_c0060400_mova_SME_Zdnx4_SME_ZA_HV_idx_srcxN:
-      value = A64_OPID_c0060400_mov_SME_Zdnx4_SME_ZA_HV_idx_srcxN;
-      break;
-    case A64_OPID_c0040800_mova_SME_ZA_array_off3_0_SME_Znx2:
-      value = A64_OPID_c0040800_mov_SME_ZA_array_off3_0_SME_Znx2;
-      break;
-    case A64_OPID_c0040c00_mova_SME_ZA_array_off3_0_SME_Znx4:
-      value = A64_OPID_c0040c00_mov_SME_ZA_array_off3_0_SME_Znx4;
-      break;
-    case A64_OPID_c0040000_mova_SME_ZA_HV_idx_destxN_SME_Znx2:
-      value = A64_OPID_c0040000_mov_SME_ZA_HV_idx_destxN_SME_Znx2;
-      break;
-    case A64_OPID_c0040400_mova_SME_ZA_HV_idx_destxN_SME_Znx4:
-      value = A64_OPID_c0040400_mov_SME_ZA_HV_idx_destxN_SME_Znx4;
-      break;
-    case A64_OPID_d50323ff_autibsp:
-      value = A64_OPID_d50322df_clrbhb;
-      break;
-    case A64_OPID_d5097280_brb_BRBOP_Rt_IN_SYS_ALIASES:
-      value = A64_OPID_d50b72e0_trcit_Rt;
-      break;
-    case A64_OPID_d50b72e0_trcit_Rt:
-      value = A64_OPID_d5080000_gic_GIC_Rd;
-      break;
-    case A64_OPID_d5080000_gic_GIC_Rd:
-      value = A64_OPID_d5080000_gicr_Rd_GICR;
-      break;
-    case A64_OPID_d5080000_gicr_Rd_GICR:
-      value = A64_OPID_d508001f_gsb_GSB;
-      break;
-    case A64_OPID_d508001f_gsb_GSB:
-      value = A64_OPID_d5080000_plbi_SYSREG_PLBI_Rt_SYS;
-      break;
-    case A64_OPID_6b00001f_cmp_Rn_Rm_SFT:
-      value = A64_OPID_6b0003e0_negs_Rd_Rm_SFT;
       break;
     case A64_OPID_13000000_sbfx_Rd_Rn_IMM_WIDTH:
       value = A64_OPID_13000000_sbfiz_Rd_Rn_IMM_WIDTH;
@@ -37186,9 +37639,6 @@ aarch64_find_next_alias_opcode (const aarch64_opcode *opcode)
       break;
     case A64_OPID_5a9f03e0_csetm_Rd_COND1:
       value = A64_OPID_5a800000_cinv_Rd_Rn_COND1;
-      break;
-    case A64_OPID_05202000_mov_SVE_Zd_SVE_VZn:
-      value = A64_OPID_05202000_mov_SVE_Zd_SVE_Zn_INDEX;
       break;
     default: return NULL;
     }
