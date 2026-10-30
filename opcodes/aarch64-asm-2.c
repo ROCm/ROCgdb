@@ -127,9 +127,9 @@ aarch64_find_real_opcode (const aarch64_opcode *opcode)
     case A64_OPID_33000000_bfm_Rd_Rn_IMMR_IMMS:
       value = A64_OPID_33000000_bfm_Rd_Rn_IMMR_IMMS;
       break;
+    case A64_OPID_53000000_lsr_Rd_Rn_IMM:
     case A64_OPID_53003c00_uxth_Rd_Rn:
     case A64_OPID_53001c00_uxtb_Rd_Rn:
-    case A64_OPID_53000000_lsr_Rd_Rn_IMM:
     case A64_OPID_53000000_lsl_Rd_Rn_IMM:
     case A64_OPID_53000000_ubfx_Rd_Rn_IMM_WIDTH:
     case A64_OPID_53000000_ubfiz_Rd_Rn_IMM_WIDTH:

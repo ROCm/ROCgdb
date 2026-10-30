@@ -1439,11 +1439,12 @@ extern const aarch64_opcode aarch64_opcode_table[];
 /* Opcode flags.  */
 #define F_ALIAS (1 << 0)
 #define F_HAS_ALIAS (1 << 1)
-/* Disassembly preference priority 1-3 (the larger the higher).  If nothing
-   is specified, it is the priority 0 by default, i.e. the lowest priority.  */
-#define F_P1 (1 << 2)
-#define F_P2 (2 << 2)
-#define F_P3 (3 << 2)
+/* Disassembly preference priority 0-3 (the larger the higher).  If nothing
+   is specified, it is the priority 1 by default.  */
+#define F_P0 (3 << 2)
+#define F_P1 (0 << 2)
+#define F_P2 (1 << 2)
+#define F_P3 (2 << 2)
 /* Flag an instruction that is truly conditional executed, e.g. b.cond.  */
 #define F_COND (1 << 4)
 /* Instruction has the field of 'sf'.  */
@@ -1580,7 +1581,7 @@ opcode_has_alias (const aarch64_opcode *opcode)
 static inline int
 opcode_priority (const aarch64_opcode *opcode)
 {
-  return (opcode->flags >> 2) & 0x3;
+  return alias_opcode_p (opcode) ? (((opcode->flags >> 2) + 1) & 0x3) : 0;
 }
 
 static inline bool

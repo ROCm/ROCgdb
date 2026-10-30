@@ -3322,11 +3322,17 @@ aarch64_opcode_decode (const aarch64_opcode *, const aarch64_insn,
 
 	F_ALIAS:	opcode is an alias
 	F_HAS_ALIAS:	opcode has alias(es)
+	F_P0
 	F_P1
 	F_P2
-	F_P3:		Disassembly preference priority 1-3 (the larger the
+	F_P3:		Disassembly preference priority 0-3 (the larger the
 			higher).  If nothing is specified, it is the priority
-			0 by default, i.e. the lowest priority.
+			1 by default.  This allows an opcode with a less
+			specific mask to be deprioritised without needing to
+			explicitly raise the priority of all the more specific
+			opcodes it overlaps with.  This is useful for mrs/msr,
+			which overlaps with a lot of other system instructions
+			due to binutils accepting an expanded operand range.
 
    Although the relation between the machine and the alias instructions are not
    explicitly described, it can be easily determined from the base opcode

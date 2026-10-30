@@ -36809,7 +36809,7 @@ aarch64_find_alias_opcode (const aarch64_opcode *opcode)
       value = A64_OPID_330003e0_bfc_Rd_IMM_WIDTH;
       break;
     case A64_OPID_53000000_ubfm_Rd_Rn_IMMR_IMMS:
-      value = A64_OPID_53003c00_uxth_Rd_Rn;
+      value = A64_OPID_53000000_lsr_Rd_Rn_IMM;
       break;
     case A64_OPID_54000000_b_c_ADDR_PCREL19:
       value = A64_OPID_5400000d_ble_ADDR_PCREL19;
@@ -37347,13 +37347,13 @@ aarch64_find_next_alias_opcode (const aarch64_opcode *opcode)
     case A64_OPID_33000000_bfi_Rd_Rn_IMM_WIDTH:
       value = A64_OPID_33000000_bfm_Rd_Rn_IMMR_IMMS;
       break;
+    case A64_OPID_53000000_lsr_Rd_Rn_IMM:
+      value = A64_OPID_53003c00_uxth_Rd_Rn;
+      break;
     case A64_OPID_53003c00_uxth_Rd_Rn:
       value = A64_OPID_53001c00_uxtb_Rd_Rn;
       break;
     case A64_OPID_53001c00_uxtb_Rd_Rn:
-      value = A64_OPID_53000000_lsr_Rd_Rn_IMM;
-      break;
-    case A64_OPID_53000000_lsr_Rd_Rn_IMM:
       value = A64_OPID_53000000_lsl_Rd_Rn_IMM;
       break;
     case A64_OPID_53000000_lsl_Rd_Rn_IMM:
