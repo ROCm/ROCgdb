@@ -708,44 +708,6 @@ print_find_real_opcode (const opcode_node *table, int num)
   printf ("}\n");
 }
 
-/* Generate aarch64_find_alias_opcode in C code to the standard output.
-   TABLE points to the alias info table, while NUM indicates the number of
-   entries in the table.  */
-
-static void
-print_find_alias_opcode (const opcode_node *table, int num)
-{
-  int i;
-
-  if (debug)
-    printf ("Enter print_find_alias_opcode\n");
-
-  printf ("\n");
-  printf ("const aarch64_opcode *\n");
-  printf ("aarch64_find_alias_opcode (const aarch64_opcode *opcode)\n");
-  printf ("{\n");
-  printf ("  /* Use the index as the key to locate the alias opcode.  */\n");
-  printf ("  enum aarch64_opcode_idx key = opcode - aarch64_opcode_table;\n");
-  printf ("  enum aarch64_opcode_idx value;\n");
-  printf ("  switch (key)\n");
-  printf ("    {\n");
-
-  for (i = 0; i < num; ++i)
-    {
-      const opcode_node *node = table + i;
-      assert (node->next);
-      printf ("    case %s:\n      value = %s;\n      break;\n",
-	      opcode_node_labels[real_index (node->index)],
-	      opcode_node_labels[real_index (node->next->index)]);
-    }
-
-  printf ("    default: return NULL;\n");
-  printf ("    }\n\n");
-
-  printf ("  return aarch64_opcode_table + value;\n");
-  printf ("}\n");
-}
-
 /* Generate aarch64_find_next_alias_opcode in C code to the standard output.
    TABLE points to the alias info table, while NUM indicates the number of
    entries in the table.  */
@@ -772,13 +734,11 @@ print_find_next_alias_opcode (const opcode_node *table, int num)
     {
       const opcode_node *node = table + i;
       assert (node->next);
-      if (node->next->next == NULL)
-	continue;
-      while (node->next->next)
+      while (node->next)
 	{
 	  printf ("    case %s:\n      value = %s;\n      break;\n",
-		  opcode_node_labels[real_index (node->next->index)],
-		  opcode_node_labels[real_index (node->next->next->index)]);
+		  opcode_node_labels[real_index (node->index)],
+		  opcode_node_labels[real_index (node->next->index)]);
 	  node = node->next;
 	}
     }
@@ -1518,7 +1478,6 @@ main (int argc, char **argv)
 
       if (gen_disassembler_p)
 	{
-	  print_find_alias_opcode (alias_info, num);
 	  print_find_next_alias_opcode (alias_info, num);
 	}
 

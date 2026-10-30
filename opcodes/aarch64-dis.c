@@ -3369,8 +3369,8 @@ aarch64_opcode_decode (const aarch64_opcode *, const aarch64_insn,
    conditions are met).
 
    In order to speed up the alias opcode lookup, aarch64-gen has preprocessed
-   aarch64_opcode_table and generated aarch64_find_alias_opcode and
-   aarch64_find_next_alias_opcode (in opcodes/aarch64-dis-2.c) to help.  */
+   aarch64_opcode_table and generated aarch64_find_next_alias_opcode (in
+   opcodes/aarch64-dis-2.c) to help.  */
 
 static void
 determine_disassembling_preference (struct aarch64_inst *inst,
@@ -3385,7 +3385,7 @@ determine_disassembling_preference (struct aarch64_inst *inst,
   if (!opcode_has_alias (opcode))
     return;
 
-  alias = aarch64_find_alias_opcode (opcode);
+  alias = aarch64_find_next_alias_opcode (opcode);
   assert (alias);
 
 #ifdef DEBUG_AARCH64
