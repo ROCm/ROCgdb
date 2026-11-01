@@ -806,8 +806,6 @@ find_alias_opcode (const aarch64_opcode *opcode)
   assert (opcode_has_alias (opcode));
 
   i = 0;
-  if (opcode->name != NULL)
-    preferred[i++] = opcode;
   ent = aarch64_opcode_table;
   while (ent->name != NULL)
     {
