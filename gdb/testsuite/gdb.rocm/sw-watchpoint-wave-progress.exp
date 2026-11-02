@@ -1,0 +1,50 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test that GPU waves make progress while a software watchpoint exists.
+# GDB then single-steps the host threads, so the target beneath the
+# amd-dbgapi target always has an event ready.  The GPU events must
+# still be reported.
+
+load_lib rocm.exp
+
+require allow_hip_tests
+
+standard_testfile .cpp
+
+if {[build_executable "failed to prepare" $testfile $srcfile {debug hip}]} {
+    return
+}
+
+clean_restart $::testfile
+
+with_rocm_gpu_lock {
+    set first_line [gdb_get_line_number "Break here first"]
+    if {![runto "$::srcfile:$first_line" -allow-pending -message]} {
+	return
+    }
+
+    delete_breakpoints
+    set second_line [gdb_get_line_number "Break here second"]
+    gdb_breakpoint "$::srcfile:$second_line" -allow-pending
+
+    gdb_test "thread 1" "Switching to thread 1 .*"
+    gdb_test_no_output "set can-use-hw-watchpoints 0"
+    gdb_test "watch watched_global" "Watchpoint $decimal: watched_global"
+
+    gdb_test "continue" \
+	"hit Breakpoint $decimal, .*kernel \\(\\) at .*$srcfile:$second_line\r\n.*" \
+	"continue to second kernel breakpoint"
+}
