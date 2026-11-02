@@ -2103,6 +2103,24 @@ btrace_teardown (struct thread_info *tp)
   btrace_clear (tp);
 }
 
+/* See btrace.h.  */
+
+void
+clear_btrace_resources (struct thread_info *tp)
+{
+  struct btrace_thread_info &btp = tp->btrace;
+  if (btp.target == nullptr)
+    return;
+
+  DEBUG ("clear resources of thread %s (%s)", print_thread_id (tp),
+	 tp->ptid.to_string ().c_str ());
+
+  delete btp.target;
+  btp.target = nullptr;
+
+  btrace_clear (tp);
+}
+
 /* Stitch branch trace in BTS format.  */
 
 static int
