@@ -409,11 +409,6 @@ extern const struct btrace_config *
    This will also delete the current branch trace data.  */
 extern void btrace_disable (struct thread_info *);
 
-/* Disable branch tracing for a thread during teardown.
-   This is similar to btrace_disable, except that it will use
-   target_teardown_btrace instead of target_disable_btrace.  */
-extern void btrace_teardown (struct thread_info *);
-
 /* Clear branch tracing resources for a thread.  */
 extern void clear_btrace_resources (struct thread_info *);
 
