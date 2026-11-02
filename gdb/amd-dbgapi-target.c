@@ -527,6 +527,11 @@ private:
   /* True if we must report thread events.  */
   bool m_report_thread_events = false;
 
+  /* True if wait should check for GPU events before asking the target
+     beneath.  Flipped after every reported event, so that the two event
+     sources take turns and neither starves the other.  */
+  bool m_gpu_events_first = false;
+
   /* Cache for the last value returned by thread_architecture.  */
   gdbarch *m_cached_arch = nullptr;
   ptid_t::tid_type m_cached_arch_tid = 0;
@@ -2536,6 +2541,55 @@ amd_dbgapi_target::wait (ptid_t ptid, struct target_waitstatus *ws,
 
   amd_dbgapi_debug_printf ("ptid = %s", ptid.to_string ().c_str ());
 
+  /* The target beneath and dbgapi are two event sources.  Alternate which
+     one is checked first.  Otherwise a target beneath that always has an
+     event ready (e.g., one single-stepping threads for a software watchpoint)
+     starves the GPU events, keeps the async event handler marked, and
+     prevents infrun from ever committing the resumed waves.  A pending event
+     of the target beneath stays pending and is reported by a later call.
+
+     Only do this when there is a GPU event to fetch: turning off forward
+     progress on every turn would suspend the waves after each event of the
+     target beneath.  */
+  if (m_gpu_events_first && ptid == minus_one_ptid && target_is_async_p ()
+      && async_event_handler_marked (amd_dbgapi_async_event_handler))
+    {
+      auto *proc_target = current_inferior ()->process_target ();
+
+      async_event_handler_clear ();
+      require_forward_progress (ptid, proc_target, false);
+
+      amd_dbgapi_inferior_info &info
+	= get_amd_dbgapi_inferior_info (current_inferior ());
+      process_event_queue (info);
+
+      ptid_t gpu_ptid;
+      target_waitstatus gpu_waitstatus;
+      std::tie (gpu_ptid, gpu_waitstatus) = consume_one_event (-1);
+      if (gpu_ptid != minus_one_ptid)
+	{
+	  amd_dbgapi_debug_printf ("reporting GPU event before target beneath");
+
+	  /* There may be more events to report, unless processing the events
+	     unpushed this target and deleted the handler.  */
+	  if (amd_dbgapi_async_event_handler != nullptr)
+	    async_event_handler_mark ();
+
+	  m_gpu_events_first = false;
+	  *ws = gpu_waitstatus;
+	  return gpu_ptid;
+	}
+
+      /* Processing the events may have unpushed this target (the runtime
+	 got unloaded), in which case it must not be used anymore.  Let
+	 infrun call the target beneath directly.  */
+      if (amd_dbgapi_async_event_handler == nullptr)
+	{
+	  ws->set_ignore ();
+	  return minus_one_ptid;
+	}
+    }
+
   ptid_t event_ptid = beneath ()->wait (ptid, ws, target_options);
   if (ws->kind () != TARGET_WAITKIND_NO_RESUMED
       && ws->kind () != TARGET_WAITKIND_IGNORE)
@@ -2548,6 +2602,7 @@ amd_dbgapi_target::wait (ptid_t ptid, struct target_waitstatus *ws,
 		!= minus_one_ptid)
 	   ;
        }
+      m_gpu_events_first = true;
       return event_ptid;
     }
 
@@ -2615,6 +2670,7 @@ amd_dbgapi_target::wait (ptid_t ptid, struct target_waitstatus *ws,
 	}
     }
 
+  m_gpu_events_first = false;
   *ws = gpu_waitstatus;
   return event_ptid;
 }
