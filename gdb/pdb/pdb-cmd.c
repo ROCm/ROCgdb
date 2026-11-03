@@ -25,6 +25,9 @@
 #include "objfiles.h"
 #include "pdb/pdb-internal.h"
 #include "gdbsupport/rsp-low.h"
+#include "block.h"
+#include "gdbarch.h"
+#include "value.h"
 #include "progspace.h"
 #include "event-top.h"
 #include "top.h"
@@ -216,9 +219,11 @@ pdb_checksum_type_name (uint8_t type)
 
 static void
 prepare_info_command (const char *args, pdb_per_objfile **out_pdb,
-		      uint32_t *out_mod_start, uint32_t *out_mod_end)
+		      uint32_t *out_mod_start, uint32_t *out_mod_end,
+		      const std::vector<std::string> &extra_keys = {})
 {
   std::vector<std::string> valid = { "path", "modi" };
+  valid.insert (valid.end (), extra_keys.begin (), extra_keys.end ());
   validate_args (args, valid);
 
   pdb_per_objfile *pdb = pdb_select_pdb (args);
@@ -456,6 +461,192 @@ pdb_info_files_c13_command (const char *args, int from_tty)
 	  else
 	    gdb_printf ("    - %s\n", name);
 	}
+    }
+}
+
+/* Dump resolved variable location batons from a built compunit_symtab.
+   Walks all blocks, finds symbols with pdb_loclist_baton, and prints
+   each pdb_loc_entry (range, register, offset, gaps).
+   If SYMBOL_FILTER is non-null, only prints the matching symbol.
+   With HAVE_PC, reports the entry answering at SEL_PC instead.  */
+
+static void
+pdb_dump_locations (struct compunit_symtab *cust, struct gdbarch *gdbarch,
+		    const char *symbol_filter, bool have_pc, CORE_ADDR sel_pc)
+{
+  const blockvector *bv = cust->blockvector ();
+  if (bv == nullptr)
+    return;
+
+  bool found = false;
+  for (const struct block *b : bv->blocks ())
+    {
+      if (b == nullptr)
+	continue;
+
+      for (struct symbol *sym : b->multidict_symbols ())
+	{
+	  QUIT;
+	  if (!pdb_is_pdb_location (sym))
+	    continue;
+
+	  const char *name = sym->natural_name ();
+	  if (symbol_filter != nullptr && strcmp (name, symbol_filter) != 0)
+	    continue;
+	  found = true;
+
+	  auto *baton
+	    = (struct pdb_loclist_baton *) SYMBOL_LOCATION_BATON (sym);
+	  if (baton == nullptr)
+	    {
+	      gdb_printf ("  `%s`: <no baton>\n", name);
+	      continue;
+	    }
+
+	  struct type *t = sym->type ();
+	  gdb_printf ("  `%s`", name);
+	  if (t != nullptr)
+	    {
+	      std::string ts = type_to_string (t);
+	      if (!ts.empty ())
+		gdb_printf (" (%s)", ts.c_str ());
+	    }
+
+	  gdb_printf (":\n");
+
+	  if (baton->entries == nullptr)
+	    {
+	      gdb_printf ("    <no entries>\n");
+	      continue;
+	    }
+
+	  if (have_pc)
+	    {
+	      bool gapped;
+	      const pdb_loc_entry *sel
+		= pdb_loclist_select (baton, sel_pc, &gapped);
+
+	      if (sel == nullptr)
+		gdb_printf ("    at 0x%s: %s\n", phex_nz (sel_pc, 8),
+			    gapped ? "<gap>" : "<none>");
+	      else
+		{
+		  const char *rn = (sel->gdb_regnum >= 0)
+				     ? gdbarch_register_name (gdbarch,
+							      sel->gdb_regnum)
+				     : "???";
+		  if (sel->is_register)
+		    gdb_printf ("    at 0x%s: %s\n", phex_nz (sel_pc, 8), rn);
+		  else
+		    gdb_printf ("    at 0x%s: [%s%+d]\n", phex_nz (sel_pc, 8),
+				rn, (int) sel->offset);
+		}
+
+	      continue;
+	    }
+
+	  for (auto *e = baton->entries; e != nullptr; e = e->next)
+	    {
+	      const char *regname = (e->gdb_regnum >= 0)
+				      ? gdbarch_register_name (gdbarch,
+							       e->gdb_regnum)
+				      : "???";
+
+	      /* Entries hold linked addresses; show where they ended up.  */
+	      CORE_ADDR reloc = baton->pdb->section_reloc (e->section);
+
+	      if (e->is_full_scope)
+		{
+		  if (e->is_register)
+		    gdb_printf ("      [full]  %s", regname);
+		  else
+		    gdb_printf ("      [full]  [%s%+d]", regname,
+				(int) e->offset);
+		}
+	      else
+		{
+		  if (e->is_register)
+		    gdb_printf ("      [0x%s-0x%s) %s",
+				phex_nz (e->start + reloc, 8),
+				phex_nz (e->end + reloc, 8), regname);
+		  else
+		    gdb_printf ("      [0x%s-0x%s) [%s%+d]",
+				phex_nz (e->start + reloc, 8),
+				phex_nz (e->end + reloc, 8),
+				regname, (int) e->offset);
+		}
+
+	      if (!e->is_full_scope && e->num_gaps > 0)
+		{
+		  gdb_printf (" gaps={");
+		  for (int i = 0; i < e->num_gaps; i++)
+		    {
+		      if (i > 0)
+			gdb_printf (", ");
+		      gdb_printf ("0x%s-0x%s",
+				  phex_nz (e->gaps[i].start + reloc, 8),
+				  phex_nz (e->gaps[i].end + reloc, 8));
+		    }
+
+		  gdb_printf ("}");
+		}
+
+	      gdb_printf ("\n");
+	    }
+	}
+    }
+
+  if (symbol_filter != nullptr && !found)
+    gdb_printf ("    No variable `%s' in this module.\n", symbol_filter);
+}
+
+/* 'maint info pdb-locations' command: print the location ranges of the
+   variables of one module or of all modules.  */
+
+static void
+pdb_info_locations_command (const char *args, int from_tty)
+{
+  struct pdb_per_objfile *pdb;
+  uint32_t mod_start;
+  uint32_t mod_end;
+
+  prepare_info_command (args, &pdb, &mod_start, &mod_end,
+			     { "symbol", "pc" });
+
+  std::string symbol_str;
+  const char *symbol_filter = nullptr;
+  if (get_info_arg (args, "symbol", &symbol_str))
+    symbol_filter = symbol_str.c_str ();
+
+  /* With a PC, report the entry that answers there instead of listing all
+     of them, so the choice among overlapping ranges is visible.  */
+  std::string pc_str;
+  bool have_pc = get_info_arg (args, "pc", &pc_str);
+  CORE_ADDR sel_pc = 0;
+  if (have_pc)
+    sel_pc = parse_and_eval_address (pc_str.c_str ());
+
+  pdb_print_pdb_path (pdb);
+
+  for (auto i = mod_start; i < mod_end; i++)
+    {
+      QUIT;
+      struct pdb_module_info *mod = &pdb->modules[i];
+
+      gdb_printf ("  Mod %04u | `%s`:\n", i,
+		  mod->module_name != nullptr ? mod->module_name : "<unnamed>");
+
+      /* Build the module if not already expanded; this creates GDB
+	 symbols with batons from the raw PDB records.  */
+      struct compunit_symtab *cust = pdb_build_module (pdb, mod);
+      if (cust == nullptr)
+	{
+	  gdb_printf ("    (no symbols)\n");
+	  continue;
+	}
+
+      pdb_dump_locations (cust, pdb->objfile->arch (), symbol_filter, have_pc,
+			  sel_pc);
     }
 }
 
@@ -959,6 +1150,21 @@ test_cmd_args ()
   SELF_CHECK (!string_to_int ("4294967296", &n));
 }
 
+/* Test the arguments of "maint info pdb-locations".  Check that its four
+   arguments are accepted and another is not.  */
+
+static void
+test_pc_arg ()
+{
+  auto validate = [] (const char *args)
+    {
+      return error_of ([&] { validate_args (args, { "path", "modi", "symbol",
+						    "pc" }); });
+    };
+  SELF_CHECK (validate ("modi=0 symbol=a pc=0x10 path=x.pdb").empty ());
+  SELF_CHECK (!validate ("foo=1").empty ());
+}
+
 /* Test pdb_read_module_files_c13 on a C13 checksum table built in
    memory.  The table has an MD5 entry, an entry without a checksum, an
    entry whose name is not in /names, and a last entry cut short by the
@@ -1268,6 +1474,8 @@ INIT_GDB_FILE (pdb_info)
 #if GDB_SELF_TEST
   ::selftests::register_test ("pdb-cmd-args",
 			      pdb::selftests::test_cmd_args);
+  ::selftests::register_test ("pdb-pc-arg",
+			      pdb::selftests::test_pc_arg);
   ::selftests::register_test ("pdb-files-c13",
 			      pdb::selftests::test_files_c13);
   ::selftests::register_test ("pdb-maint-commands",
@@ -1308,6 +1516,17 @@ If modi is omitted, dumps all modules."),
 Usage: maintenance info pdb-lines [path=<pdb-path>] [modi=N]\n\
 If path is omitted, uses the default (main program) PDB.\n\
 If modi is omitted, dumps all modules."),
+	   &maintenanceinfolist);
+
+  add_cmd ("pdb-locations", class_maintenance, pdb_info_locations_command,
+	   _("Print the location ranges of the variables of PDB modules.\n\
+Usage: maintenance info pdb-locations [path=<pdb-path>] [modi=N]\n\
+       [symbol=NAME] [pc=ADDR]\n\
+If path is omitted, uses the default (main program) PDB.\n\
+If modi is omitted, shows every module.\n\
+If symbol is given, only that variable is shown.\n\
+If pc is given, shows the location that applies at ADDR, an expression\n\
+that gives a run-time address."),
 	   &maintenanceinfolist);
 
   add_cmd ("pdb-types", class_maintenance, pdb_info_types_command,

@@ -1,11 +1,23 @@
 # gdb.pdb - the PDB reader test suite
 
-Tests for GDB's Microsoft PDB debug-format reader (`gdb/pdb/`). Tests build
-their programs during the test, with the selected DejaGnu board or with
-Microsoft cl. Generated files stay in the individual test's output
-directory, not the source tree.
+Tests for GDB's Microsoft PDB debug-format reader (`gdb/pdb/`). Source-compiled
+tests use the compiler the run names. YAML tests generate their PDBs at test
+time using `llvm-pdbutil`, `llvm-readobj` and `python3`. Generated files stay in
+the individual test's output directory, not the source tree.
 
 No executable/PDB pairs or batch/shell rebuild utilities are stored here.
+
+Two kinds of input:
+
+- **Compiled** - matching executable/debug-info pairs, built by the selected
+  compiler during the test.
+- **YAML** - PDBs *assembled* from hand-written CodeView records by
+  `llvm-pdbutil yaml2pdb`, not compiled from source. These test the reader
+  against authored records, including unusual and malformed inputs independent
+  of compiler emission choices. They copy a companion PE that is built once
+  per run from `pdb-yaml-stub.c`. The YAML sources are committed;
+  generated PDBs and executables are not. Synthetic symbols do not describe
+  the stub's machine code, so these tests provide load-only coverage.
 
 ## Running
 
@@ -31,7 +43,7 @@ Tests that need `--readnow` coverage add it themselves.
 ### Selftests
 
 The reader's format checks also run as GDB selftests, on any host and
-without a compiler: `maint selftest pdb-` runs them, and
+without a compiler or `llvm-pdbutil`: `maint selftest pdb-` runs them, and
 `gdb.gdb/unittest.exp` runs them with the rest of the selftests. They build
 small PDBs, records and paths in memory and check each rule the reader
 applies to the sizes, counts and names it reads from them. A `.exp` here
@@ -61,12 +73,12 @@ Some tests also build their program with Microsoft cl, through
 test names, and LLVM's `lld-link` or Microsoft `link` links. cl and
 link run in the environment that Visual Studio's `vcvars64.bat` sets up.
 `PDB_VCVARS` names that script; without it `vswhere` finds the newest
-installation with the C++ tools. `lld-link` is looked for in `LLVM_BIN`,
-`HIP_SDK` and `HIP_PATH`, in the LLVM and ROCm installations, then on
-`PATH`. With no cl the cl leg is unsupported, as is an `lld-link` leg with
-no `lld-link`; a cl build that fails is untested. These legs catch a cl
-release that records something the other tests do not cover, and what link
-writes differently from lld-link.
+installation with the C++ tools. `lld-link` is looked for where
+`llvm-pdbutil` is: in `LLVM_BIN`, `HIP_SDK` and `HIP_PATH`, in the LLVM and
+ROCm installations, then on `PATH`. With no cl the cl leg is unsupported, as
+is an `lld-link` leg with no `lld-link`; a cl build that fails is untested.
+These legs catch a cl release that records something the YAML fixtures do not
+author, and what link writes differently from lld-link.
 
 ### MSVC ABI choices and known gaps
 
@@ -131,8 +143,10 @@ Testsuite library and tests (not `gdb_compile`):
 
 # 1. Tests
 
-The tests include source-compiled sessions and PDB discovery/identity
-checks.
+The tests include source-compiled sessions, YAML-authored records and
+PDB discovery/identity checks. A test that sets a breakpoint with
+`break FILE:LINE` and does not `run` the program checks linespec resolution,
+not execution.
 
 ## 1.1 Compiled-fixture tests
 
@@ -148,7 +162,24 @@ Every compiled test uses `pdb_prepare_for_testing` with the selected board.
 | [`pdb-i386.exp`](pdb-i386.exp) | built at test time (clang-cl i686, lld-link, no CRT) | `pdb-i386.c` | no | The PDB of an i386 image is refused with a warning; only x86-64 is read |
 | [`pdb-lines.exp`](pdb-lines.exp) | built at test time with `/Gy`, by the board and by Microsoft cl and link | `pdb-lines.c` | no | Line tables of functions that each have a section contribution of their own: a source line maps to its code and a function's address to its line, a line breakpoint and `list` |
 
-## 1.2 Which PDB gets loaded
+## 1.2 YAML-fixture tests
+
+Each test calls `pdb_prepare_yaml` to assemble its committed
+`pdb-yaml-<name>.in.yaml` into `pdb-yaml-stub.pdb` in its own output directory.
+The helper reuses `pdb_llvm_pdbutil` for tool discovery and applies
+the section-contribution patcher.
+Each test copies the companion PE built once per run from
+[`pdb-yaml-stub.c`](pdb-yaml-stub.c) and loads it with the freshly generated
+`pdb-yaml-stub.pdb`. No synthetic fixture starts an inferior; its symbols do
+not describe the stub's code.
+
+| Test | Fixture | Covers |
+|---|---|---|
+| [`pdb-yaml-defrange.exp`](pdb-yaml-defrange.exp) | `pdb-yaml-defrange` | Defrange gaps in all three ranged forms, and locals described by several overlapping or disjoint ranges. Checked through `maint info pdb-locations` (the built location baton) and `info scope` |
+
+---
+
+## 1.3 Which PDB gets loaded
 
 Where the reader looks for a PDB, and whether it accepts the one it finds,
 are checked by the selftests `pdb-find-pdb-file`, `pdb-find-pdb-file-search`,
@@ -166,14 +197,64 @@ memory. The tests below load what a compiler produced.
 
 | File | Purpose |
 |---|---|
-| [`lib-pdb.exp`](../lib/lib-pdb.exp) | Shared support probe, the compiled-test helper and the Microsoft cl builds |
+| [`pdb-yaml-setsc.py`](pdb-yaml-setsc.py) | Patches a module's DBI module-info section/offset/size in place, so that its procedures are read, or hides a module's C13 subsections of one kind |
+| [`pdb-yaml-stub.c`](pdb-yaml-stub.c) | Source of the companion PE, compiled once per run by `pdb_yaml_shared_stub` |
+| [`lib-pdb.exp`](../lib/lib-pdb.exp) | Shared support probe and fixture utilities, and the Microsoft cl builds |
 
 Reader-side documentation lives in `gdb/pdb/README.md` (stream layout, init
 order, supported records).
 
 ---
 
-# 3. Adding a compiled fixture
+# 3. How the YAML fixtures work
+
+## 3.1 Why a companion PE
+
+A standalone `.pdb` cannot be loaded. GDB reaches a PDB through the PE's
+CodeView **RSDS** record and validates GUID/age before using it. Each test
+copies a stub PE and stamps its generated PDB with the identity read from
+that executable. The stub's RSDS names `pdb-yaml-stub.pdb`, so the generated
+PDB uses that basename next to the executable.
+
+`pdb_yaml_shared_stub` builds the stub once per run, in the `pdb-yaml-stub`
+directory of the gdb.pdb outputs, and reads its GUID/age once: building it
+takes longer than the rest of a test's preparation. The RSDS record also
+names the PDB by its absolute path, which for the shared stub is in that
+directory; the PDB lld wrote there is deleted, so a test whose own PDB is
+missing finds none.
+
+The PDB supplies section-relative offsets; GDB combines them with section
+addresses from the PE. Address-bearing fixtures use segment 1, the stub's
+`.text`; the synthetic functions do not have matching executable bodies.
+
+## 3.2 Regenerating
+
+Running a YAML test regenerates its PDB in that test's output directory.
+The companion PE is compiled once per run. The helper reads its GUID/age
+with `llvm-readobj`, substitutes the YAML placeholders, runs `yaml2pdb`,
+and applies the module-contribution patch.
+No separate rebuild script is required. Commit fixture sources, not generated
+executables or PDBs.
+
+## 3.3 `yaml2pdb` quirks
+
+- **Check diagnostics as well as status.** The generator treats an `error:`
+  diagnostic as failure even if `yaml2pdb` exits successfully.
+- **`!Lines` blocks require an explicit `Columns: []`.**
+- **A module may carry both a line table and symbol records.** `yaml2pdb`
+  preserves `Modi: Records` alongside `!Lines` / `!InlineeLines` /
+  `!FileChecksums`.
+
+## 3.4 Adding a YAML fixture
+
+1. Write `pdb-yaml-<name>.in.yaml` using the `__GUID__` / `__AGE__`
+   placeholders.
+2. Write `pdb-yaml-<name>.exp` calling `pdb_prepare_yaml`. The helper detects
+   module symbols from `Modi:`.
+3. Run the test with `WINDOWS_DEBUG_FORMAT=pdb`. Commit the source and test,
+   not the generated `.pdb`.
+
+## 3.5 Adding a compiled fixture
 
 Add source files and an `.exp` using `standard_testfile` and
 `pdb_prepare_for_testing`, as "Per-test compiler options" above says. Supply

@@ -54,6 +54,9 @@ struct pdb_scope_frame
 {
   /* End address handed to buildsym pop_context.  */
   CORE_ADDR end;
+  /* Start address handed to buildsym push_context for a procedure, inline
+     site or block; 0 for a scope that makes no block.  */
+  CORE_ADDR start = 0;
 };
 
 /* Scopes opened and not yet closed while walking a module's symbols,
@@ -847,7 +850,9 @@ struct pdb_per_objfile
 
   /* Back-link to the symbol parser currently walking a symbol stream
      (if any).  Set for the parser's lifetime by the function that
-     creates it.  */
+     creates it.  Used by helpers
+     like cv_reg_to_gdb_regnum to reach the live frame register without
+     it being threaded through every signature.  */
   class pdb_sym_parser *cur_parser = nullptr;
 
   /* The File Info substream's Names Buffer.  It is per PDB, not per
@@ -892,6 +897,10 @@ struct pdb_per_objfile
   /* Map a (section, offset) pair to its address as linked, before
      relocation.  Return 0, after a complaint, for an invalid section.  */
   CORE_ADDR map_section_offset_unrelocated (uint16_t section, uint32_t offset);
+
+  /* Load offset of 1-based SECTION, added to its linked addresses; 0 for an
+     invalid section.  */
+  CORE_ADDR section_reloc (uint16_t section) const;
 
   /* True if SECTION is valid (maps to a known section address).
      Section 0 is reserved.  */
@@ -1012,6 +1021,12 @@ extern pdb_module_info *pdb_module_at_pc (pdb_per_objfile *pdb,
    no PDB data has been loaded for this objfile.  */
 extern pdb_per_objfile *get_pdb_per_objfile (objfile *objfile);
 
+/* Expand MODULE into its own compunit_symtab and return it.  Return the
+   cached compunit on later calls.  Return nullptr when the module has no
+   useful debug data, and after a warning that its data is malformed.  */
+extern compunit_symtab *pdb_build_module (pdb_per_objfile *pdb,
+					  pdb_module_info *mod);
+
 /* Source files for a module's procedure symbols, and the module's line
    table.
 
@@ -1121,6 +1136,78 @@ extern const char *pdb_module_producer (pdb_per_objfile *pdb,
 
 /* Read the symbol record stream into pdb->sym_record_data.  */
 extern void pdb_read_sym_record_stream (pdb_per_objfile *pdb);
+
+/* A location gap: addresses in an entry's range where the variable is not
+   at that location.  START and END are linked addresses; the section's
+   load offset is added at lookup.  */
+struct pdb_loc_gap
+{
+  /* The first address of the gap.  */
+  CORE_ADDR start;
+  /* The address after the gap.  */
+  CORE_ADDR end;
+};
+
+/* A gap as encoded in CodeView S_DEFRANGE_* records: relative byte
+   offset from the defrange's start, and the gap's byte length.
+   Converted to linked PC bounds by pdb_add_loc_entry.  */
+struct pdb_defrange_gap
+{
+  uint16_t offset;
+  uint16_t length;
+};
+
+/* One parsed location from a DEFRANGE or a full-scope register record.
+   The entry and its trailing gap array use the objfile obstack.  PC bounds
+   are stored as linked; selection applies the current section relocation.  */
+struct pdb_loc_entry
+{
+  /* The next entry of the variable, or null.  */
+  pdb_loc_entry *next;
+  /* The first address of the range as linked, before relocation.  A
+     full-scope entry does not use it.  */
+  CORE_ADDR start;
+  /* The address after the range as linked, before relocation.  A
+     full-scope entry does not use it.  */
+  CORE_ADDR end;
+  /* The 1-based section whose load offset relocates START, END and the
+     gaps at lookup.  */
+  uint16_t section;
+  /* The GDB register number, or -1 when the register is not supported.  */
+  int gdb_regnum;
+  /* The byte offset from the register.  */
+  int32_t offset;
+  /* True when the value is in the register itself and not in memory.  */
+  bool is_register;
+  /* True when the entry is valid in the whole enclosing function.  */
+  bool is_full_scope;
+  /* The number of entries of GAPS.  A full-scope entry has none.  */
+  int num_gaps;
+  /* The gaps, stored right after the entry.  */
+  pdb_loc_gap gaps[];
+};
+
+/* Hold the locations of one variable.  ENTRIES lists them, and
+   pdb_loclist_select picks the one that applies at a PC.  The parser
+   builds each entry when it reads the symbol records.  The baton is
+   allocated on the objfile obstack.  */
+struct pdb_loclist_baton
+{
+  /* Linked list of parsed location entries (nullptr if none).  */
+  pdb_loc_entry *entries;
+
+  /* Context for current section relocation, not owned by this baton.  */
+  pdb_per_objfile *pdb;
+};
+
+/* Return true if SYM has a PDB-computed location (pdb_loclist_funcs).  */
+extern bool pdb_is_pdb_location (const symbol *sym);
+
+/* Return the entry of BATON that describes the variable at PC, or nullptr
+   when none does.  Set *GAPPED when a range covering PC has a gap there,
+   which no whole-scope entry overrides.  */
+extern const pdb_loc_entry *pdb_loclist_select (const pdb_loclist_baton *baton,
+						CORE_ADDR pc, bool *gapped);
 
 /* Build minimal symbols from S_PUB32 records in the PSGSI stream.
    PDB init calls this after the sections are available.  */
@@ -1329,14 +1416,8 @@ inline constexpr auto S_LPROC32_ID = 0x1146;
 inline constexpr auto S_GDATA32 = 0x110d;
 /* Local data.  */
 inline constexpr auto S_LDATA32 = 0x110c;
-/* Public symbol.  */
-inline constexpr auto S_PUB32 = 0x110e;
-/* End of scope.  */
-inline constexpr auto S_END = 0x0006;
-/* Closes procedure scope.  */
-inline constexpr auto S_PROC_ID_END = 0x114f;
-/* Thunk (opens scope).  */
-inline constexpr auto S_THUNK32 = 0x1102;
+/* Local variable.  */
+inline constexpr auto S_LOCAL = 0x113e;
 /* Block scope.  */
 inline constexpr auto S_BLOCK32 = 0x1103;
 /* WITH scope.  */
@@ -1351,12 +1432,44 @@ inline constexpr auto S_SEPCODE = 0x1132;
 inline constexpr auto S_LPROC32_DPC = 0x1155;
 /* DPC local procedure with ID.  */
 inline constexpr auto S_LPROC32_DPC_ID = 0x1156;
+/* Public symbol.  */
+inline constexpr auto S_PUB32 = 0x110e;
+/* End of scope.  */
+inline constexpr auto S_END = 0x0006;
+/* Opens inlined function scope.  */
+inline constexpr auto S_INLINESITE = 0x114d;
+/* Closes an inlined function scope.  */
+inline constexpr auto S_INLINESITE_END = 0x114e;
+/* Closes procedure scope.  */
+inline constexpr auto S_PROC_ID_END = 0x114f;
+/* Thunk (opens scope).  */
+inline constexpr auto S_THUNK32 = 0x1102;
 /* Compiler info v2.  */
 inline constexpr auto S_COMPILE2 = 0x1116;
 /* Compiler info v3.  */
 inline constexpr auto S_COMPILE3 = 0x113c;
 /* Build information.  */
 inline constexpr auto S_BUILDINFO = 0x114c;
+/* Frame procedure info.  */
+inline constexpr auto S_FRAMEPROC = 0x1012;
+/* Inline site v2.  */
+inline constexpr auto S_INLINESITE2 = 0x115d;
+
+/* Range of a local as a program evaluation index; not read.  */
+inline constexpr auto S_DEFRANGE = 0x113f;
+/* Range of a member of a local as a program evaluation index; not
+   read.  */
+inline constexpr auto S_DEFRANGE_SUBFIELD = 0x1140;
+/* Variable in register.  */
+inline constexpr auto S_DEFRANGE_REGISTER = 0x1141;
+/* At an offset from the frame register.  */
+inline constexpr auto S_DEFRANGE_FRAMEPOINTER_REL = 0x1142;
+/* Sub-field in register.  */
+inline constexpr auto S_DEFRANGE_SUBFIELD_REGISTER = 0x1143;
+/* At an offset from the frame register, in the whole function.  */
+inline constexpr auto S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE = 0x1144;
+/* Register-relative.  */
+inline constexpr auto S_DEFRANGE_REGISTER_REL = 0x1145;
 
 /* Symbol record.  Layout:
      uint16_t reclen    (length of data following reclen)

@@ -1097,11 +1097,8 @@ pdb_per_objfile::map_section_offset_to_pc (uint16_t section,
   /* Get section base address (VMA from PE header).  */
   CORE_ADDR section_base = section_addresses[section - 1];
 
-  /* Apply relocation offset (difference between linked and loaded address).  */
-  CORE_ADDR reloc_offset = objfile->section_offsets[section - 1];
-
   /* Calculate final address: section VMA + relocation + offset.  */
-  CORE_ADDR result = section_base + reloc_offset + offset;
+  CORE_ADDR result = section_base + section_reloc (section) + offset;
 
   return result;
 }
@@ -1153,6 +1150,17 @@ pdb_module_at_pc (pdb_per_objfile *pdb, CORE_ADDR pc)
       return &pdb->modules[it->module_index];
     }
   return nullptr;
+}
+
+/* See pdb-internal.h.  */
+
+CORE_ADDR
+pdb_per_objfile::section_reloc (uint16_t section) const
+{
+  if (!section_valid (section))
+    return 0;
+
+  return objfile->section_offsets[section - 1];
 }
 
 /* Call CALLBACK (KIND, DATA, SIZE) for each C13 subsection of MODULE, whose
@@ -1805,11 +1813,9 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
   return module->cu;
 }
 
-/* Expand module into its own compunit_symtab.  Returns the cached CU on
-   subsequent calls.  Returns nullptr if the module has no useful debug
-   data, or after warning that its data is malformed.  */
+/* See pdb-internal.h.  */
 
-static compunit_symtab *
+compunit_symtab *
 pdb_build_module (pdb_per_objfile *pdb, pdb_module_info *module)
 {
   if (module->expanded)

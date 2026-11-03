@@ -53,6 +53,7 @@
      names the MSYS2 root directory.
   ** Functions and their prototypes.
   ** Pointer, reference, const, volatile, array and bitfield types.
+  ** Local variables and parameters, with their locations.
 
   GDB reads every module of the PDB when it loads the PDB.
 
@@ -119,6 +120,10 @@ maintenance info pdb-lines [path=PDB-PATH] [modi=N]
 maintenance info pdb-types [path=PDB-PATH] [kind=LEAF]
   Print the TPI type records of a loaded PDB, each with the type indices
   it refers to.
+
+maintenance info pdb-locations [path=PDB-PATH] [modi=N] [symbol=NAME] [pc=ADDR]
+  Print the location ranges and gaps of the variables of a module, or of
+  every module, of a loaded PDB.
 
 * Changed commands
 
