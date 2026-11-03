@@ -22,10 +22,13 @@ int global_b = 0;
    linker allocates in a contribution of its own module.  */
 int global_common;
 
+/* Thread-local data.  */
+__declspec (thread) int global_tls_b = 13;
+
 int
 in_b (void)
 {
   global_b = 14;
   global_common = 15;
-  return global_b + global_common; /* read globals */
+  return global_b + global_common + global_tls_b; /* read globals */
 }

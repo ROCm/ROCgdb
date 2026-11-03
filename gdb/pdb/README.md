@@ -342,7 +342,7 @@ stops at a depth of 1000 with an unsupported type.
   `maintenance info pdb-locations`.
 - `maintenance info pdb-symbols`, `pdb-sym-records` and `pdb-psi`.
 - Global and file-static variables (`S_GDATA32`, `S_LDATA32`), constants
-  (`S_CONSTANT`).
+  (`S_CONSTANT`) and thread-local variables (`S_GTHREAD32`, `S_LTHREAD32`).
   File-static data and functions get minimal symbols, and an undecorated
   public naming a data object differently is an alias of it.  A global
   variable goes into the compunit of the module that contributed the bytes

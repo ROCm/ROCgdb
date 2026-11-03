@@ -56,7 +56,7 @@
   ** Pointer, reference, const, volatile, array and bitfield types.
   ** Local variables and parameters, with their locations, lexical
      blocks, and the end of each function's prologue.
-  ** Global and file-static variables and constants.
+  ** Global, file-static and thread-local variables, and constants.
 
   GDB reads every module of the PDB when it loads the PDB.
 

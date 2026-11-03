@@ -16,7 +16,7 @@
 # The linker moves a unit's global data records into the PDB's global
 # symbol stream, where they name no module.  The module that contributed
 # the bytes at a global's address gets its symbol: "info variables" lists
-# initialized, read-only, and zero-initialized globals under
+# initialized, read-only, zero-initialized and thread-local globals under
 # the file that defines them, a file-qualified name finds them, and their
 # values are read.  A C
 # tentative definition is common data under Microsoft cl, which the linker
@@ -47,7 +47,8 @@ proc check_globals {exe common_file} {
     foreach {var type file} [list global_a int $srcfile \
 				 global_const_a "const int" $srcfile \
 				 global_b int $srcfile2 \
-				 global_common int $common_file] {
+				 global_common int $common_file \
+				 global_tls_b int $srcfile2] {
 	gdb_test "info variables ^${var}\$" \
 	    [multi_line \
 		 "All variables matching regular expression \"\\^${var}\\$\":" \
@@ -63,6 +64,7 @@ proc check_globals {exe common_file} {
     gdb_test "print global_const_a" " = 12"
     gdb_test "print global_b" " = 14"
     gdb_test "print global_common" " = 15"
+    gdb_test "print global_tls_b" " = 13"
     gdb_test "print '$srcfile2'::global_b" " = 14" \
 	"global_b qualified by its file"
 }

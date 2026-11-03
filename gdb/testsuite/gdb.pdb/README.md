@@ -165,6 +165,7 @@ Every compiled test uses `pdb_prepare_for_testing` with the selected board.
 | [`pdb-info-cmd.exp`](pdb-info-cmd.exp) | built at test time | `pdb-test.cpp` | no | `maint info pdb-gsi`: header, hash records and selected linker-produced symbols, captured from the test's GDB session |
 | [`pdb-restrict.exp`](pdb-restrict.exp) | built at test time | `pdb-restrict.c` | no | `restrict` and `const restrict` pointers, an unqualified pointer and a restrict parameter |
 | [`pdb-noreturn.exp`](pdb-noreturn.exp) | built at test time | `pdb-noreturn.c` | yes | `CV_PFLAG_NEVER` makes `finish` ask before leaving a noreturn function but not one sharing its signature; near C calling convention |
+| [`pdb-tls.exp`](pdb-tls.exp) | built at test time | `pdb-tls.c` | yes | `S_GTHREAD32` / `S_LTHREAD32` read per thread: worker and main thread see their own copies; no thread before `run` |
 | [`pdb-module-globals.exp`](pdb-module-globals.exp) | built at test time | `pdb-module-globals-a.c`, `pdb-module-globals-b.c` | yes | Initialized, read-only, zero-initialized and thread-local globals are listed by `info variables` under the file that defines them, found by a file-qualified name and read; a C tentative definition that Microsoft cl makes common data stays in `<pdb-globals>`. Also built with cl, linked with lld-link and with link |
 
 ## 1.2 Overlap between compiled and YAML fixtures

@@ -607,11 +607,70 @@ static const symbol_computed_ops pdb_loclist_funcs =
 /* LOC_COMPUTED implementation index, registered during file init.  */
 static int pdb_loclist_index;
 
+/* Location of an S_GTHREAD32 / S_LTHREAD32 variable.  */
+
+struct pdb_tls_baton
+{
+  /* Offset of the variable in its image's thread-local storage block.  */
+  uint32_t offset;
+};
+
+/* symbol_computed_ops: read a thread-local variable in the selected
+   thread.  Each thread has its own copy of the image's .tls template;
+   target_translate_tls_address finds the selected thread's copy
+   (windows_get_thread_local_address).  */
+
+static value *
+pdb_tls_read_variable (symbol *symbol, const frame_info_ptr &)
+{
+  if (inferior_ptid == null_ptid)
+    throw_error (DWARF2_THREAD_CONTEXT_MISSING,
+		 _("Reading thread-local variable \"%s\" requires a thread"
+		   " to be in focus."),
+		 symbol->natural_name ());
+
+  const auto *baton = (const pdb_tls_baton *) SYMBOL_LOCATION_BATON (symbol);
+  CORE_ADDR addr = target_translate_tls_address (symbol->objfile (),
+						 baton->offset,
+						 symbol->natural_name ());
+  value *v = value_at_lazy (symbol->type (), addr);
+  v->set_scope (v->scope () | LOCATION_SCOPE_THREAD);
+  return v;
+}
+
+static void
+pdb_tls_describe_location (symbol *symbol, CORE_ADDR, ui_file *stream)
+{
+  const auto *baton = (const pdb_tls_baton *) SYMBOL_LOCATION_BATON (symbol);
+
+  gdb_printf (stream,
+	      _("a thread-local variable at offset 0x%x "
+		"in the thread-local storage for `%s'"),
+	      baton->offset, objfile_name (symbol->objfile ()));
+}
+
+static const symbol_computed_ops pdb_tls_funcs =
+{
+  pdb_tls_read_variable,
+  /* read_variable_at_entry.  */
+  nullptr,
+  pdb_tls_describe_location,
+  /* location_has_loclist.  */
+  0,
+  pdb_loclist_tracepoint_var_ref,
+  pdb_loclist_generate_c_location
+};
+
+/* LOC_COMPUTED implementation index of thread-local variables.  */
+static int pdb_tls_index;
+
 static void
 pdb_init_loclist (void)
 {
   pdb_loclist_index = register_symbol_computed_impl (LOC_COMPUTED,
 						     &pdb_loclist_funcs);
+  pdb_tls_index = register_symbol_computed_impl (LOC_COMPUTED,
+						 &pdb_tls_funcs);
 }
 
 /* See pdb-internal.h.  */
@@ -621,6 +680,18 @@ pdb_is_pdb_location (const symbol *sym)
 {
   return (sym->loc_class () == LOC_COMPUTED
 	  && sym->computed_ops () == &pdb_loclist_funcs);
+}
+
+/* Make SYM a thread-local variable at OFFSET in its image's block.  */
+
+static void
+pdb_set_tls_location (symbol *sym, pdb_per_objfile *pdb, uint32_t offset)
+{
+  auto *baton = OBSTACK_ZALLOC (&pdb->objfile->objfile_obstack,
+				pdb_tls_baton);
+  baton->offset = offset;
+  SYMBOL_LOCATION_BATON (sym) = baton;
+  sym->set_loc_class_index (pdb_tls_index);
 }
 
 /* See pdb-internal.h.  */
@@ -1036,12 +1107,21 @@ struct pdb_var_sym final : pdb_sym
 
     allocate_symbol_named (VAR_DOMAIN, addr,
 			   alias != nullptr ? alias : name, alias);
-    sym->set_loc_class_index (LOC_STATIC);
-    set_gdb_sym_type (sym);
-    sym->set_value_address (addr);
+    if (rectype == S_GTHREAD32 || rectype == S_LTHREAD32)
+      {
+	pdb_set_tls_location (sym, pdb, m_sect_offs);
+	set_gdb_sym_type (sym);
+      }
+    else
+      {
+	sym->set_loc_class_index (LOC_STATIC);
+	set_gdb_sym_type (sym);
+	sym->set_value_address (addr);
 
-    sym->set_section_index (m_sect_num - 1);
-    bool is_global = alias != nullptr || rectype == S_GDATA32;
+	sym->set_section_index (m_sect_num - 1);
+      }
+    bool is_global = (alias != nullptr || rectype == S_GDATA32
+		      || rectype == S_GTHREAD32);
 
     /* A static declared in a function body outlives the call but is named
        only from inside it, so it belongs to that block.  */
@@ -2740,6 +2820,8 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 
 	case S_GDATA32:
 	case S_LDATA32:
+	case S_GTHREAD32:
+	case S_LTHREAD32:
 	  parser.handle_var_sym (rec_data, rectype);
 	  break;
 
@@ -2925,7 +3007,7 @@ static uint16_t
 pdb_record_address_owner (const pdb_per_objfile *pdb,
 			  const gdb_byte *rec_data, uint16_t rectype)
 {
-  if (rectype != S_GDATA32 && rectype != S_LDATA32)
+  if (rectype != S_GDATA32 && rectype != S_GTHREAD32 && rectype != S_LDATA32)
     return UINT16_MAX;
   return pdb_data_owner (pdb,
 			 read_u16 (rec_data + PDB_SYMBOL_VAR_SECTION_NUM_OFFS),
@@ -2996,7 +3078,7 @@ pdb_load_global_syms (pdb_per_objfile *pdb, buildsym_compunit *cu)
 	    for (const char *alias : pdb_data_aliases (pdb, rec_data, rectype))
 	      parser.handle_var_sym (rec_data, rectype, alias);
 	}
-      else if (rectype == S_GDATA32)
+      else if (rectype == S_GDATA32 || rectype == S_GTHREAD32)
 	{
 	  if (!pdb_sym_body_valid (rectype, rec_data,
 				   rec_size - PDB_RECORD_DATA_OFFS))
