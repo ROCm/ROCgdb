@@ -28,9 +28,13 @@ if { [build_executable "failed to prepare" $testfile [list $srcfile $srcfile2] \
 #
 #  - the binary already has an index section
 #  - we use the -readnow switch
+#  - the binary has no DWARF, as a PDB executable has not
 set has_index_section [exec_has_index_section $binfile]
 set uses_readnow [expr {[string first "-readnow" $GDBFLAGS] != -1}]
-set expecting_index_cache_use [expr {!$has_index_section && !$uses_readnow}]
+clean_restart $testfile
+set has_dwarf [expr {[get_index_type [file tail $binfile]] ne "none"}]
+set expecting_index_cache_use \
+    [expr {$has_dwarf && !$has_index_section && !$uses_readnow}]
 
 # List the files in DIR on the host (where GDB-under-test runs).
 # Return a list of two elements:
