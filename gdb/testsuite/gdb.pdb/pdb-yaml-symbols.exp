@@ -68,6 +68,14 @@ gdb_test "maintenance info pdb-symbols stream=sym" \
 gdb_test "ptype idfunc" "type = int \\(void\\)" \
     "an _ID procedure follows its id to the signature"
 
+# S_LDATA32 and module S_GDATA32.
+gdb_test "whatis sdata" "type = int" "S_LDATA32 variable"
+gdb_test "whatis gdata" "type = int" \
+    "module S_GDATA32 variable"
+
+# S_CONSTANT int.
+gdb_test "print kint" ".*42" "S_CONSTANT int value"
+
 # S_PUB32 minimal symbol.  pubfunc shares gfunc's address, where "info
 # functions" lists only the debug symbol.
 gdb_test "info symbol gfunc" "pubfunc in section \\.text" \

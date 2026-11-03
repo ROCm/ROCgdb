@@ -1,0 +1,5 @@
+# Records a linker puts in the globals stream, which yaml2pdb cannot author.
+# Consumed by pdb-yaml-addglobals.py.  ibsym is the offset of each
+# S_LPROC32 in module 1's symbol stream.
+S_LPROCREF imod=1 ibsym=0x4  name=far_proc
+S_LPROCREF imod=1 ibsym=0x38 name=near_proc

@@ -124,7 +124,8 @@ public:
   /* CodeView record handlers.  */
   void handle_func_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_pub_sym (gdb_byte *rec_data, uint16_t rectype);
-  void handle_var_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_var_sym (gdb_byte *rec_data, uint16_t rectype,
+		       const char *alias = nullptr);
   void handle_local_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_const_sym (gdb_byte *rec_data, uint16_t rectype,
 			 uint16_t reclen);
@@ -750,30 +751,30 @@ protected:
     return addr - pdb->objfile->text_section_offset ();
   }
 
-  /* The S_PUB32 public at ADDR that names this record: one that is the
-     record's own name, as for a C or extern "C" function, or else a
+  /* The S_PUB32 public at ADDR that names the symbol OWN: one that is OWN
+     itself, as for a C or extern "C" function or an alias, or else a
      decorated one ("?...").  When identical code folding gave the address
-     several decorated publics, only one whose decoration starts with the
-     record's unqualified name ("?name@") is taken.  Null when none.  */
+     several decorated publics, only one whose decoration starts with
+     OWN's unqualified name ("?name@") is taken.  Null when none.  */
 
-  const char *find_linkage_public (CORE_ADDR addr) const
+  const char *find_linkage_public (CORE_ADDR addr, const char *own) const
   {
     auto it = pdb->pub_mangled_names.find (unrelocated_pub_key (addr));
     if (it == pdb->pub_mangled_names.end ())
       return nullptr;
 
     const pdb_publics_at &pubs = it->second;
-    if (name != nullptr)
+    if (own != nullptr)
       {
-	auto own = pubs.names.find (name);
-	if (own != pubs.names.end ())
-	  return own->data ();
+	auto found = pubs.names.find (own);
+	if (found != pubs.names.end ())
+	  return found->data ();
       }
-    if (pubs.num_decorated <= 1 || name == nullptr)
+    if (pubs.num_decorated <= 1 || own == nullptr)
       return pubs.num_decorated == 1 ? pubs.decorated : nullptr;
 
-    const char *last = name;
-    for (const char *p = strstr (name, "::"); p != nullptr;
+    const char *last = own;
+    for (const char *p = strstr (own, "::"); p != nullptr;
 	 p = strstr (p + 2, "::"))
       last = p + 2;
     auto found = pubs.decorated_by_name.find (std::string_view (last));
@@ -783,14 +784,15 @@ protected:
   /* Name the symbol.  GDB keeps both a symbol's natural name and its
      linkage name; the CodeView record gives only the natural name,
      NATURAL, and the linkage name is that of an S_PUB32 public symbol at
-     ADDR, see find_linkage_public; without one the symbol has NATURAL
-     only.  */
+     ADDR that names OWN, see find_linkage_public; without one the symbol
+     has NATURAL only.  */
 
-  void set_symbol_names (CORE_ADDR addr, const char *natural)
+  void set_symbol_names (CORE_ADDR addr, const char *natural,
+			 const char *own)
   {
     natural = pdb_canonical_name (pdb, natural);
 
-    const char *linkage = find_linkage_public (addr);
+    const char *linkage = find_linkage_public (addr, own);
     if (linkage != nullptr)
       {
 	sym->compute_and_set_names (linkage, true, pdb->objfile->per_bfd);
@@ -803,16 +805,17 @@ protected:
       sym->compute_and_set_names (natural, true, pdb->objfile->per_bfd);
   }
 
-  /* Allocate a symbol using the public name at ADDR when available.  */
+  /* Allocate a symbol using the public name at ADDR when available: the
+     one that names OWN, by default the record's own name.  */
 
   void allocate_symbol_named (domain_enum domain, CORE_ADDR addr,
-			      const char *natural)
+			      const char *natural, const char *own = nullptr)
   {
     sym = pdb->objfile->new_symbol<symbol> ();
     gdb_assert (pdb->cur_parser != nullptr);
     sym->set_language (pdb->cur_parser->lang (),
 		       &pdb->objfile->objfile_obstack);
-    set_symbol_names (addr, natural);
+    set_symbol_names (addr, natural, own != nullptr ? own : name);
     sym->set_domain (domain);
   }
 
@@ -830,6 +833,12 @@ protected:
       {
 	return {};
       }
+  }
+
+  /* Set symbol type via TPI resolution.  */
+  void sym_set_type ()
+  {
+    sym->set_type (&pdb_tpi_resolve_type (pdb, type_index));
   }
 
   /* Helper to set type on a given symbol via TPI resolution.  */
@@ -1012,6 +1021,42 @@ struct pdb_var_sym final : pdb_sym
     set_name (PDB_SYMBOL_VAR_NAME_OFFS);
   }
 
+  /* Create the symbol, or with ALIAS a global symbol of that name for
+     the same object.  */
+
+  symbol *create_gdb_sym (bool in_scope = false, const char *alias = nullptr)
+  {
+    if (!pdb->section_valid (m_sect_num))
+      {
+	pdb_complaint ("PDB: bad section %u for '%s'", m_sect_num, name);
+	return nullptr;
+      }
+
+    CORE_ADDR addr = pdb->map_section_offset_to_pc (m_sect_num, m_sect_offs);
+
+    allocate_symbol_named (VAR_DOMAIN, addr,
+			   alias != nullptr ? alias : name, alias);
+    sym->set_loc_class_index (LOC_STATIC);
+    set_gdb_sym_type (sym);
+    sym->set_value_address (addr);
+
+    sym->set_section_index (m_sect_num - 1);
+    bool is_global = alias != nullptr || rectype == S_GDATA32;
+
+    /* A static declared in a function body outlives the call but is named
+       only from inside it, so it belongs to that block.  */
+    std::vector<symbol *> *list;
+    if (is_global)
+      list = &cu->get_global_symbols ();
+    else if (in_scope)
+      list = &cu->get_local_symbols ();
+    else
+      list = &cu->get_file_symbols ();
+
+    add_symbol_to_list (sym, *list);
+    return sym;
+  }
+
   void dump ()
   {
     auto tn = type_name ();
@@ -1123,6 +1168,19 @@ struct pdb_constant_sym final : pdb_sym
       pdb_complaint ("truncated S_CONSTANT record");
     name = (value_name != nullptr
 	    ? pdb_canonical_name (pdb, value_name) : "");
+  }
+
+  symbol *create_gdb_sym (bool local)
+  {
+    if (cu == nullptr)
+      return nullptr;
+    allocate_symbol (VAR_DOMAIN);
+    sym_set_type ();
+    sym->set_loc_class_index (LOC_CONST);
+    sym->set_value_longest ((LONGEST) m_value);
+    auto &list = local ? cu->get_local_symbols () : cu->get_global_symbols ();
+    add_symbol_to_list (sym, list);
+    return sym;
   }
 
   void dump ()
@@ -1566,10 +1624,18 @@ pdb_sym_parser::handle_pub_sym (gdb_byte *rec_data, uint16_t rectype)
 /* Handle S_GDATA32 / S_LDATA32 / S_GTHREAD32 / S_LTHREAD32.  */
 
 void
-pdb_sym_parser::handle_var_sym (gdb_byte *rec_data, uint16_t rectype)
+pdb_sym_parser::handle_var_sym (gdb_byte *rec_data, uint16_t rectype,
+			       const char *alias)
 {
   pdb_var_sym sym (rec_data, rectype, m_pdb, m_cu);
-  sym.dump ();
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
+
+  sym.create_gdb_sym (!m_scope_stack.empty (), alias);
 }
 
 /* Handle S_LOCAL.  Updates m_last_local so subsequent
@@ -1628,7 +1694,14 @@ pdb_sym_parser::handle_const_sym (gdb_byte *rec_data, uint16_t rectype,
 				  uint16_t reclen)
 {
   pdb_constant_sym sym (rec_data, rectype, m_pdb, m_cu, reclen);
-  sym.dump ();
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
+
+  sym.create_gdb_sym (!m_scope_stack.empty ());
 }
 
 /* Handle S_BLOCK32.
@@ -2665,6 +2738,11 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 	  parser.handle_pub_sym (rec_data, rectype);
 	  break;
 
+	case S_GDATA32:
+	case S_LDATA32:
+	  parser.handle_var_sym (rec_data, rectype);
+	  break;
+
 	case S_LOCAL:
 	  parser.handle_local_sym (rec_data, rectype);
 	  break;
@@ -2683,6 +2761,10 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 
 	case S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE:
 	  parser.handle_defrange_fprel_fullscope (rec_data);
+	  break;
+
+	case S_CONSTANT:
+	  parser.handle_const_sym (rec_data, rectype, reclen);
 	  break;
 
 	case S_BLOCK32:
@@ -2809,6 +2891,141 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
       if (end_addr == 0)
 	cu->get_local_symbols ().clear ();
       cu->pop_context (end_addr, nullptr, end_addr != 0);
+    }
+}
+
+/* Return the data_alias_names aliases of the S_GDATA32 / S_LDATA32 record
+   with body REC_DATA.  */
+
+static std::vector<const char *>
+pdb_data_aliases (pdb_per_objfile *pdb, const gdb_byte *rec_data,
+		  uint16_t rectype)
+{
+  std::vector<const char *> result;
+  if ((rectype != S_GDATA32 && rectype != S_LDATA32)
+      || pdb->data_alias_names.empty ())
+    return result;
+
+  uint16_t sect_num = read_u16 (rec_data + PDB_SYMBOL_VAR_SECTION_NUM_OFFS);
+  if (!pdb->section_valid (sect_num))
+    return result;
+
+  CORE_ADDR unrel = pdb->map_section_offset_unrelocated
+    (sect_num, read_u32 (rec_data + PDB_SYMBOL_VAR_SECTION_OFFS_OFFS));
+  auto [lo, hi] = pdb->data_alias_names.equal_range (unrel);
+  for (auto it = lo; it != hi; ++it)
+    result.push_back (it->second);
+  return result;
+}
+
+/* The module that defines the object of the global data record REC_DATA
+   of type RECTYPE, found by its address, or UINT16_MAX.  */
+
+static uint16_t
+pdb_record_address_owner (const pdb_per_objfile *pdb,
+			  const gdb_byte *rec_data, uint16_t rectype)
+{
+  if (rectype != S_GDATA32 && rectype != S_LDATA32)
+    return UINT16_MAX;
+  return pdb_data_owner (pdb,
+			 read_u16 (rec_data + PDB_SYMBOL_VAR_SECTION_NUM_OFFS),
+			 read_u32 (rec_data
+				   + PDB_SYMBOL_VAR_SECTION_OFFS_OFFS));
+}
+
+/* The module whose compunit gets the symbols of the global data record at
+   OFFSET in sym_record_data, or UINT16_MAX for <pdb-globals>.  */
+
+static uint16_t
+pdb_global_owner (const pdb_per_objfile *pdb, uint32_t offset)
+{
+  auto it = pdb->global_owners.find (offset);
+  return it == pdb->global_owners.end () ? UINT16_MAX : it->second;
+}
+
+/* Walk the SymRecordStream and create global-scope symbols
+   (S_GDATA32 / S_LDATA32 / S_CONSTANT) into CU.  A data record whose
+   module gets its symbols (see global_owners) is skipped.  */
+
+static void
+pdb_load_global_syms (pdb_per_objfile *pdb, buildsym_compunit *cu)
+{
+  if (pdb->sym_record_data.empty ())
+    return;
+
+  gdb_byte *syms_data = pdb->sym_record_data.data ();
+  size_t syms_size = pdb->sym_record_data.size ();
+
+  const gdb_byte *syms_end = syms_data + syms_size;
+  gdb_byte *data = syms_data;
+
+  pdb_sym_parser parser (pdb, cu, 0, nullptr, language_cplus_);
+  scoped_restore restore_parser
+    = make_scoped_restore (&pdb->cur_parser, &parser);
+
+  while (data + PDB_RECORD_HDR_SIZE <= syms_end)
+    {
+      gdb_byte *rec_data = data + PDB_RECORD_DATA_OFFS;
+
+      auto hdr = pdb_parse_sym_record_hdr (data, syms_end);
+      if (!hdr)
+	{
+	  pdb_load_diagnostic (pdb->objfile,
+			       "bad record header at offset %td in global "
+			       "sym stream, stopping",
+			       (ptrdiff_t) (data - syms_data));
+	  break;
+	}
+      uint16_t reclen = hdr->len;
+      uint16_t rectype = hdr->type;
+      size_t rec_size = hdr->rec_size ();
+
+      /* An S_LDATA32 / S_LTHREAD32 here repeats one in its module stream,
+	 which gives the static its symbol.  A public alias of it is a global
+	 name only the publics and this record connect.  */
+      if (rectype == S_LDATA32)
+	{
+	  if (!pdb_sym_body_valid (rectype, rec_data,
+				   rec_size - PDB_RECORD_DATA_OFFS))
+	    pdb_complaint ("truncated %s record in global stream, skipping",
+			   pdb_sym_rec_type_name (rectype).c_str ());
+	  else if (pdb_global_owner (pdb, data - syms_data) == UINT16_MAX
+		   && !pdb_tpi_type_is_fwdref
+			(&pdb->tpi,
+			 read_u32 (rec_data + PDB_SYMBOL_VAR_TYPE_OFFS)))
+	    for (const char *alias : pdb_data_aliases (pdb, rec_data, rectype))
+	      parser.handle_var_sym (rec_data, rectype, alias);
+	}
+      else if (rectype == S_GDATA32)
+	{
+	  if (!pdb_sym_body_valid (rectype, rec_data,
+				   rec_size - PDB_RECORD_DATA_OFFS))
+	    pdb_complaint ("truncated %s record in global stream, skipping",
+			   pdb_sym_rec_type_name (rectype).c_str ());
+	  else if (pdb_global_owner (pdb, data - syms_data) == UINT16_MAX)
+	    {
+	      uint32_t type_ti = read_u32 (rec_data
+					   + PDB_SYMBOL_VAR_TYPE_OFFS);
+	      if (!pdb_tpi_type_is_fwdref (&pdb->tpi, type_ti))
+		{
+		  parser.handle_var_sym (rec_data, rectype);
+		  for (const char *alias
+		       : pdb_data_aliases (pdb, rec_data, rectype))
+		    parser.handle_var_sym (rec_data, rectype, alias);
+		}
+	    }
+	}
+      else if (rectype == S_CONSTANT)
+	{
+	  if (!pdb_sym_body_valid (rectype, rec_data,
+				   rec_size - PDB_RECORD_DATA_OFFS))
+	    pdb_complaint ("truncated %s record in global stream, skipping",
+			   pdb_sym_rec_type_name (rectype).c_str ());
+	  else
+	    parser.handle_const_sym (rec_data, rectype, reclen);
+	}
+
+      data += rec_size;
     }
 }
 
@@ -3047,15 +3264,16 @@ pdb_psgsi_public (const pdb_per_objfile *pdb,
   return pub;
 }
 
-/* The natural names of the data objects that the S_GDATA32 and S_LDATA32
-   records of PDB's symbol record stream describe, keyed by unrelocated
-   address.  A record cut short, one whose name has no terminator or is
-   empty, and one whose offset is not in its section give no name.  */
+/* Return the natural names of the data objects that the S_GDATA32 and
+   S_LDATA32 records of PDB's symbol record stream describe, with each
+   object's section, keyed by unrelocated address.  A record that is cut
+   short, whose name has no terminator or is empty, or whose offset is not
+   in its section gives no name.  */
 
-static std::unordered_map<CORE_ADDR, const char *>
+static std::unordered_map<CORE_ADDR, std::pair<const char *, uint16_t>>
 pdb_data_names (pdb_per_objfile *pdb)
 {
-  std::unordered_map<CORE_ADDR, const char *> names;
+  std::unordered_map<CORE_ADDR, std::pair<const char *, uint16_t>> names;
   const gdb_byte *rec = pdb->sym_record_data.data ();
   const gdb_byte *rec_end = rec + pdb->sym_record_data.size ();
 
@@ -3083,7 +3301,7 @@ pdb_data_names (pdb_per_objfile *pdb)
 	      && name != nullptr && *name != '\0')
 	    names.emplace
 	      (pdb->map_section_offset_unrelocated (sect_num, sect_offs),
-	       name);
+	       std::make_pair (name, sect_num));
 	}
 
       rec += rec_size;
@@ -3134,11 +3352,69 @@ pdb_build_minsyms (pdb_per_objfile *pdb)
   minimal_symbol_reader reader (pdb->objfile);
   size_t num_minsyms = 0;
 
+  /* Unrelocated addresses that have a public.  */
+  std::unordered_set<CORE_ADDR> pub_addrs;
+
   /* Show a data object that has both a public and a data record by its
      natural name.  A public carries only the decorated name, and there is
      no MSVC demangler.  */
-  std::unordered_map<CORE_ADDR, const char *> data_names
+  std::unordered_map<CORE_ADDR, std::pair<const char *, uint16_t>> data_names
     = pdb_data_names (pdb);
+
+  /* Static functions, keyed by unrelocated address: their S_LPROCREF names
+     the S_LPROC32 that has the address.  */
+  std::unordered_map<CORE_ADDR, std::pair<const char *, uint16_t>> func_names;
+  {
+    gdb_byte *rec = pdb->sym_record_data.data ();
+    const gdb_byte *rec_end = rec + pdb->sym_record_data.size ();
+
+    while (rec + PDB_RECORD_HDR_SIZE <= rec_end)
+      {
+	auto hdr = pdb_parse_sym_record_hdr (rec, rec_end);
+	if (!hdr)
+	  break;
+
+	size_t rec_size = hdr->rec_size ();
+	gdb_byte *body = rec + PDB_RECORD_DATA_OFFS;
+
+	if (hdr->type == S_LPROCREF
+	    && rec_size - PDB_RECORD_DATA_OFFS > PDB_SYMBOL_REF_NAME_OFFS)
+	  {
+	    uint32_t sym_off = read_u32 (body + PDB_SYMBOL_REF_SYM_OFFSET_OFFS);
+	    uint16_t imod = read_u16 (body + PDB_SYMBOL_REF_MOD_INDEX_OFFS);
+	    const char *fname
+	      = pdb_extract_string (body + PDB_SYMBOL_REF_NAME_OFFS,
+				    rec + rec_size);
+	    if (imod != 0 && imod <= pdb->modules.size ()
+		&& fname != nullptr && *fname != '\0')
+	      {
+		uint16_t stream = pdb->modules[imod - 1].stream_number;
+		const uint32_t need = PDB_RECORD_DATA_OFFS
+				      + PDB_SYMBOL_FUNC_SECTION_NUM_OFFS + 2;
+		if (stream < pdb->streams.size ()
+		    && (uint64_t) sym_off + need <= pdb->streams[stream].size)
+		  {
+		    gdb::byte_vector scratch;
+		    const gdb_byte *p
+		      = pdb_stream_bytes (pdb, stream, sym_off, need, scratch);
+		    uint16_t ptype = read_u16 (p + PDB_RECORD_TYPE_OFFS);
+		    const gdb_byte *pbody = p + PDB_RECORD_DATA_OFFS;
+		    uint16_t sect
+		      = read_u16 (pbody + PDB_SYMBOL_FUNC_SECTION_NUM_OFFS);
+		    uint32_t offs
+		      = read_u32 (pbody + PDB_SYMBOL_FUNC_SECTION_OFFS_OFFS);
+		    if ((ptype == S_LPROC32 || ptype == S_LPROC32_ID)
+			&& pdb->range_in_section (sect, offs, 0))
+		      func_names.emplace
+			(pdb->map_section_offset_unrelocated (sect, offs),
+			 std::make_pair (fname, sect));
+		  }
+	      }
+	  }
+
+	rec += rec_size;
+      }
+  }
 
   /* Walk GSI hash records (microsoft-pdb gsi.h: HRFile).
      Each record is GSI_HASH_RECORD_SIZE (8) bytes:
@@ -3161,6 +3437,8 @@ pdb_build_minsyms (pdb_per_objfile *pdb)
       CORE_ADDR unrel = pdb->map_section_offset_unrelocated (sect_num,
 							     sect_offs);
 
+      pub_addrs.insert (unrel);
+
       /* Skip "??_C@" names, which name MSVC string literals.  ELF keeps a
 	 string literal as a local .LC label outside the symbol table.  As
 	 a minimal symbol it would label every pointer to a literal
@@ -3169,6 +3447,11 @@ pdb_build_minsyms (pdb_per_objfile *pdb)
 	continue;
 
       pdb->pub_mangled_names[unrel].add (name);
+
+      /* An undecorated public naming a data record differently is an alias
+	 of it, e.g. __attribute__((alias)).  A decorated name always differs
+	 from the record's name, so decorated aliases are not recognized.
+	 TODO: recognize them once there is an MSVC demangler.  */
       const bool decorated = name[0] == '?';
 
       /* The cvpsfFunction flag of CV_PUBSYMFLAGS marks a public that is
@@ -3180,8 +3463,13 @@ pdb_build_minsyms (pdb_per_objfile *pdb)
       if (!is_function)
 	{
 	  auto nat = data_names.find (unrel);
-	  if (nat != data_names.end () && decorated)
-	    msym_name = nat->second;
+	  if (nat != data_names.end ())
+	    {
+	      if (decorated)
+		msym_name = nat->second.first;
+	      else if (strcmp (name, nat->second.first) != 0)
+		pdb->data_alias_names.emplace (unrel, name);
+	    }
 	}
 
       int sect_idx = sect_num - 1;
@@ -3189,6 +3477,31 @@ pdb_build_minsyms (pdb_per_objfile *pdb)
 			       sect_idx);
       num_minsyms++;
     }
+
+  /* Publics only cover what the linker exported, so a file-static object has
+     none and its address would resolve to whichever public happens to
+     precede it.  The data records name the rest.  */
+  for (const auto &[unrel, info] : data_names)
+    {
+      if (pub_addrs.count (unrel) != 0)
+	continue;
+
+      const char *sname = pdb->get_section_name (info.second);
+      bool bss = sname != nullptr && strcmp (sname, ".bss") == 0;
+      reader.record_with_info (info.first, unrelocated_addr (unrel),
+			       bss ? mst_file_bss : mst_file_data,
+			       info.second - 1);
+      num_minsyms++;
+    }
+
+  /* Likewise a static function, as an ELF .symtab lists local ones.  */
+  for (const auto &[unrel, info] : func_names)
+    if (pub_addrs.count (unrel) == 0)
+      {
+	reader.record_with_info (info.first, unrelocated_addr (unrel),
+				 mst_file_text, info.second - 1);
+	num_minsyms++;
+      }
 
   double minsym_ms
     = std::chrono::duration<double, std::milli>
@@ -3222,6 +3535,94 @@ pdb_build_minsyms (pdb_per_objfile *pdb)
 	= lookup_minimal_symbol (current_program_space, name, pdb->objfile);
       if (thunk.minsym != nullptr && thunk.minsym->type () == mst_text)
 	thunk.minsym->set_type (mst_solib_trampoline);
+    }
+}
+
+/* See pdb-internal.h.  */
+
+void
+pdb_load_global_syms_cu (pdb_per_objfile *pdb)
+{
+  if (pdb->sym_record_data.empty ())
+    return;
+
+  auto start = std::chrono::steady_clock::now ();
+
+  scoped_restore decrementer = increment_reading_symtab ();
+
+  buildsym_compunit cu (pdb->objfile, "<pdb-globals>", "", language_c, 0);
+  cu.record_debugformat ("CodeView");
+  pdb_load_global_syms (pdb, &cu);
+  cu.end_compunit_symtab (0);
+
+  double ms = std::chrono::duration<double, std::milli>
+    (std::chrono::steady_clock::now () - start).count ();
+  pdb_dbg_printf ("built <pdb-globals> eagerly in %.2f ms", ms);
+}
+
+/* See pdb-internal.h.  */
+
+void
+pdb_index_global_owners (pdb_per_objfile *pdb)
+{
+  gdb_byte *syms = pdb->sym_record_data.data ();
+  const gdb_byte *end = syms + pdb->sym_record_data.size ();
+  size_t owned = 0;
+  for (gdb_byte *data = syms; data + PDB_RECORD_HDR_SIZE <= end; )
+    {
+      auto hdr = pdb_parse_sym_record_hdr (data, end);
+      if (!hdr)
+	break;
+
+      gdb_byte *rec_data = data + PDB_RECORD_DATA_OFFS;
+      if (pdb_sym_body_valid (hdr->type, rec_data,
+			      hdr->rec_size () - PDB_RECORD_DATA_OFFS))
+	{
+	  uint16_t module = pdb_record_address_owner (pdb, rec_data,
+						      hdr->type);
+	  if (module != UINT16_MAX)
+	    {
+	      pdb->global_owners.emplace (data - syms, module);
+	      pdb->module_globals[module].push_back (data - syms);
+	      owned++;
+	    }
+	}
+      data += hdr->rec_size ();
+    }
+
+  pdb_dbg_printf ("%zu global data records belong to modules", owned);
+}
+
+/* See pdb-internal.h.  */
+
+void
+pdb_build_module_globals (pdb_per_objfile *pdb, buildsym_compunit *cu,
+			  uint16_t module, enum language lang,
+			  pdb_symbol_lines *sym_lines)
+{
+  auto found = pdb->module_globals.find (module);
+  if (found == pdb->module_globals.end ())
+    return;
+
+  pdb_sym_parser parser (pdb, cu, 0, nullptr, lang, sym_lines);
+  scoped_restore restore_parser
+    = make_scoped_restore (&pdb->cur_parser, &parser);
+  for (uint32_t offset : found->second)
+    {
+      gdb_byte *rec = pdb->sym_record_data.data () + offset;
+      uint16_t rectype = read_u16 (rec + PDB_RECORD_TYPE_OFFS);
+      gdb_byte *rec_data = rec + PDB_RECORD_DATA_OFFS;
+      if (pdb_tpi_type_is_fwdref (&pdb->tpi,
+				  read_u32 (rec_data
+					    + PDB_SYMBOL_VAR_TYPE_OFFS)))
+	continue;
+
+      /* A file-static object has its symbol from the module stream; only
+	 its public aliases come from here.  */
+      if (rectype != S_LDATA32)
+	parser.handle_var_sym (rec_data, rectype);
+      for (const char *alias : pdb_data_aliases (pdb, rec_data, rectype))
+	parser.handle_var_sym (rec_data, rectype, alias);
     }
 }
 
@@ -4436,10 +4837,12 @@ test_data_names ()
 
   auto global = names.find (0x140001010);
   SELF_CHECK (global != names.end ()
-	      && strcmp (global->second, "global") == 0);
+	      && strcmp (global->second.first, "global") == 0
+	      && global->second.second == 1);
   auto at_end = names.find (0x140002200);
   SELF_CHECK (at_end != names.end ()
-	      && strcmp (at_end->second, "at_end") == 0);
+	      && strcmp (at_end->second.first, "at_end") == 0
+	      && at_end->second.second == 2);
 }
 
 /* Test the minimal symbols of a PSGSI's publics.  Check that a global

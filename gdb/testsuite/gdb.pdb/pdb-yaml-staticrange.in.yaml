@@ -1,0 +1,93 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Two file-static procedures, which pdb-yaml-staticrange.globals names
+# with S_LPROCREF records: `near_proc` in .text and `far_proc` at an offset
+# past its end.
+---
+PdbStream:
+  Age:             __AGE__
+  Guid:            '__GUID__'
+  Signature:       0
+  Features:        [ VC140 ]
+  Version:         VC70
+DbiStream:
+  VerHeader:       V70
+  Age:             __AGE__
+  MachineType:     Amd64
+  Modules:
+    - Module:          pdb-yaml-staticrange.obj
+      ObjFile:         pdb-yaml-staticrange.obj
+      SourceFiles:
+        - pdb-yaml-staticrange.c
+      Modi:
+        Signature:       4
+        Records:
+          - Kind:            S_LPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 16
+              DbgStart: 0
+              DbgEnd: 15
+              FunctionType: 4097
+              Offset: 4294967040
+              Segment: 1
+              Flags: [  ]
+              DisplayName: far_proc
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_LPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 16
+              DbgStart: 0
+              DbgEnd: 15
+              FunctionType: 4097
+              Offset: 32
+              Segment: 1
+              Flags: [  ]
+              DisplayName: near_proc
+          - Kind:            S_END
+            ScopeEndSym: {}
+PublicsStream:
+  Records:
+    - Kind:            S_PUB32
+      PublicSym32:
+        Flags: [ Function ]
+        Offset: 64
+        Segment: 1
+        Name: pubfunc
+TpiStream:
+  Version:         VC80
+  Records:
+    # 0x1000 ()
+    - Kind:            LF_ARGLIST
+      ArgList: { ArgIndices: [ ] }
+    # 0x1001 void ()
+    - Kind:            LF_PROCEDURE
+      Procedure:
+        ReturnType: 3
+        CallConv: NearC
+        Options: [ None ]
+        ParameterCount: 0
+        ArgumentList: 4096
+IpiStream:
+  Version:         VC80
+  Records:         []
+...

@@ -172,6 +172,47 @@ pdb_tpi_get_type (const pdb_tpi_context *tpi, uint32_t type_idx)
   return &tpi->types[idx];
 }
 
+/* Return the CV_prop_t word of the tagged-type record at TYPE_IDX, or 0
+   when TYPE_IDX is not a tagged type or lacks this field.  */
+
+static uint16_t
+pdb_tpi_tag_props (const pdb_tpi_context *tpi, uint32_t type_idx)
+{
+  const pdb_tpi_type *rec = pdb_tpi_get_type (tpi, type_idx);
+  if (rec == nullptr)
+    return 0;
+
+  switch (rec->leaf)
+    {
+    case LF_CLASS:
+    case LF_STRUCTURE:
+      if (rec->data_len < LF_STRUCT_PROPERTY_OFFS + 2)
+	return 0;
+      return read_u16 (rec->data + LF_STRUCT_PROPERTY_OFFS);
+
+    case LF_UNION:
+      if (rec->data_len < LF_UNION_PROPERTY_OFFS + 2)
+	return 0;
+      return read_u16 (rec->data + LF_UNION_PROPERTY_OFFS);
+
+    case LF_ENUM:
+      if (rec->data_len < LF_ENUM_PROPERTY_OFFS + 2)
+	return 0;
+      return read_u16 (rec->data + LF_ENUM_PROPERTY_OFFS);
+
+    default:
+      return 0;
+    }
+}
+
+/* See pdb-internal.h.  */
+
+bool
+pdb_tpi_type_is_fwdref (const pdb_tpi_context *tpi, uint32_t type_idx)
+{
+  return (pdb_tpi_tag_props (tpi, type_idx) & CV_PROP_FWDREF) != 0;
+}
+
 /* TPI and IPI stream loading.  */
 
 /* TPI and IPI streams.

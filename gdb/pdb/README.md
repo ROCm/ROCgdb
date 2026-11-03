@@ -147,7 +147,7 @@ about their order.
 
 Minimal symbols are the address-to-name table GDB falls back on when it has no
 full symbol - `info symbol`, `x/` and the names annotating disassembly all come
-from here.  Building it needs both streams above, and takes two passes.
+from here.  Building it needs both streams above, and takes three passes.
 
 First the reader walks the symbol record stream and notes, for every global and
 file-static *data* object, its plain source-level name and the section it lives
@@ -164,6 +164,14 @@ entry:
 - For a data address, the plain name from the first pass is preferred over the
   decorated one - with no MSVC demangler, the decorated form is what the user
   would otherwise be shown.
+
+Finally, every data object seen in the first pass that no public covered is
+recorded on its own, as file-local data, or file-local bss when its section
+says so.  This last pass is what makes file statics visible at all: publics
+describe only what the linker exported, so a `static` object has none, and
+without this its address resolves to whichever exported symbol happens to
+precede it, and `info symbol`, `x/` and disassembly near a static name the
+wrong symbol.
 
 If the publics index stream is absent, no minimal symbols are built.
 
@@ -333,6 +341,14 @@ stops at a depth of 1000 with an unsupported type.
   The line table marks where each function's prologue ends.
   `maintenance info pdb-locations`.
 - `maintenance info pdb-symbols`, `pdb-sym-records` and `pdb-psi`.
+- Global and file-static variables (`S_GDATA32`, `S_LDATA32`), constants
+  (`S_CONSTANT`).
+  File-static data and functions get minimal symbols, and an undecorated
+  public naming a data object differently is an alias of it.  A global
+  variable goes into the compunit of the module that contributed the bytes
+  at its address; constants, global typedefs and common data the linker
+  allocates have no module and go into `<pdb-globals>`.
+  `maintenance info pdb-gsi`.
 
 ## Memory Allocations
 
@@ -442,10 +458,10 @@ dispatching per leaf kind (pointer, array, ...).
 Parses CodeView symbol records from module streams and the global symbol record
 stream. Creates GDB symbols with resolved types and locations.
 
-`pdb_parse_symbols()` is the per-module entry point and `pdb_build_minsyms()`
-builds minimal symbols from public symbols.  At runtime
-`pdb_loclist_read_variable()` serves a variable's value through GDB's
-`symbol_computed_ops`.
+`pdb_parse_symbols()` is the per-module entry point; `pdb_load_global_syms()`
+adds globals and constants and `pdb_build_minsyms()` builds minimal symbols
+from public symbols.  At runtime `pdb_loclist_read_variable()` serves a
+variable's value through GDB's `symbol_computed_ops`.
 
 The `pdb_sym` wrapper structs are stack-allocated during parsing - they
 exist only long enough to extract fields from the raw record and call

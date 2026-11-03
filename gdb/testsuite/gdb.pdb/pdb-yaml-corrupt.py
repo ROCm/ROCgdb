@@ -27,7 +27,8 @@ records, "subsections" for the first module's C13 subsections, or
 "filenames" for the DBI File Info names buffer, "names" for the /names
 string data, "namemap" for the named stream map's (string offset, stream
 index) pair of /names, "dbi" for the whole DBI stream or "psgsi" for the
-whole PSGSI stream, each a single record of kind 0.
+whole PSGSI stream, each a single record of kind 0, or "contribs" for the
+DBI section contributions, each a record of kind 0.
 KIND is the record's leaf, symbol or subsection kind and INDEX selects among
 the records of that kind in stream order.  OFFSET counts from the record's
 data, which follows its RecordLen and RecordKind fields (a subsection's
@@ -71,6 +72,7 @@ MODI_STREAM_NUM_OFFS = 34
 MODI_SYM_BYTES_OFFS = 36
 MODI_C11_BYTES_OFFS = 40
 MODI_C13_BYTES_OFFS = 44
+DBI_SC_VER_2 = 0xEFFE0000 + 20140516
 
 # A module symbol stream starts with a 4-byte signature.
 MODULE_SYMBOLS_OFFS = 4
@@ -204,6 +206,14 @@ def stream_records(msf, name):
     dbi = msf.read_stream(DBI_STREAM)
     if name == "dbi":
         return DBI_STREAM, [(None, 0, 0, len(dbi))]
+    if name == "contribs":
+        # A version word, then 28-byte entries (32 bytes for version 2).
+        offset = DBI_HEADER_SIZE + read_u32(dbi, DBI_MOD_INFO_SIZE_OFFS)
+        end = offset + read_u32(dbi, DBI_SECTION_CONTRIBUTION_SIZE_OFFS)
+        size = 32 if read_u32(dbi, offset) == DBI_SC_VER_2 else 28
+        return DBI_STREAM, [
+            (None, 0, pos, size) for pos in range(offset + 4, end - size + 1, size)
+        ]
     if name == "module":
         index = read_u16(dbi, DBI_HEADER_SIZE + MODI_STREAM_NUM_OFFS)
         end = read_u32(dbi, DBI_HEADER_SIZE + MODI_SYM_BYTES_OFFS)

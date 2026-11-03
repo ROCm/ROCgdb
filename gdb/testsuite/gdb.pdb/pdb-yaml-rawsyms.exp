@@ -49,3 +49,21 @@ gdb_test "maintenance info pdb-symbols" \
 gdb_test "maintenance info pdb-symbols" \
     ".*S_GPROC32 .*\\.text:00000000-0000001F .*ti=1001 .*gfunc.*" \
     "a procedure shows its range and signature type"
+
+# Data records carry a section:offset and a type index.
+gdb_test "maintenance info pdb-symbols" \
+    ".*S_GDATA32 .*ti=0074 \\(int\\) .gdata.*" \
+    "global data shows its type index"
+
+gdb_test "maintenance info pdb-symbols" \
+    ".*S_LDATA32 .*ti=0074 \\(int\\) .sdata.*" \
+    "file-static data shows its type index"
+
+# A constant carries its decoded value, for an integer and for an enum.
+gdb_test "maintenance info pdb-symbols" \
+    ".*S_CONSTANT .*ti=0074 \\(int\\) val=42 .kint.*" \
+    "an integer constant shows its value"
+
+gdb_test "maintenance info pdb-symbols" \
+    ".*S_CONSTANT .*val=2 .kenum.*" \
+    "an enum constant shows its value"

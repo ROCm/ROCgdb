@@ -401,9 +401,13 @@ inline constexpr auto DBI_SC_CHARACTERISTICS_OFFS = 12;
 /* Module index, 0-based (2 bytes).  */
 inline constexpr auto DBI_SC_IMOD_OFFS = 16;
 
-/* Flags of a section's Characteristics (IMAGE_SCN_* in the PE/COFF
-   specification), which a section contribution repeats: the section holds
-   code, or may be executed.  */
+/* Flags of a section's Characteristics, the word in each PE/COFF section
+   header that says what the section holds and how it may be accessed
+   (IMAGE_SCN_* in the PE/COFF specification).  A section contribution
+   repeats the flags of its section.  A contribution of code, which the
+   PC-to-module map of the lazy index is built from, has one of these: the
+   section holds code (IMAGE_SCN_CNT_CODE) or may be executed
+   (IMAGE_SCN_MEM_EXECUTE).  */
 inline constexpr uint32_t PDB_SCN_CODE = 0x00000020;
 inline constexpr uint32_t PDB_SCN_EXECUTE = 0x20000000;
 
@@ -820,21 +824,51 @@ struct pdb_per_objfile
 
   /* The S_PUB32 public symbols at each unrelocated address; identical
      code folding (/OPT:ICF) gives several functions one address.  A
-     procedure record gives only a function's natural name; its linkage
-     name is that of a public at its address.  Keys are unrelocated
+     procedure or data record gives only a symbol's natural name; its
+     linkage name is that of a public at its address.  Keys are unrelocated
      because the map is filled when the PDB is loaded, before the image is
      relocated.  */
   std::unordered_map<CORE_ADDR, pdb_publics_at> pub_mangled_names;
 
+  /* Public aliases of global and file-static variables, indexed by
+     unrelocated address.  CodeView has no explicit alias record.
+     If an undecorated S_PUB32 name differs from the variable's name
+     at the same address, we treat it as an alias.  Each alias gets
+     the variable's type.
+
+     The names point into sym_record_data.  */
+  std::unordered_multimap<CORE_ADDR, const char *> data_alias_names;
+
+  /* The module that defines each global variable.
+
+     A compiler writes the record of a global variable (S_GDATA32, or
+     S_GTHREAD32 for a thread-local one) into the symbols of the object
+     file that defines it.  The linker moves these records out of the
+     module streams into the one global symbol stream, so a record no
+     longer says which module it came from.  Its address still does: the
+     DBI stream lists, for every module, the pieces of the image its object
+     file contributed (contribs).  The module that contributed the bytes at
+     a variable's address defined the variable, and its compunit gets the
+     variable's symbol, so the variable is listed under its source file.
+     The public aliases of a file-static object, other names for it that
+     only its copy in the global symbol stream connects to it, go to its
+     module the same way; the object's own symbol comes from the module
+     stream.
+
+     Before any symbol is built, one pass over the global symbol stream
+     finds the module of every such record (pdb_index_global_owners).
+     Expanding a module then builds the symbols of its records
+     (pdb_build_module_globals).  A record no module owns is built into
+     <pdb-globals>: a constant or a typedef, which has no address, and
+     common data, which the linker allocates itself (pdb_data_owner).
+
+     GLOBAL_OWNERS maps a record's offset in sym_record_data to its
+     module, and MODULE_GLOBALS a module to the offsets of its records.  */
+  std::unordered_map<uint32_t, uint16_t> global_owners;
+  std::unordered_map<uint16_t, std::vector<uint32_t>> module_globals;
+
   /* Module info.  */
   std::vector<pdb_module_info> modules;
-
-  /* The VMA of each section from the PE/COFF BFD, indexed by the
-     CodeView section number minus 1.  */
-  std::vector<CORE_ADDR> section_addresses;
-  /* Size of each section in section_addresses, the larger of its raw
-     and virtual sizes.  */
-  std::vector<bfd_size_type> section_sizes;
 
   /* A section contribution is the SIZE bytes at OFFSET in SECTION of the image
      that the object file of module MODULE_INDEX contributed.  The DBI Section
@@ -851,11 +885,20 @@ struct pdb_per_objfile
      empty when the substream is absent or unreadable.  */
   std::vector<pdb_section_contrib> code_contribs;
 
-  /* Back-link to the symbol parser currently walking a symbol stream
-     (if any).  Set for the parser's lifetime by the function that
-     creates it.  Used by helpers
-     like cv_reg_to_gdb_regnum to reach the live frame register without
-     it being threaded through every signature.  */
+  /* Every contribution, of any section, sorted by section and offset.  */
+  std::vector<pdb_section_contrib> contribs;
+
+  /* The VMA of each section from the PE/COFF BFD, indexed by the
+     CodeView section number minus 1.  */
+  std::vector<CORE_ADDR> section_addresses;
+  /* Size of each section in section_addresses, the larger of its raw
+     and virtual sizes.  */
+  std::vector<bfd_size_type> section_sizes;
+
+  /* The symbol parser that is walking a symbol stream, or null.  The
+     function that creates the parser sets this for the parser's lifetime,
+     so that helpers such as cv_reg_to_gdb_regnum can reach the parser's
+     frame registers without them being passed through every signature.  */
   class pdb_sym_parser *cur_parser = nullptr;
 
   /* The File Info substream's Names Buffer.  It is per PDB, not per
@@ -1208,6 +1251,38 @@ extern const char *pdb_module_producer (pdb_per_objfile *pdb,
 
 /* Read the symbol record stream into pdb->sym_record_data.  */
 extern void pdb_read_sym_record_stream (pdb_per_objfile *pdb);
+
+/* Create a <pdb-globals> CU, load global symbols into it via
+   pdb_load_global_syms, and finalize the compunit.  */
+extern void pdb_load_global_syms_cu (pdb_per_objfile *pdb);
+
+/* Return the module whose object file contributed the byte at
+   SECTION:OFFSET of the image, which is the module that defines an object
+   there, or UINT16_MAX when there is no such module or it cannot have a
+   compunit: it has no symbol stream, as an object compiled without debug
+   information, or it is the linker's own module, "* Linker *".  The
+   linker's module holds common data, such as a C tentative definition
+   that Microsoft cl compiles, which every unit declaring it may define,
+   so no unit owns it.  The lookup searches pdb->contribs.  */
+extern uint16_t pdb_data_owner (const pdb_per_objfile *pdb, uint16_t section,
+				uint32_t offset);
+
+/* Find the module of every global variable record in the global symbol
+   stream, and of the public aliases of every file-static object, by its
+   address (pdb_data_owner), and fill pdb->global_owners and
+   pdb->module_globals.  See global_owners for the mechanism.  */
+extern void pdb_index_global_owners (pdb_per_objfile *pdb);
+
+/* Add to CU, the compunit being built for MODULE in language LANG, the
+   symbols of the global variables MODULE defines, whose records the
+   linker moved to the global symbol stream: each variable, in the global
+   block, and the public aliases of MODULE's file-static objects, whose own
+   symbols come from MODULE's stream.  Queue source positions in
+   SYM_LINES.  */
+extern void pdb_build_module_globals (pdb_per_objfile *pdb,
+				      buildsym_compunit *cu, uint16_t module,
+				      enum language lang,
+				      pdb_symbol_lines *sym_lines);
 
 /* A location gap: addresses in an entry's range where the variable is not
    at that location.  START and END are linked addresses; the section's
@@ -2077,6 +2152,11 @@ type &pdb_tpi_resolve_function_type (pdb_per_objfile *pdb,
    canonicalized.  NAME is returned unchanged for other languages.  */
 const char *pdb_function_name (pdb_per_objfile *pdb, const char *name,
 			       type *function_type, enum language lang);
+
+/* Return true if TYPE_IDX refers to a compound type (struct/union/enum)
+   that is a forward reference (incomplete type).  Returns false for
+   simple types, non-compound records, or out-of-range indices.  */
+bool pdb_tpi_type_is_fwdref (const pdb_tpi_context *tpi, uint32_t type_idx);
 
 /* Return the canonical C++ spelling of NAME for tag and symbol lookup.
    Canonicalization reconciles spellings such as "Buffer<int,3>" and

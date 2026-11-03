@@ -98,8 +98,18 @@ gdb_test "maintenance info pdb-symbols modi=0" \
     ".*S_LPROC32\[^\r\n\]*\\.text:00000020-0000004F \\\[sz:48\\\] ti=\[0-9a-f\]+\[^\r\n\]*.static_helper.*" \
     "pdb-symbols decodes S_LPROC32"
 
-gdb_test "maintenance info pdb-psi" \
-    ".*PSGSI stream \[0-9\]+: sym_hash_size=\[0-9\]+ addr_map_size=\[0-9\]+.*GSI header: sig:0xFFFFFFFF ver:0xF12F091A hr_bytes:\[0-9\]+ bucket_bytes:\[0-9\]+.*" \
+gdb_test "maintenance info pdb-symbols modi=0" \
+    ".*S_LDATA32\[^\r\n\]*ti=0074\[^\r\n\]*.s_accumulator.*" \
+    "pdb-symbols decodes S_LDATA32"
+
+gdb_test "maintenance info pdb-symbols modi=0" \
+    ".*S_GDATA32\[^\r\n\]*ti=0074\[^\r\n\]*.g_counter.*" \
+    "pdb-symbols decodes module S_GDATA32"
+
+set re ".*PSGSI stream \[0-9\]+: sym_hash_size=\[0-9\]+ addr_map_size=\[0-9\]+"
+append re ".*GSI header: sig:0xFFFFFFFF ver:0xF12F091A "
+append re "hr_bytes:\[0-9\]+ bucket_bytes:\[0-9\]+.*"
+gdb_test "maintenance info pdb-psi" $re \
     "pdb-psi reports the publics hash stream header"
 
 set re ".*2 hash records:.*S_PUB32\[^\r\n\]*.add_values"
