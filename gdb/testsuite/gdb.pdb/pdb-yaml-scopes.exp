@@ -1,0 +1,94 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Which scope each local of a procedure lands in, when lexical blocks and an
+# inline site open scopes inside it.
+#
+# Checked from the built symtab rather than by running: `info scope` lists
+# the locals of the block at a PC and of each enclosing block up to the
+# function's.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+standard_testfile
+
+set exe ${binfile}.exe
+
+if {[pdb_prepare_yaml $testfile $exe] != 0} {
+    return
+}
+
+clean_restart [file tail $exe]
+disable_pdb_symbol_server
+
+gdb_test_no_output "maintenance expand-symtabs" "expand the module"
+
+# A local inside an S_BLOCK32 is seen only at the PCs of its block, so the
+# function's start sees its own local alone, and each of two sibling blocks
+# sees its local and the function's.
+gdb_test "info scope blockfunc" \
+    [multi_line \
+	 "Scope for blockfunc:" \
+	 "Symbol outer is register \\\$rsp \\+ 4, length 4\\."] \
+    "the function's scope holds only its own local"
+
+gdb_test "info scope *0x140001008" \
+    [multi_line \
+	 "Scope for \\*0x140001008:" \
+	 "Symbol first is register \\\$rsp \\+ 8, length 4\\." \
+	 "Symbol outer is register \\\$rsp \\+ 4, length 4\\."] \
+    "the first block holds its own local"
+
+gdb_test "info scope *0x140001010" \
+    [multi_line \
+	 "Scope for \\*0x140001010:" \
+	 "Symbol second is register \\\$rsp \\+ 12, length 4\\." \
+	 "Symbol outer is register \\\$rsp \\+ 4, length 4\\."] \
+    "the sibling block holds its own local, not the first block's"
+
+# An inline site whose code ranges are unknown still opens a scope.  Its
+# S_INLINESITE_END closes that scope, not the function's, so the local after
+# it stays in the function, and the site's own local stays out of it.
+gdb_test "info scope sitefunc" \
+    [multi_line \
+	 "Scope for sitefunc:" \
+	 "Symbol before is register \\\$rsp \\+ 4, length 4\\." \
+	 "Symbol after is register \\\$rsp \\+ 12, length 4\\."] \
+    "an inline site without code ranges keeps its local to itself"
+
+# That site's scope makes no block, so no block claims the addresses after
+# the function.
+gdb_test "info scope *0x140001500" \
+    "Scope for \\*0x140001500 contains no locals or arguments\\." \
+    "nothing claims an address past the function"
+
+# A local outside any procedure and a block that lies outside its
+# procedure are reported when the PDB is read, and neither makes a symbol.
+clean_restart
+disable_pdb_symbol_server
+gdb_test_no_output "set complaints 10"
+gdb_test "file $exe" \
+    [multi_line \
+	 ".*local 'orphan' is outside any procedure.*" \
+	 ".*block at 1:0x40, 0x8 bytes, is outside its enclosing scope.*"] \
+    "a local and a block outside their scopes are reported"
+gdb_test "info scope *0x140001040" \
+    "Scope for \\*0x140001040 contains no locals or arguments\\." \
+    "a block outside its procedure holds no local"

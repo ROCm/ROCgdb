@@ -1,0 +1,171 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Scopes inside a procedure, each closed by its own end record.  The
+# module starts with a local, `orphan`, outside any procedure.
+#
+# `blockfunc` spans .text:0-1F.  Its local `outer` is followed by two sibling
+# S_BLOCK32 scopes, [8,10) holding `first` and [10,18) holding `second`,
+# and by a block [40,48), outside the procedure, holding `stray`.
+#
+# `sitefunc` spans .text:20-3F.  Its local `before` is followed by an inline
+# site with no binary annotations, so with no code ranges, holding `inside`,
+# and then by its local `after`.
+#
+# Interval comments use hex offsets; YAML integers are decimal.  Every local
+# is frame-relative for the whole of its scope.
+---
+PdbStream:
+  Age:             __AGE__
+  Guid:            '__GUID__'
+  Signature:       0
+  Features:        [ VC140 ]
+  Version:         VC70
+DbiStream:
+  VerHeader:       V70
+  Age:             __AGE__
+  MachineType:     Amd64
+  Modules:
+    - Module:          pdb-yaml-scopes.obj
+      ObjFile:         pdb-yaml-scopes.obj
+      SourceFiles:     [ pdb-yaml-scopes.cpp ]
+      Modi:
+        Signature:       4
+        Records:
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: orphan }
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4097
+              Offset: 0
+              Segment: 1
+              Flags: [  ]
+              DisplayName: blockfunc
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 32
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: outer }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE
+            DefRangeFramePointerRelFullScopeSym: { Register: 4 }
+          - Kind:            S_BLOCK32
+            BlockSym:
+              PtrParent: 0
+              PtrEnd: 0
+              CodeSize: 8
+              Offset: 8
+              Segment: 1
+              BlockName: ''
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: first }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE
+            DefRangeFramePointerRelFullScopeSym: { Register: 8 }
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_BLOCK32
+            BlockSym:
+              PtrParent: 0
+              PtrEnd: 0
+              CodeSize: 8
+              Offset: 16
+              Segment: 1
+              BlockName: ''
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: second }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE
+            DefRangeFramePointerRelFullScopeSym: { Register: 12 }
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_BLOCK32
+            BlockSym:
+              PtrParent: 0
+              PtrEnd: 0
+              CodeSize: 8
+              Offset: 64
+              Segment: 1
+              BlockName: ''
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: stray }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE
+            DefRangeFramePointerRelFullScopeSym: { Register: 16 }
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4097
+              Offset: 32
+              Segment: 1
+              Flags: [  ]
+              DisplayName: sitefunc
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 32
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: before }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE
+            DefRangeFramePointerRelFullScopeSym: { Register: 4 }
+          - Kind:            S_INLINESITE
+            InlineSiteSym: { PtrParent: 0, PtrEnd: 0, Inlinee: 4096, AnnotationData: [ ] }
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: inside }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE
+            DefRangeFramePointerRelFullScopeSym: { Register: 8 }
+          - Kind:            S_INLINESITE_END
+            ScopeEndSym: {}
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: after }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE
+            DefRangeFramePointerRelFullScopeSym: { Register: 12 }
+          - Kind:            S_END
+            ScopeEndSym: {}
+TpiStream:
+  Version:         VC80
+  Records:
+    - Kind: LF_ARGLIST
+      ArgList: { ArgIndices: [ ] }
+    - Kind: LF_PROCEDURE
+      Procedure: { ReturnType: 116, CallConv: NearC, Options: [ None ], ParameterCount: 0, ArgumentList: 4096 }
+IpiStream:
+  Version:         VC80
+  Records:
+    - Kind: LF_FUNC_ID
+      FuncId: { ParentScope: 0, FunctionType: 4097, Name: helper }
+...

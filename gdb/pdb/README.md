@@ -322,7 +322,7 @@ stops at a depth of 1000 with an unsupported type.
 - Locals and parameters (`S_LOCAL`) at the locations their ranges give
   (`S_DEFRANGE_REGISTER`, `S_DEFRANGE_REGISTER_REL`,
   `S_DEFRANGE_FRAMEPOINTER_REL`, `S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE`),
-  with the frame base from `S_FRAMEPROC`.
+  with the frame base from `S_FRAMEPROC`, and lexical blocks (`S_BLOCK32`).
   A variable the optimizer splits into its members
   (`S_DEFRANGE_SUBFIELD_REGISTER`, or `S_DEFRANGE_REGISTER_REL` with the
   spilled-member flag) shows as optimized out.

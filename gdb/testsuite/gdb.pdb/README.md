@@ -176,6 +176,7 @@ not describe the stub's code.
 | Test | Fixture | Covers |
 |---|---|---|
 | [`pdb-yaml-defrange.exp`](pdb-yaml-defrange.exp) | `pdb-yaml-defrange` | Defrange gaps in all three ranged forms, and locals described by several overlapping or disjoint ranges. Checked through `maint info pdb-locations` (the built location baton) and `info scope` |
+| [`pdb-yaml-scopes.exp`](pdb-yaml-scopes.exp) | `pdb-yaml-scopes` | The scope each local lands in: two sibling `S_BLOCK32` blocks, and an `S_INLINESITE` without code ranges, whose `S_INLINESITE_END` closes only its own scope. Checked through `info scope` |
 
 ---
 

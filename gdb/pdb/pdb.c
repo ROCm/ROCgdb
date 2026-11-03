@@ -1810,6 +1810,24 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
      some.  */
   pdb_apply_symbol_lines (sym_lines, module->cu, main_subfile->symtab);
 
+  /* buildsym initially assigns the main file's symtab to local symbols.
+     Use the enclosing function's symtab for locals of functions defined
+     in other source files.  */
+  if (module->cu != nullptr && main_subfile->symtab != nullptr)
+    {
+      const blockvector *bv = module->cu->blockvector ();
+      for (int i = 0; i < bv->num_blocks (); i++)
+	{
+	  const block *b = bv->block (i);
+	  symbol *fn = b->containing_function ();
+	  if (fn == nullptr || fn->symtab () == main_subfile->symtab)
+	    continue;
+	  for (symbol *sym : b->multidict_symbols ())
+	    if (sym->symtab () == main_subfile->symtab)
+	      sym->set_symtab (fn->symtab ());
+	}
+    }
+
   return module->cu;
 }
 

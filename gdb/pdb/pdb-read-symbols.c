@@ -119,6 +119,7 @@ public:
   /* CodeView record handlers.  */
   void handle_func_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_local_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_block_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_thunk_sym ();
   void handle_scope_end_sym ();
   void push_empty_scope ();
@@ -882,6 +883,31 @@ struct pdb_local_sym final : pdb_sym
   }
 };
 
+/* S_BLOCK32.  */
+struct pdb_block_sym final : pdb_sym
+{
+  uint32_t code_sz;
+  uint32_t sect_offs;
+  uint16_t sect_num;
+
+  pdb_block_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		 buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    code_sz = read_u32 (rec_data + PDB_SYMBOL_BLOCK_CODE_SIZE_OFFS);
+    sect_offs = read_u32 (rec_data + PDB_SYMBOL_BLOCK_SECTION_OFFS_OFFS);
+    sect_num = read_u16 (rec_data + PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS);
+    set_name (PDB_SYMBOL_BLOCK_NAME_OFFS);
+  }
+
+  symbol *create_gdb_sym ()
+  {
+    CORE_ADDR start = pdb->map_section_offset_to_pc (sect_num, sect_offs);
+    cu->push_context (start);
+    return nullptr;
+  }
+};
+
 /* Common base for the ranged S_DEFRANGE_* records (REGISTER, REGISTER_REL,
    FRAMEPOINTER_REL).  Holds the shared CV_lvar_addr_range + gap-list parsing,
    the location-building helper and the range/gaps dump tail.  Each derived
@@ -1158,6 +1184,61 @@ pdb_sym_parser::handle_local_sym (gdb_byte *rec_data, uint16_t rectype)
   gdb_sym->set_loc_class_index (pdb_loclist_index);
   add_symbol_to_list (gdb_sym, m_cu->get_local_symbols ());
   m_last_local = gdb_sym;
+}
+
+/* Handle S_BLOCK32.
+   Opens a nested scope; the matching S_END will close it.  */
+
+void
+pdb_sym_parser::handle_block_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_block_sym sym (rec_data, rectype, m_pdb, m_cu);
+
+  CORE_ADDR start = m_pdb->map_section_offset_to_pc (sym.sect_num,
+						     sym.sect_offs);
+  CORE_ADDR end = start + sym.code_sz;
+
+  /* A block belongs to a procedure, an inline site or another block.  At
+     the top level it would have no enclosing scope to lie inside.  */
+  if (m_scope_stack.empty ())
+    {
+      pdb_complaint ("PDB: block at %u:0x%x is outside any procedure",
+		     sym.sect_num, sym.sect_offs);
+      push_empty_scope ();
+      return;
+    }
+
+  /* A block in a scope that makes no block, such as an inline site without
+     code ranges or a skipped procedure, would attach to the enclosing
+     block, which holds other code.  */
+  const pdb_scope_frame &parent = m_scope_stack.back ();
+  if (parent.end == 0)
+    {
+      push_empty_scope ();
+      return;
+    }
+
+  if (!m_pdb->range_in_section (sym.sect_num, sym.sect_offs, sym.code_sz))
+    {
+      pdb_complaint ("PDB: block at %u:0x%x, 0x%x bytes, is not within a "
+		     "section", sym.sect_num, sym.sect_offs, sym.code_sz);
+      push_empty_scope ();
+      return;
+    }
+
+  if (start < parent.start || end > parent.end)
+    {
+      pdb_complaint ("PDB: block at %u:0x%x, 0x%x bytes, is outside its "
+		     "enclosing scope", sym.sect_num, sym.sect_offs,
+		     sym.code_sz);
+      push_empty_scope ();
+      return;
+    }
+
+  m_cu->push_context (start);
+  pdb_scope_frame frame { end };
+  frame.start = start;
+  m_scope_stack.push_back (frame);
 }
 
 /* Handle S_THUNK32.  Opens a scope; the matching S_END will close it.  */
@@ -1637,6 +1718,10 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 	  parser.handle_defrange_fprel_fullscope (rec_data);
 	  break;
 
+	case S_BLOCK32:
+	  parser.handle_block_sym (rec_data, rectype);
+	  break;
+
 	case S_THUNK32:
 	  parser.handle_thunk_sym ();
 	  break;
@@ -1650,7 +1735,6 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 
 	/* Records not read yet that open a scope, which their S_END
 	   closes.  */
-	case S_BLOCK32:
 	case S_GMANPROC:
 	case S_LMANPROC:
 	case S_LPROC32_DPC:
@@ -2554,6 +2638,69 @@ test_loclist_select ()
 	      && !gapped);
 }
 
+/* Return the body of an S_BLOCK32 record for an unnamed block of SIZE bytes
+   at SECTION:OFFSET.  */
+
+static gdb::byte_vector
+block_body (uint16_t section, uint32_t offset, uint32_t size)
+{
+  gdb::byte_vector body (PDB_SYMBOL_BLOCK_NAME_OFFS, 0);
+  put_u32 (body, PDB_SYMBOL_BLOCK_CODE_SIZE_OFFS, size);
+  put_u32 (body, PDB_SYMBOL_BLOCK_SECTION_OFFS_OFFS, offset);
+  body[PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS] = section & 0xff;
+  body[PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS + 1] = section >> 8;
+  body.push_back (0);
+  return body;
+}
+
+/* Test the scopes the reader opens for S_BLOCK32.  Build a procedure with a
+   block in its code, and one in no section.  After the procedure add an
+   extra S_END, then a block that no procedure encloses and no S_END closes.
+   Check that the block in the code holds its local at the block's
+   addresses.  Check that the other two blocks make no GDB block and keep no
+   local, so that the compunit has only its global and static blocks, the
+   procedure's block and the one lexical block, and that no block ends
+   before it starts.  */
+
+static void
+test_scopes ()
+{
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("p", 0, 0x40));
+  m.symbol (S_BLOCK32, block_body (1, 0x10, 0x10));
+  m.symbol (S_LOCAL, local_body ("in_block"));
+  m.symbol (S_END, {});
+  m.symbol (S_BLOCK32, block_body (9, 0x20, 0x10));
+  m.symbol (S_LOCAL, local_body ("bad_section"));
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  m.symbol (S_BLOCK32, block_body (1, 0x80, 0x10));
+  m.symbol (S_LOCAL, local_body ("orphan"));
+
+  read_one_module (m, [] (pdb_per_objfile *, compunit_symtab *cu)
+    {
+      const blockvector *bv = cu->blockvector ();
+      SELF_CHECK (bv->num_blocks () == 4);
+      for (int i = 0; i < bv->num_blocks (); i++)
+	SELF_CHECK (bv->block (i)->start () <= bv->block (i)->end ());
+
+      SELF_CHECK (find_symbol (cu, "bad_section") == nullptr);
+      SELF_CHECK (find_symbol (cu, "orphan") == nullptr);
+
+      /* The local is in the block of the block's 0x10 bytes.  */
+      symbol *local = find_symbol (cu, "in_block");
+      SELF_CHECK (local != nullptr);
+      const block *holder = nullptr;
+      for (int i = 0; i < bv->num_blocks (); i++)
+	for (symbol *sym : bv->block (i)->multidict_symbols ())
+	  if (sym == local)
+	    holder = bv->block (i);
+      SELF_CHECK (holder != nullptr && holder->start () == 0x140001010
+		  && holder->end () == 0x140001020);
+    });
+}
+
 /* Test how the reader attaches locations to locals.  Build procedures and
    check the entries of each local's baton.  A procedure's S_FRAMEPROC gives
    the frame register of its frame-relative locals, and the next procedure
@@ -2738,6 +2885,42 @@ test_defrange_vframe ()
       SELF_CHECK (vf != nullptr && count_entries (vf) == 1
 		  && vf->entries->gdb_regnum == rbp
 		  && vf->entries->offset == 12);
+    });
+}
+
+/* Test S_BLOCK32 records that must make no block.  A block inside an
+   inline site without code ranges, inside a procedure that is skipped for
+   its bad section, and one that lies outside its procedure keep no local,
+   so that the compunit has only its global and static blocks and the two
+   procedures' blocks.  */
+
+static void
+test_scope_blocks ()
+{
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("caller", 0, 0x40));
+  m.symbol (S_BLOCK32, block_body (1, 0x80, 0x10));
+  m.symbol (S_LOCAL, local_body ("outside_block"));
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  gdb::byte_vector skipped = proc_body ("skipped", 0x100, 0x40);
+  skipped[PDB_SYMBOL_FUNC_SECTION_NUM_OFFS] = 9;
+  m.symbol (S_GPROC32, skipped);
+  m.symbol (S_BLOCK32, block_body (1, 0x110, 0x10));
+  m.symbol (S_LOCAL, local_body ("in_skipped_block"));
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  m.symbol (S_GPROC32, proc_body ("other", 0x200, 0x40));
+  m.symbol (S_END, {});
+
+  read_one_module (m, [] (pdb_per_objfile *, compunit_symtab *cu)
+    {
+      const blockvector *bv = cu->blockvector ();
+      SELF_CHECK (bv->num_blocks () == 4);
+      for (int i = 0; i < bv->num_blocks (); i++)
+	SELF_CHECK (bv->block (i)->start () <= bv->block (i)->end ());
+      for (const char *name : { "outside_block", "in_skipped_block" })
+	SELF_CHECK (find_symbol (cu, name) == nullptr);
     });
 }
 
@@ -2967,10 +3150,14 @@ INIT_GDB_FILE (pdb_read_symbols)
 			    pdb::selftests::test_gsi_hash_header);
   selftests::register_test ("pdb-loclist-select",
 			    pdb::selftests::test_loclist_select);
+  selftests::register_test ("pdb-scopes",
+			    pdb::selftests::test_scopes);
   selftests::register_test ("pdb-defrange-parse",
 			    pdb::selftests::test_defrange_parse);
   selftests::register_test ("pdb-defrange-vframe",
 			    pdb::selftests::test_defrange_vframe);
+  selftests::register_test ("pdb-scope-blocks",
+			    pdb::selftests::test_scope_blocks);
   selftests::register_test ("pdb-sym-body-valid",
 			    pdb::selftests::test_sym_body_valid);
   selftests::register_test ("pdb-extract-string",
