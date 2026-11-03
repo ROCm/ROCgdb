@@ -1,0 +1,434 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Procedures with DbgStart 0, as clang-cl writes them, whose prologue end
+# the reader infers from the parameters' S_DEFRANGE_* records.  Each is 32
+# bytes long and has one line row, at its entry:
+#
+#   p_same        .text+0x00  line 10  a, b from +0x08
+#   p_skip_first  .text+0x20  line 20  a without range; b, c from +0x08
+#   p_skip_last   .text+0x40  line 30  a, b from +0x08; c without range;
+#                                      then local t from +0x00
+#   p_differ      .text+0x60  line 40  a from +0x00, b from +0x08
+#   p_none        .text+0x80  line 50  a, b without range
+#   p_regs        .text+0xa0  line 60  a in ECX, b in EDX from +0x00
+#   p_empty       .text+0xc0  line 70  no parameters, frame size 0
+#   p_frame       .text+0xe0  line 80  no parameters, frame size 32
+---
+PdbStream:
+  Age:             __AGE__
+  Guid:            '__GUID__'
+  Signature:       0
+  Features:        [ VC140 ]
+  Version:         VC70
+DbiStream:
+  VerHeader:       V70
+  Age:             __AGE__
+  MachineType:     Amd64
+  Modules:
+    - Module:          pdb-yaml-prologue.obj
+      ObjFile:         pdb-yaml-prologue.obj
+      SourceFiles:
+        - pdb-yaml-prologue.cpp
+      Subsections:
+        - !FileChecksums
+          Checksums:
+            - FileName:        pdb-yaml-prologue.cpp
+              Kind:            MD5
+              Checksum:        000102030405060708090A0B0C0D0E0F
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     0
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 10, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     32
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 20, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     64
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 30, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     96
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 40, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     128
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 50, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     160
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 60, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     192
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 70, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+        - !Lines
+          CodeSize:        32
+          Flags:           [  ]
+          RelocOffset:     224
+          RelocSegment:    1
+          Blocks:
+            - FileName:        pdb-yaml-prologue.cpp
+              Lines:
+                - { Offset: 0, LineStart: 80, IsStatement: true, EndDelta: 0 }
+              Columns:         []
+      Modi:
+        Signature:       4
+        Records:
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4097
+              Offset: 0
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_same
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 8
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: a }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 0
+              Range: { OffsetStart: 8, ISectStart: 1, Range: 24 }
+              Gaps: []
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: b }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 4
+              Range: { OffsetStart: 8, ISectStart: 1, Range: 24 }
+              Gaps: []
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4099
+              Offset: 32
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_skip_first
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 16
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: a }
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: b }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 4
+              Range: { OffsetStart: 40, ISectStart: 1, Range: 24 }
+              Gaps: []
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: c }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 8
+              Range: { OffsetStart: 40, ISectStart: 1, Range: 24 }
+              Gaps: []
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4099
+              Offset: 64
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_skip_last
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 16
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: a }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 0
+              Range: { OffsetStart: 72, ISectStart: 1, Range: 24 }
+              Gaps: []
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: b }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 4
+              Range: { OffsetStart: 72, ISectStart: 1, Range: 24 }
+              Gaps: []
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: c }
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [  ], VarName: t }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 12
+              Range: { OffsetStart: 64, ISectStart: 1, Range: 32 }
+              Gaps: []
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4097
+              Offset: 96
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_differ
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 8
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: a }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 0
+              Range: { OffsetStart: 96, ISectStart: 1, Range: 32 }
+              Gaps: []
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: b }
+          - Kind:            S_DEFRANGE_FRAMEPOINTER_REL
+            DefRangeFramePointerRelSym:
+              Offset: 4
+              Range: { OffsetStart: 104, ISectStart: 1, Range: 24 }
+              Gaps: []
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4097
+              Offset: 128
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_none
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 8
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: a }
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: b }
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4097
+              Offset: 160
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_regs
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 0
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: a }
+          - Kind:            S_DEFRANGE_REGISTER
+            DefRangeRegisterSym:
+              Register: 18
+              MayHaveNoName: 0
+              Range: { OffsetStart: 160, ISectStart: 1, Range: 32 }
+              Gaps: []
+          - Kind:            S_LOCAL
+            LocalSym: { Type: 116, Flags: [ IsParameter ], VarName: b }
+          - Kind:            S_DEFRANGE_REGISTER
+            DefRangeRegisterSym:
+              Register: 19
+              MayHaveNoName: 0
+              Range: { OffsetStart: 160, ISectStart: 1, Range: 32 }
+              Gaps: []
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4101
+              Offset: 192
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_empty
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 0
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_END
+            ScopeEndSym: {}
+          - Kind:            S_GPROC32
+            ProcSym:
+              PtrParent: 0
+              PtrEnd: 0
+              PtrNext: 0
+              CodeSize: 32
+              DbgStart: 0
+              DbgEnd: 31
+              FunctionType: 4101
+              Offset: 224
+              Segment: 1
+              Flags: [  ]
+              DisplayName: p_frame
+          - Kind:            S_FRAMEPROC
+            FrameProcSym:
+              TotalFrameBytes: 32
+              PaddingFrameBytes: 0
+              OffsetToPadding: 0
+              BytesOfCalleeSavedRegisters: 0
+              OffsetOfExceptionHandler: 0
+              SectionIdOfExceptionHandler: 0
+              Flags: [  ]
+          - Kind:            S_END
+            ScopeEndSym: {}
+TpiStream:
+  Version:         VC80
+  Records:
+    # 0x1000, 0x1001: int (int, int)
+    - Kind:            LF_ARGLIST
+      ArgList: { ArgIndices: [ 116, 116 ] }
+    - Kind:            LF_PROCEDURE
+      Procedure: { ReturnType: 116, CallConv: NearC, Options: [ None ], ParameterCount: 2, ArgumentList: 4096 }
+    # 0x1002, 0x1003: int (int, int, int)
+    - Kind:            LF_ARGLIST
+      ArgList: { ArgIndices: [ 116, 116, 116 ] }
+    - Kind:            LF_PROCEDURE
+      Procedure: { ReturnType: 116, CallConv: NearC, Options: [ None ], ParameterCount: 3, ArgumentList: 4098 }
+    # 0x1004, 0x1005: int (void)
+    - Kind:            LF_ARGLIST
+      ArgList: { ArgIndices: [  ] }
+    - Kind:            LF_PROCEDURE
+      Procedure: { ReturnType: 116, CallConv: NearC, Options: [ None ], ParameterCount: 0, ArgumentList: 4100 }
+IpiStream:
+  Version:         VC80
+  Records:         []
+...

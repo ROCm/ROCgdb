@@ -1374,6 +1374,26 @@ pdb_walk_c13_line_blocks (const pdb_per_objfile *pdb, pdb_module_info *module,
        });
 }
 
+/* Return true if the CodeView line block contains a line record at PC.
+   Cache the addresses of the NUM_LINES records at LINES in PCS on the
+   first lookup.  */
+
+static bool
+pdb_block_has_line_at (pdb_per_objfile *pdb, CV_LineSection line_sect,
+		       const gdb_byte *lines, uint32_t num_lines, CORE_ADDR pc,
+		       std::unordered_set<CORE_ADDR> *pcs)
+{
+  if (pcs->empty ())
+    for (uint32_t i = 0; i < num_lines; i++)
+      {
+	CV_Line line (lines + i * CV_Line::SIZE);
+	pcs->insert (pdb->map_section_offset_to_pc
+		       (line_sect.seci, (uint64_t) line_sect.offs + line.offs));
+      }
+
+  return pcs->count (pc) != 0;
+}
+
 /* Callback body for pdb_walk_c13_line_blocks: queue one file's line rows
    for CU.  Converts the file path for display, opens a subfile, then
    resolves each CV_Line to a PC via the section map and queues a row for
@@ -1389,6 +1409,8 @@ static void
 pdb_record_line_block (pdb_per_objfile *pdb, buildsym_compunit *cu,
 		       const char *filename, CV_LineSection line_sect,
 		       const gdb_byte *lines, uint32_t num_lines,
+		       const std::unordered_map<CORE_ADDR, pdb_prologue_end>
+			 &prologue_ends,
 		       pdb_symbol_lines *sym_lines)
 {
   uint16_t sect = line_sect.seci;
@@ -1399,6 +1421,7 @@ pdb_record_line_block (pdb_per_objfile *pdb, buildsym_compunit *cu,
 
   cu->start_subfile (path.c_str (), path.c_str ());
   subfile *current_subfile = cu->get_current_subfile ();
+  std::unordered_set<CORE_ADDR> block_pcs;
 
   for (uint32_t i = 0; i < num_lines; i++)
     {
@@ -1435,12 +1458,32 @@ pdb_record_line_block (pdb_per_objfile *pdb, buildsym_compunit *cu,
 	 so taking clang-cl's bit at its word would remove them all.  */
       linetable_entry_flags flags = LEF_IS_STMT;
 
+      auto pe = prologue_ends.find (pc);
+
+      /* A procedure that sets up nothing has no prologue to skip, and GDB
+	 must not treat its first statement as one.  */
+      if (pe != prologue_ends.end () && pe->second.pc == pc)
+	flags |= LEF_PROLOGUE_END;
+
       sym_lines->rows.push_back ({ pc, (int) line_num, current_subfile,
-				   flags });
+				   flags, pe != prologue_ends.end () });
 
       /* Remember the file the line at PC counts within, for a symbol that
 	 starts at PC.  First entry wins.  */
       sym_lines->at_pc.emplace (pc, current_subfile);
+
+      /* Add a row at the prologue end (see pdb_prologue_end) with the
+	 entry row's line number and the prologue_end flag.  When the end
+	 was inferred and a CV_Line of this block is at the same address,
+	 keep that record alone: a second row there would give the address
+	 two lines.  */
+      if (pe != prologue_ends.end () && pe->second.pc > pc
+	  && !(pe->second.inferred
+	       && pdb_block_has_line_at (pdb, line_sect, lines, num_lines,
+					 pe->second.pc, &block_pcs)))
+	sym_lines->rows.push_back ({ pe->second.pc, (int) line_num,
+				     current_subfile,
+				     LEF_IS_STMT | LEF_PROLOGUE_END });
     }
 
   /* Close the contribution with an end-of-sequence marker at its end PC, so
@@ -1492,6 +1535,7 @@ pdb_emit_lines (pdb_per_objfile *pdb, buildsym_compunit *cu,
   CORE_ADDR text_off = pdb->objfile->text_section_offset ();
   subfile *last_subfile = nullptr;
   int last_line = 0;
+  bool after_entry = false;
 
   for (const auto &r : rows)
     {
@@ -1501,23 +1545,27 @@ pdb_emit_lines (pdb_per_objfile *pdb, buildsym_compunit *cu,
 	{
 	  cu->record_line (r.subfile, 0, addr, LEF_IS_STMT);
 	  last_subfile = nullptr;
+	  after_entry = false;
 	  continue;
 	}
 
       if (last_subfile != nullptr && last_subfile != r.subfile)
 	cu->record_line (last_subfile, 0, addr, LEF_IS_STMT);
 
-      /* clang-cl writes one CV_Line per source line by default, and one
-	 per expression with -gcolumn-info, so a line can have several
-	 consecutive rows.  Only the first of them is a statement, as in
-	 clang's DWARF.  */
+      /* With -gcolumn-info, clang-cl can emit a CV_Line for each expression
+	 on a source line.  Normally only the first consecutive row of a line
+	 is a statement.  Preserve statement rows at prologue ends and just
+	 after procedure entries so that the prologue and function body can
+	 be distinguished even on a single source line.  */
       linetable_entry_flags flags = r.flags;
-      if (last_subfile == r.subfile && last_line == r.line)
+      if (last_subfile == r.subfile && last_line == r.line && !after_entry
+	  && (flags & LEF_PROLOGUE_END) == 0)
 	flags &= ~LEF_IS_STMT;
 
       cu->record_line (r.subfile, r.line, addr, flags);
       last_subfile = r.subfile;
       last_line = r.line;
+      after_entry = r.entry;
     }
 }
 
@@ -1656,15 +1704,19 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
   pdb_symbol_lines sym_lines;
   if (module->c13_byte_size > 0)
     {
+      std::unordered_map<CORE_ADDR, pdb_prologue_end> prologue_ends;
+      pdb_collect_prologue_ends (pdb, module, stream_buf.data (),
+				 &prologue_ends);
+
       pdb_walk_c13_line_blocks
 	(pdb, module, stream_buf.data (),
-	 [pdb, &cu, &sym_lines] (const char *filename,
-				 CV_LineSection line_sect,
-				 const gdb_byte *lines,
-				 uint32_t num_lines)
+	 [pdb, &cu, &prologue_ends, &sym_lines] (const char *filename,
+						 CV_LineSection line_sect,
+						 const gdb_byte *lines,
+						 uint32_t num_lines)
 	   {
 	     pdb_record_line_block (pdb, &cu, filename, line_sect, lines,
-				    num_lines, &sym_lines);
+				    num_lines, prologue_ends, &sym_lines);
 	   });
 
       pdb_emit_lines (pdb, &cu, &sym_lines);

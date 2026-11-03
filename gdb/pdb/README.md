@@ -326,6 +326,7 @@ stops at a depth of 1000 with an unsupported type.
   A variable the optimizer splits into its members
   (`S_DEFRANGE_SUBFIELD_REGISTER`, or `S_DEFRANGE_REGISTER_REL` with the
   spilled-member flag) shows as optimized out.
+  The line table marks where each function's prologue ends.
   `maintenance info pdb-locations`.
 
 ## Memory Allocations
@@ -387,6 +388,12 @@ is copied.
 
 Expanding a module produces a compilation unit with its line table and block
 tree.  These details are easy to get wrong and are handled here:
+
+- **Where a breakpoint on a function lands.**  Procedures are scanned for the
+  end of their prologue before lines are read, so the line table can mark the
+  entry past the parameter stores.  When the record does not say where the
+  prologue ends, it is inferred from where the parameters become live, or from
+  the frame description for a procedure that sets nothing up.
 - **Line ordering across files.**  Rows are collected and sorted by address
   before being handed over, so a run of lines from one file is closed where
   another file's code begins - which happens whenever a header is inlined.

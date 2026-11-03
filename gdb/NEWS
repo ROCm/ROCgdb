@@ -53,7 +53,8 @@
      names the MSYS2 root directory.
   ** Functions and their prototypes.
   ** Pointer, reference, const, volatile, array and bitfield types.
-  ** Local variables and parameters, with their locations, and lexical blocks.
+  ** Local variables and parameters, with their locations, lexical
+     blocks, and the end of each function's prologue.
 
   GDB reads every module of the PDB when it loads the PDB.
 

@@ -1041,9 +1041,9 @@ extern compunit_symtab *pdb_build_module (pdb_per_objfile *pdb,
    in the module's main source file).
 
    ROWS are the line table entries of the whole module: one per CV_Line
-   that maps to a PC, plus one the reader adds at the end of each code
-   range.  They are sorted by PC and recorded in the compunit once all
-   line blocks are read.  */
+   that maps to a PC, plus those the reader adds at prologue ends and at
+   the end of each code range.  They are sorted by PC and recorded in the
+   compunit once all line blocks are read.  */
 
 struct pdb_symbol_lines
 {
@@ -1072,6 +1072,8 @@ struct pdb_symbol_lines
     int line;
     struct ::subfile *subfile;
     linetable_entry_flags flags;
+    /* The row at a procedure's entry point.  */
+    bool entry = false;
   };
   std::vector<row> rows;
 };
@@ -1087,6 +1089,55 @@ extern void pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 			       pdb_range_pair_vec *func_ranges,
 			       enum language lang,
 			       pdb_symbol_lines *sym_lines);
+
+/* A procedure's prologue end.  CodeView line rows have no prologue_end
+   flag, so the reader adds a row with that flag at this address when it
+   builds the line table.
+
+   The address comes from one of two places:
+
+   - The DbgStart field of the procedure's S_GPROC32 or S_LPROC32: the
+     prologue end as an offset from the procedure's first instruction.
+     Microsoft cl sets it; clang-cl leaves it 0, which means "not given".
+
+   - Otherwise the parameters' location records.  An S_LOCAL with the
+     parameter flag can be followed by S_DEFRANGE_* records.  A ranged
+     location specifies a start (section and offset) and a length in bytes.
+     A full-scope location has no explicit start and does not constrain
+     the prologue end.
+     In unoptimized clang-cl code the first range of every parameter
+     starts at the instruction after the prologue's last store, so all
+     first ranges start at the same address, the prologue end.  In
+     optimized code the parameters usually stay in the registers they are
+     passed in: every first range starts at the procedure's first
+     instruction, which is then the prologue end, and nothing is skipped.
+     Parameters without a usable range, including optimized-out parameters
+     with no location records, do not contribute a start address.
+     When the first ranges
+     start at different addresses, as when optimized code overwrites a
+     parameter before reading it, or when no parameter has a range, the
+     prologue end is unknown.  A procedure without parameters whose
+     S_FRAMEPROC reports no frame ends its prologue at its first
+     instruction.
+
+   PC is the relocated address of the prologue end.  INFERRED is false
+   for an explicit DbgStart and true for an inferred address.  */
+struct pdb_prologue_end
+{
+  CORE_ADDR pc;
+  bool inferred;
+};
+
+/* Find the prologue end of every procedure in the module's symbol stream
+   MODULE_STREAM and store it in OUT.  The key is the procedure's entry,
+   the relocated address of its first instruction; the value is its
+   pdb_prologue_end.  A procedure whose prologue end is unknown, or whose
+   DbgStart lies outside its code, gets no element.  The line table is
+   built from OUT before the symbols are read, so this scans the
+   procedure records separately.  */
+extern void pdb_collect_prologue_ends
+  (pdb_per_objfile *pdb, pdb_module_info *mod_info, gdb_byte *module_stream,
+   std::unordered_map<CORE_ADDR, pdb_prologue_end> *out);
 
 /* Return a module's language from its first S_COMPILE2/S_COMPILE3 record, and
    cache it in the module.  Return C++ when there is no such record or its

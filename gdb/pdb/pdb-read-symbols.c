@@ -1617,6 +1617,26 @@ pdb_module_producer (pdb_per_objfile *pdb, pdb_module_info *mod_info)
   return obstack_strdup (&pdb->objfile->objfile_obstack, ver);
 }
 
+/* Return where the code range begins in an S_DEFRANGE_FRAMEPOINTER_REL,
+   S_DEFRANGE_REGISTER or S_DEFRANGE_REGISTER_REL record of kind TYPE, as
+   an offset in the record's data, or 0 for any other kind.  */
+
+static uint32_t
+pdb_defrange_range_offs (uint16_t type)
+{
+  switch (type)
+    {
+    case S_DEFRANGE_FRAMEPOINTER_REL:
+      return PDB_SYMBOL_DEFRANGE_FPREL_OFFSTART_OFFS;
+    case S_DEFRANGE_REGISTER:
+      return PDB_SYMBOL_DEFRANGE_REG_RANGE_OFFS;
+    case S_DEFRANGE_REGISTER_REL:
+      return PDB_SYMBOL_DEFRANGE_REGREL_RANGE_OFFS;
+    default:
+      return 0;
+    }
+}
+
 /* Return true if TYPE is one of the S_DEFRANGE_* kinds, including those the
    reader does not use.  The records of a local follow its S_LOCAL, and the
    sequence ends at the first record of another kind.  */
@@ -1636,6 +1656,177 @@ pdb_is_defrange_record (uint16_t type)
       return true;
     default:
       return false;
+    }
+}
+
+/* Find a procedure's prologue end from its parameters' location records
+   (see pdb_prologue_end).  Return its section offset, or nothing.
+
+   DATA points just past the procedure record and END past the module's
+   last record; SEG and OFF are the procedure's section and offset.  After
+   the procedure record come its S_FRAMEPROC, then for each parameter an
+   S_LOCAL with the parameter flag followed by its S_DEFRANGE_* records.
+   The scan stops at the first record that is none of these.  An empty
+   frame is an S_FRAMEPROC with frame size 0 and no frame register.
+   A parameter located over the whole scope is readable from the first
+   instruction, so it does not constrain the end.  S_DEFRANGE_SUBFIELD_REGISTER
+   describes a single member.  Its range does not contribute a start
+   address to this inference.
+
+   WANT_RANGE is true from a parameter's S_LOCAL until its first range is
+   seen.  EMPTY_FRAME is true while S_FRAMEPROC has reported an empty frame
+   and no parameter has been seen.  */
+
+static std::optional<uint32_t>
+pdb_infer_prologue_end (gdb_byte *data, const gdb_byte *end, uint16_t seg,
+			uint32_t off)
+{
+  uint32_t common = 0;
+  bool want_range = false;
+  bool empty_frame = false;
+  int located = 0;
+
+  while (data + PDB_RECORD_HDR_SIZE <= end)
+    {
+      auto hdr = pdb_parse_sym_record_hdr (data, end);
+      if (!hdr)
+	return {};
+
+      size_t rec_size = hdr->rec_size ();
+      gdb_byte *rec = data + PDB_RECORD_DATA_OFFS;
+      size_t body = rec_size - PDB_RECORD_DATA_OFFS;
+      uint32_t range_offs = pdb_defrange_range_offs (hdr->type);
+
+      if (range_offs != 0)
+	{
+	  /* Only the first range of each parameter marks where it starts
+	     being readable; later ones continue an already-counted one.  */
+	  if (want_range)
+	    {
+	      if (body < range_offs + CV_RANGE_CBRANGE_OFFS + 2
+		  || read_u16 (rec + range_offs + CV_RANGE_ISECT_OFFS) != seg)
+		return {};
+
+	      uint32_t start = read_u32 (rec + range_offs
+					 + CV_RANGE_OFF_START_OFFS);
+	      if (located != 0 && start != common)
+		return {};
+
+	      common = start;
+	      located++;
+	      want_range = false;
+	    }
+	}
+      else if (hdr->type == S_LOCAL)
+	{
+	  if (body < PDB_SYMBOL_LOCAL_NAME_OFFS)
+	    return {};
+	  if ((read_u16 (rec + PDB_SYMBOL_LOCAL_FLAGS_OFFS)
+	       & CV_LVARFLAG_IS_PARAM) == 0)
+	    break;
+	  want_range = true;
+	  empty_frame = false;
+	}
+      else if (hdr->type == S_FRAMEPROC)
+	{
+	  if (body < PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS + 4)
+	    return {};
+
+	  uint32_t frame_size
+	    = read_u32 (rec + PDB_SYMBOL_FRAMEPROC_FRAME_SIZE_OFFS);
+	  uint32_t fp_flags = read_u32 (rec + PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS);
+
+	  empty_frame
+	    = (frame_size == 0
+	       && ((fp_flags >> PDB_FRAMEPROC_LOCAL_BP_SHIFT)
+		   & PDB_FRAMEPROC_BP_MASK) == 0
+	       && ((fp_flags >> PDB_FRAMEPROC_PARAM_BP_SHIFT)
+		   & PDB_FRAMEPROC_BP_MASK) == 0);
+	}
+      else if (hdr->type == S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE)
+	want_range = false;
+      else if (!pdb_is_defrange_record (hdr->type))
+	break;
+
+      data += rec_size;
+    }
+
+  if (located != 0)
+    return common;
+  if (empty_frame && !want_range)
+    return off;
+
+  return {};
+}
+
+/* See pdb-internal.h.  */
+
+void
+pdb_collect_prologue_ends (pdb_per_objfile *pdb, pdb_module_info *mod_info,
+			   gdb_byte *module_stream,
+			   std::unordered_map<CORE_ADDR,
+					      pdb_prologue_end> *out)
+{
+  gdb_byte *data = module_stream + PDB_MODULE_SYMBOLS_OFFS;
+  const gdb_byte *end = module_stream + mod_info->sym_byte_size;
+
+  while (data + PDB_RECORD_HDR_SIZE <= end)
+    {
+      auto hdr = pdb_parse_sym_record_hdr (data, end);
+      if (!hdr)
+	break;
+
+      size_t rec_size = hdr->rec_size ();
+      gdb_byte *rec = data + PDB_RECORD_DATA_OFFS;
+      size_t body = rec_size - PDB_RECORD_DATA_OFFS;
+
+      switch (hdr->type)
+	{
+	case S_GPROC32:
+	case S_LPROC32:
+	case S_GPROC32_ID:
+	case S_LPROC32_ID:
+	  if (pdb_sym_body_valid (hdr->type, rec, body))
+	    {
+	      uint32_t dbg_start
+		= read_u32 (rec + PDB_SYMBOL_FUNC_DBGSTART_OFFS);
+	      uint32_t code_size
+		= read_u32 (rec + PDB_SYMBOL_FUNC_CODE_SIZE_OFFS);
+	      uint32_t off = read_u32 (rec + PDB_SYMBOL_FUNC_SECTION_OFFS_OFFS);
+	      uint16_t seg = read_u16 (rec + PDB_SYMBOL_FUNC_SECTION_NUM_OFFS);
+	      bool inferred = false;
+
+	      /* clang-cl leaves DbgStart 0 for most procedures; cl sets it.
+		 Without it, find the end from the parameters' ranges.  */
+	      if (dbg_start == 0)
+		{
+		  auto at = pdb_infer_prologue_end (data + rec_size, end, seg,
+						    off);
+		  if (at.has_value () && *at >= off)
+		    {
+		      dbg_start = *at - off;
+		      inferred = true;
+		    }
+		}
+
+	      if ((inferred ? dbg_start < code_size
+			    : (dbg_start != 0 && dbg_start < code_size))
+		  && (uint64_t) off + dbg_start <= UINT32_MAX)
+		{
+		  CORE_ADDR start = pdb->map_section_offset_to_pc (seg, off);
+		  CORE_ADDR after
+		    = pdb->map_section_offset_to_pc (seg, off + dbg_start);
+		  if (start != 0 && after != 0)
+		    out->emplace (start, pdb_prologue_end { after, inferred });
+		}
+	    }
+	  break;
+
+	default:
+	  break;
+	}
+
+      data += rec_size;
     }
 }
 
@@ -2470,6 +2661,22 @@ defrange_regrel_body (uint16_t cv_reg, int32_t frame_offset, uint16_t section,
   return body;
 }
 
+/* Return the body of an S_DEFRANGE_SUBFIELD_REGISTER record whose
+   offParent field is PARENT, for a member in CV_REG over the range of
+   LENGTH bytes at SECTION:OFFSET.  */
+
+static gdb::byte_vector
+defrange_subfield_reg_body (uint16_t cv_reg, uint32_t parent,
+			    uint16_t section, uint32_t offset, uint16_t length)
+{
+  gdb::byte_vector body;
+  append_u16 (body, cv_reg);
+  append_u16 (body, 0);
+  put_u32 (body, body.size (), parent);
+  append_range (body, section, offset, length);
+  return body;
+}
+
 /* Return the body of an S_DEFRANGE_FRAMEPOINTER_REL record for the location
    FRAME_OFFSET from the frame register over the range of LENGTH bytes at
    SECTION:OFFSET.  */
@@ -2636,6 +2843,131 @@ test_loclist_select ()
 	      && gapped);
   SELF_CHECK (pdb_loclist_select (&baton, 0x140001100, &gapped) == full
 	      && !gapped);
+}
+
+/* Test the prologue end of a procedure.  Check pdb_infer_prologue_end on
+   the records that follow a procedure: parameters whose first ranges agree
+   or differ, a parameter without a range, an empty frame, a range in
+   another section, a register-relative first range, a parameter located
+   over the whole scope or only by member records, and records cut
+   short.  Check that pdb_collect_prologue_ends does not wrap a DbgStart
+   that passes the end of the 32-bit section offsets.  */
+
+static void
+test_prologue_ends ()
+{
+  struct record
+  {
+    uint16_t kind;
+    gdb::byte_vector body;
+  };
+
+  auto infer = [] (const std::vector<record> &records)
+    {
+      gdb::byte_vector data;
+      for (const record &rec : records)
+	{
+	  append_u16 (data, rec.body.size () + 2);
+	  append_u16 (data, rec.kind);
+	  data.insert (data.end (), rec.body.begin (), rec.body.end ());
+	}
+      return pdb_infer_prologue_end (data.data (), data.data () + data.size (),
+				     1, 0x100);
+    };
+  auto param = [] (const char *name)
+    {
+      return record { S_LOCAL, local_body (name, CV_LVARFLAG_IS_PARAM) };
+    };
+  auto range = [] (uint32_t start, uint16_t section = 1)
+    {
+      return record { S_DEFRANGE_REGISTER,
+		      defrange_reg_body (328, section, start, 0x10) };
+    };
+  auto frame = [] (uint32_t size)
+    {
+      return record { S_FRAMEPROC, frameproc_body (size, 0) };
+    };
+
+  /* Check parameters whose first ranges agree; later ranges do not count.  */
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108), param ("b"),
+		       range (0x108) }) == 0x108u);
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108),
+		       range (0x200), param ("b"), range (0x108) }) == 0x108u);
+
+  /* Check parameters whose first ranges differ, and no parameter with a
+     range.  */
+  SELF_CHECK (!infer ({ frame (0x20), param ("a"), range (0x108),
+			param ("b"), range (0x10c) }).has_value ());
+  SELF_CHECK (!infer ({ frame (0x20), param ("a") }).has_value ());
+  SELF_CHECK (!infer ({ frame (0x20) }).has_value ());
+
+  /* Check a parameter without a range, followed by one with.  */
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), param ("b"),
+		       range (0x108) }) == 0x108u);
+
+  /* Check an empty frame: the procedure's own offset when it has no
+     parameter, a parameter's range when it has one, and no answer when its
+     parameter has none.  */
+  SELF_CHECK (infer ({ frame (0) }) == 0x100u);
+  SELF_CHECK (infer ({ frame (0), param ("a"), range (0x108) }) == 0x108u);
+  SELF_CHECK (!infer ({ frame (0), param ("a") }).has_value ());
+
+  /* Check a range in another section, and a register-relative first range.  */
+  SELF_CHECK (!infer ({ frame (0x20), param ("a"),
+			range (0x108, 2) }).has_value ());
+  SELF_CHECK (infer ({ frame (0x20), param ("a"),
+		       { S_DEFRANGE_REGISTER_REL,
+			 defrange_regrel_body (335, 8, 1, 0x108, 0x10) } })
+	      == 0x108u);
+
+  /* Check that a parameter located over the whole scope, or only by the
+     records of its members, does not end the scan: the parameters after
+     it still count.  */
+  record full_scope { S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE,
+		      gdb::byte_vector (4, 0) };
+  record member { S_DEFRANGE_SUBFIELD_REGISTER,
+		  defrange_subfield_reg_body (328, 0, 1, 0x100, 0x10) };
+  for (const record &middle : { full_scope, member })
+    {
+      SELF_CHECK (!infer ({ frame (0x20), param ("a"), range (0x108),
+			    param ("b"), middle, param ("c"),
+			    range (0x10c) }).has_value ());
+      SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108),
+			   param ("b"), middle, param ("c"),
+			   range (0x108) }) == 0x108u);
+    }
+
+  /* Check that a local that is no parameter ends the scan, and that a
+     record cut short gives no answer.  */
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108),
+		       { S_LOCAL, local_body ("v") }, param ("b"),
+		       range (0x10c) }) == 0x108u);
+  SELF_CHECK (!infer ({ frame (0x20),
+			{ S_LOCAL, gdb::byte_vector (3, 0) } }).has_value ());
+
+  /* Check that DbgStart added to the procedure's offset does not wrap.  A
+     procedure at the end of the offsets whose DbgStart would wrap to a
+     low offset gets no prologue end; an ordinary one gets its own.  */
+  test_pdb pdb_file;
+  pdb_file.streams.resize (5);
+  pdb_file.build ();
+  test_module_reader r (pdb_file, 1);
+  if (r.pdb == nullptr)
+    return;
+
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("wraps", 0xfffffff0, 0x40, 0x20));
+  m.symbol (S_END, {});
+  m.symbol (S_GPROC32, proc_body ("fits", 0x10, 0x40, 0x20));
+  m.symbol (S_END, {});
+  pdb_module_info info;
+  gdb::byte_vector stream = m.stream (&info);
+  std::unordered_map<CORE_ADDR, pdb_prologue_end> ends;
+  pdb_collect_prologue_ends (r.pdb, &info, stream.data (), &ends);
+  SELF_CHECK (ends.size () == 1);
+  auto fits = ends.find (0x140001010);
+  SELF_CHECK (fits != ends.end () && fits->second.pc == 0x140001030
+	      && !fits->second.inferred);
 }
 
 /* Return the body of an S_BLOCK32 record for an unnamed block of SIZE bytes
@@ -3150,6 +3482,8 @@ INIT_GDB_FILE (pdb_read_symbols)
 			    pdb::selftests::test_gsi_hash_header);
   selftests::register_test ("pdb-loclist-select",
 			    pdb::selftests::test_loclist_select);
+  selftests::register_test ("pdb-prologue-ends",
+			    pdb::selftests::test_prologue_ends);
   selftests::register_test ("pdb-scopes",
 			    pdb::selftests::test_scopes);
   selftests::register_test ("pdb-defrange-parse",
