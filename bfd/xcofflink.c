@@ -1533,7 +1533,7 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
 	  if (auxlin.x_sym.x_fcnary.x_fcn.x_lnnoptr != 0)
 	    {
 	      asection *enclosing;
-	      bfd_signed_vma linoff;
+	      bfd_size_type linoff;
 
 	      enclosing = xcoff_section_data (abfd, csect)->enclosing;
 	      if (enclosing == NULL)
@@ -1547,8 +1547,10 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
 		}
 	      linoff = (auxlin.x_sym.x_fcnary.x_fcn.x_lnnoptr
 			- enclosing->line_filepos);
-	      /* Explicit cast to bfd_signed_vma for compiler.  */
-	      if (linoff < (bfd_signed_vma) (enclosing->lineno_count * linesz))
+	      /* A negative difference wraps to a large unsigned value,
+		 which the upper-bound check rejects.  */
+	      if (linoff < enclosing->lineno_count * linesz
+		  && linoff % linesz == 0)
 		{
 		  struct internal_lineno lin;
 		  bfd_byte *linpstart;
@@ -1583,6 +1585,15 @@ xcoff_link_add_symbols (bfd *abfd, struct bfd_link_info *info)
 			csect->line_filepos =
 			  auxlin.x_sym.x_fcnary.x_fcn.x_lnnoptr;
 		    }
+		}
+	      else
+		{
+		  _bfd_error_handler
+		    /* xgettext:c-format */
+		    (_("%pB: `%s' has invalid line number offset"),
+		     abfd, name);
+		  bfd_set_error (bfd_error_bad_value);
+		  goto error_return;
 		}
 	    }
 	}
@@ -5725,7 +5736,7 @@ xcoff_link_input_bfd (struct xcoff_final_link_info *flinfo,
 		    {
 		      asection *enclosing;
 		      unsigned int enc_count;
-		      bfd_signed_vma linoff;
+		      bfd_size_type linoff;
 		      struct internal_lineno lin;
 		      bfd_byte *linp;
 		      bfd_byte *linpend;
@@ -5738,10 +5749,10 @@ xcoff_link_input_bfd (struct xcoff_final_link_info *flinfo,
 		      o = *csectpp;
 		      enclosing = xcoff_section_data (abfd, o)->enclosing;
 		      enc_count = xcoff_section_data (abfd, o)->lineno_count;
+		      amt = linesz * enc_count;
 		      if (oline != enclosing)
 			{
 			  pos = enclosing->line_filepos;
-			  amt = linesz * enc_count;
 			  if (bfd_seek (input_bfd, pos, SEEK_SET) != 0
 			      || (bfd_read (flinfo->linenos, amt, input_bfd)
 				  != amt))
@@ -5749,10 +5760,22 @@ xcoff_link_input_bfd (struct xcoff_final_link_info *flinfo,
 			  oline = enclosing;
 			}
 
-		      /* Copy across the first entry, adjusting its
-			 symbol index.  */
+		      /* Copy across the first record, adjusting its
+			 symbol index.  Check that the first record lies
+			 within the table.  Check that all *lineno_counts
+			 records lie within the table.  */
 		      linoff = (aux.x_sym.x_fcnary.x_fcn.x_lnnoptr
 				- enclosing->line_filepos);
+		      if (linoff >= amt
+			  || linoff % linesz != 0
+			  || *lineno_counts > (amt - linoff) / linesz)
+			{
+			  _bfd_error_handler
+			    /* xgettext:c-format */
+			    (_("%pB: invalid line number offset"), input_bfd);
+			  bfd_set_error (bfd_error_bad_value);
+			  return false;
+			}
 		      linp = flinfo->linenos + linoff;
 		      bfd_coff_swap_lineno_in (input_bfd, linp, &lin);
 		      lin.l_addr.l_symndx = *indexp;

@@ -124,6 +124,29 @@ proc expect_clean_rejection { ld opts obj bin what } {
     file delete -force $bin
 }
 
+# Link OBJ and require LD to reject it cleanly.  The link must exit with
+# status 1, print "invalid line number offset", and leave no output file
+# named by BIN.  Crash output fails the test.
+proc expect_lineno_rejection { ld opts obj bin what } {
+    file delete -force $bin
+    set result [run_ld_capture $ld $opts $obj $bin]
+    set status [lindex $result 0]
+    set out [lindex $result 1]
+    if { $status == 1
+	 && ![file exists $bin]
+	 && ! [crashed $out]
+	 && [string match "*invalid line number offset*" $out] } {
+	pass "XCOFF lineno $what: rejected cleanly"
+    } else {
+	set state [expr {[file exists $bin] ? "exists" : "absent"}]
+	fail "XCOFF lineno $what: LD must exit with status 1, print no crash\
+	      output, and leave no output file.  Got status $status, output\
+	      file $state: $out"
+    }
+    file delete -force $bin
+    file delete -force $obj
+}
+
 proc xcoff_aux_test {} {
     global ld tmpdir
 
@@ -366,6 +389,111 @@ proc xcoff_aux_test {} {
     expect_clean_rejection $ld "$emul -e 0 -u gdata" $bad_ar_overrun \
 	"$tmpdir/xcoff-aux-ar-overrun" \
 	"archive member inflated overrun, 238 slots past table end (.file n_numaux = 255)"
+
+    # Line-number offset tests.  The seed is a valid 216-byte XCOFF32
+    # input with one line-numbered function.
+    #   Header: magic 0x01df, 2 sections (.text, .text2), f_nsyms = 5,
+    #           f_symptr = 126 (0x007e).
+    #   Section 1 (.text): s_size = 4, s_scnptr = 100, s_lnnoptr = 104,
+    #           s_nlnno = 3.  The big-endian u32 s_lnnoptr sits at byte
+    #           offset 48, so byte 51 holds its least-significant byte.
+    #   Section 2 (.text2): s_size = 4, s_scnptr = 122, s_lnnoptr = 104,
+    #           s_nlnno = 0.  The section has no line-number records.
+    #   Symbols:
+    #     Slot 0..1: '.dummy' (class 107 C_HIDEXT, numaux 1) in .text
+    #     Slot 2..4: '.func'  (class 2 C_EXT, numaux 2) in .text.  The
+    #                function aux at slot 3 holds x_lnnoptr = 104.
+    #   The line-number table at byte offset 104 holds three 6-byte
+    #   records.  The first record is (symndx 2, line 0).
+    #   .text encloses .func.  Each test changes only the s_lnnoptr of
+    #   .text, so linoff = 104 - s_lnnoptr.
+    set lineno_hex {
+	01df0002000000000000007e00000005000000002e7465787400000000000000
+	000000000000000400000064000000000000006800000003000000202e746578
+	743200000000000000000000000000040000007a000000000000006800000000
+	0000002000000000000000020000000000100005000000140006000000002e64
+	756d6d79000000000000000100006b0100000000000000000000010500000000
+	00002e66756e6300000000000000000100200202000000000000000000000068
+	000000050000000000040000000000000100000000000000
+    }
+
+    regsub -all {\s+} $lineno_hex "" clean_lineno_hex
+    set lineno_seed "$tmpdir/xcoff-lineno-seed.o"
+    set f [open $lineno_seed "wb"]
+    fconfigure $f -translation binary
+    puts -nonewline $f [binary format H* $clean_lineno_hex]
+    close $f
+
+    if { [file size $lineno_seed] != 216 } {
+	unresolved "XCOFF lineno test: seed size is [file size $lineno_seed]\
+		    bytes, not 216"
+	file delete -force $lineno_seed
+	return
+    }
+
+    # 8. Positive control: the unmutated seed links without error.
+    set lineno_ctrl_bin "$tmpdir/xcoff-lineno-control"
+    file delete -force $lineno_ctrl_bin
+    set result [run_ld_capture $ld "$emul -e .func" $lineno_seed \
+		  $lineno_ctrl_bin]
+    set status [lindex $result 0]
+    set out [lindex $result 1]
+    if { $status != 0 || [crashed $out] || ![file exists $lineno_ctrl_bin] } {
+	fail "XCOFF lineno positive control: the unmutated input did not link\
+	      cleanly (status $status): $out"
+	file delete -force $lineno_ctrl_bin $lineno_seed
+	return
+    }
+    pass "XCOFF lineno positive control: unmutated object links cleanly"
+    file delete -force $lineno_ctrl_bin
+
+    # 9. Negative offset: s_lnnoptr = 110 gives linoff = 104 - 110 = -6.
+    # The patched linker computes linoff as an unsigned value, so the
+    # difference wraps to a large value and the upper-bound check rejects
+    # it.  On an unpatched linker, Pass 1 reads the first record before
+    # the start of the enclosing table.  The read is a
+    # heap-buffer-overflow.
+    set bad_lineno_neg "$tmpdir/xcoff-lineno-neg.o"
+    if { [catch {mutate_byte $lineno_seed $bad_lineno_neg 51 110} err] } {
+	fail "XCOFF lineno negative offset: mutation failed: $err"
+	file delete -force $lineno_seed $bad_lineno_neg
+	return
+    }
+    expect_lineno_rejection $ld "$emul -e .func" $bad_lineno_neg \
+	"$tmpdir/xcoff-lineno-neg" \
+	"negative line-number offset (linoff = -6)"
+
+    # 10. Inflated offset: s_lnnoptr = 0 gives linoff = 104, which is past
+    # the 18-byte table.  An unpatched linker skips the function in Pass 1.
+    # The function then has no line numbers, and the link exits with
+    # status 0.
+    set bad_lineno_inf "$tmpdir/xcoff-lineno-inf.o"
+    if { [catch {mutate_byte $lineno_seed $bad_lineno_inf 51 0} err] } {
+	fail "XCOFF lineno inflated offset: mutation failed: $err"
+	file delete -force $lineno_seed $bad_lineno_inf
+	return
+    }
+    expect_lineno_rejection $ld "$emul -e .func" $bad_lineno_inf \
+	"$tmpdir/xcoff-lineno-inf" \
+	"inflated line-number offset (linoff = 104 > table size)"
+
+    # 11. Misaligned offset: s_lnnoptr = 101 gives linoff = 3.  The value 3
+    # is not a multiple of the 6-byte record size.  s_lnnoptr = 101 also
+    # moves the start of the table the linker reads, so buffer byte 3 is
+    # file byte 104.  On an unpatched linker, Pass 1 reads the record at
+    # buffer byte 3 first.  Its scan then reads the records at buffer bytes
+    # 9 and 15.  The record at buffer byte 15 occupies buffer bytes 15 to
+    # 20.  Buffer bytes 18 to 20 lie past the 18-byte table.
+    set bad_lineno_mis "$tmpdir/xcoff-lineno-mis.o"
+    if { [catch {mutate_byte $lineno_seed $bad_lineno_mis 51 101} err] } {
+	fail "XCOFF lineno misaligned offset: mutation failed: $err"
+	file delete -force $lineno_seed $bad_lineno_mis
+	return
+    }
+    expect_lineno_rejection $ld "$emul -e .func" $bad_lineno_mis \
+	"$tmpdir/xcoff-lineno-mis" \
+	"misaligned line-number offset (linoff = 3)"
+    file delete -force $lineno_seed
 
 }
 
