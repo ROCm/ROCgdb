@@ -133,6 +133,9 @@ maintenance info pdb-psi [path=PDB-PATH]
   PDB, the records of its global symbol record stream, and its public
   symbol index.
 
+maintenance info pdb-gsi [path=PDB-PATH]
+  Print the hash records of the global symbol index of a loaded PDB.
+
 * Changed commands
 
 set stop-on-solib-events on|off

@@ -329,6 +329,8 @@ inline constexpr auto NAMES_STREAM_MIN_SIZE = 12;
 inline constexpr auto DBI_HDR_SIGNATURE_OFFS = 0;
 /* Age (4 bytes).  */
 inline constexpr auto DBI_HDR_AGE_OFFS = 8;
+/* Global Symbol Stream Index (2 bytes).  */
+inline constexpr auto DBI_HDR_GSI_STREAM_OFFS = 12;
 /* Public Symbol Stream Index (2 bytes).  */
 inline constexpr auto DBI_HDR_PSGSI_STREAM_OFFS = 16;
 /* Symbol Record Stream (2 bytes).  */
@@ -866,6 +868,8 @@ struct pdb_per_objfile
   uint32_t dbi_age = 0;
   /* Symbol record stream number from DBI header.  */
   uint16_t sym_record_stream = 0;
+  /* Global Symbol Information stream index.  */
+  uint16_t gsi_stream = 0;
   /* Public Symbol Information stream index.  */
   uint16_t psgsi_stream = 0;
 
@@ -1408,19 +1412,49 @@ inline constexpr auto CV_TM_NPTR128 = 7;
 
 /* Global Symbol Streams.
 
-   The DBI header references the streams of the global symbol
-   infrastructure.  Two of them are read here:
+   The DBI header references three stream indices that together form
+   the global symbol infrastructure:
 
    1. Symbol Records Stream: index at DBI_HDR_SYM_RECORD_STREAM_OFFS.
-      Array of symbol records that the PSGSI stream references.
+      Array of symbol records that GSI and PSGSI streams reference.
       Layout of each symbol record matches the layout of CodeView symbol
       records in module streams:
 	  uint16_t reclen    : length of data after this field
 	  uint16_t rectype   : CodeView record type
 	  uint8_t  data[]    : record-type-specific payload
-   2. PSGSI stream (DBI_HDR_PSGSI_STREAM_OFFS): Public Symbol Index
+   2. Global Symbol Index (GSI stream) - its index is in the DBI header.
+      GSI is a hash table that maps the symbol name to the location in the
+      module symbol records where the symbol is fully described.
+      Contains mostly S_PROCREF / S_LPROCREF / S_DATAREF records
+      (which are cross-references pointing into module streams),
+      plus S_UDT, S_CONSTANT, etc.  Layout:
+	GSI Header (GSIHashHdr in microsoft-pdb gsi.h):
+	  uint32_t VerSignature  (0)  always 0xFFFFFFFF
+	  uint32_t VerHdr        (4)  always 0xeffe0000 + 19990810
+	  uint32_t cbHr          (8)  byte count of hash records
+	  uint32_t cbBuckets     (12) byte count of bucket data
+	HashRecord[cbHr/8]:
+	  uint32_t Off   (0)  1-based byte offset into SymRecordStream
+	  uint32_t CRef  (4)  reference count (vestigial, always 1)
+	Bucket data (cbBuckets bytes):
+	  uint32_t bitmap[ceil(4097/32)]: one bit per bucket
+	  uint32_t offsets[popcount(bitmap)]: compressed array,
+	    one byte-offset-into-HR-array per present bucket
+
+      Name lookup algorithm:
+	1. Hash the name with hashStringV1 (XOR 4-byte LE chunks,
+	   fold remainder, apply bit mixing), then mod 4097.
+	2. Check bitmap[hash/32] bit (hash%32).  If unset, miss.
+	3. Count set bits before that position (rank query) to get
+	   the index into the compressed offsets[] array.
+	4. offsets[rank] gives the byte offset into the HR array.
+	   Walk contiguous HashRecords from that point; re-hash each
+	   record's symbol name and stop when the bucket changes.
+	5. strcmp the name to find an exact match.
+
+   3. PSGSI stream (DBI_HDR_PSGSI_STREAM_OFFS): Public Symbol Index
       Indexes the publicly exported symbols (S_PUB32 only).
-      Embeds a GSI hash table after a metadata header.
+      Embeds a complete GSI hash table after a metadata header.
       Layout (byte offsets from stream start):
 
 	Offset 0-27: PublicsStreamHeader (28 bytes = PSGSI_HDR_SIZE):
@@ -1434,15 +1468,9 @@ inline constexpr auto CV_TM_NPTR128 = 7;
 	  24-27: uint32_t NumSections;    number of sections
 
 	Offset 28+: GSI Hash Data (SymHash bytes):
-	  GSI Header (GSIHashHdr in microsoft-pdb gsi.h):
-	    uint32_t VerSignature  (0)  always 0xFFFFFFFF
-	    uint32_t VerHdr        (4)  always 0xeffe0000 + 19990810
-	    uint32_t cbHr          (8)  byte count of hash records
-	    uint32_t cbBuckets     (12) byte count of bucket data
-	  HashRecord[cbHr/8]:
-	    uint32_t Off   (0)  1-based byte offset into SymRecordStream
-	    uint32_t CRef  (4)  reference count (vestigial, always 1)
-	  Bucket data (cbBuckets bytes).
+	  GSI Header (see GSI).
+	  HashRecord[] (see GSI):
+	  Bucket data (see GSI):
 
 	Offset 28 + SymHash+: Address map (AddrMap bytes)
 	  uint32_t AddrMap[]             (sorted address-order indices)
@@ -1680,6 +1708,11 @@ inline constexpr auto PDB_RECORD_HDR_SIZE = 4;
 inline constexpr auto PDB_SYMBOL_FUNC_NAME_OFFS = 35;
 inline constexpr auto PDB_SYMBOL_VAR_NAME_OFFS = 10;
 inline constexpr auto PDB_SYMBOL_UDT_NAME_OFFS = 4;
+/* S_CONSTANT: the numeric leaf follows the type index; the name follows
+   the leaf.  */
+inline constexpr auto PDB_SYMBOL_CONST_VALUE_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_REF_MOD_INDEX_OFFS = 8;
+inline constexpr auto PDB_SYMBOL_REF_NAME_OFFS = 10;
 
 /* CodeView type and id leaf kinds.  */
 

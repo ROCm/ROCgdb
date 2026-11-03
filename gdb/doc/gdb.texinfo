@@ -21261,11 +21261,8 @@ With @samp{pc=@var{addr}}, the location that applies at the run-time
 address that the expression @var{addr} gives.
 
 @kindex maint info pdb-symbols
-@item maint info pdb-symbols @r{[}path=@var{pdb-path}@r{]} @r{[}modi=@var{n}@r{]} @r{[}stream=sym@r{|}psi@r{]}
-The CodeView symbol records of the module streams.  With
-@samp{stream=sym}, the records of the global symbol record stream, and
-with @samp{stream=psi}, the public symbol index, as the two commands
-below print them.
+@item maint info pdb-symbols @r{[}path=@var{pdb-path}@r{]} @r{[}modi=@var{n}@r{]}
+The CodeView symbol records of the module streams.
 
 @kindex maint info pdb-sym-records
 @item maint info pdb-sym-records @r{[}path=@var{pdb-path}@r{]}
@@ -21274,6 +21271,10 @@ The records of the global symbol record stream.
 @kindex maint info pdb-psi
 @item maint info pdb-psi @r{[}path=@var{pdb-path}@r{]}
 The hash records and address map of the public symbol index (PSGSI).
+
+@kindex maint info pdb-gsi
+@item maint info pdb-gsi @r{[}path=@var{pdb-path}@r{]}
+The hash records of the global symbol index (GSI).
 
 @kindex set always-read-ctf @r{[}on@r{|}off@r{]}
 @kindex show always-read-ctf

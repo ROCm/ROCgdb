@@ -228,6 +228,7 @@ argument, a PDB that is not loaded or a module that is not there is an error.
 | `maintenance info pdb-lines`       | C13 line info: section:offset ranges and line mappings    |
 | `maintenance info pdb-symbols`     | Raw CodeView symbol records from module streams           |
 | `maintenance info pdb-sym-records` | Records from the global Symbol Record Stream              |
+| `maintenance info pdb-gsi`         | GSI (Global Symbol Index) hash table dump                 |
 | `maintenance info pdb-psi`         | PSGSI (Public Symbol Index) hash table dump, address map  |
 | `maintenance info pdb-locations`   | Variable location batons (ranges, register/offset, gaps); |
 |                                    | optional `modi=N`, `symbol=NAME` and `pc=ADDR` filters    |

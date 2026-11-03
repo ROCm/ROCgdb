@@ -1,0 +1,112 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# The `maintenance info pdb-*` dump commands, run against a module carrying
+# source files, an MD5 checksum table, a line table, a representative symbol
+# mix, and a publics stream.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+set testfile pdb-yaml-infocmd
+standard_testfile
+
+set exe ${binfile}.exe
+
+if {[pdb_prepare_yaml $testfile $exe] != 0} {
+    return
+}
+
+clean_restart [file tail $exe]
+disable_pdb_symbol_server
+match_max 131072
+
+gdb_test "maintenance info pdb-loaded-files" \
+    ".*pdb-yaml-stub\\.pdb.*" \
+    "pdb-loaded-files names the loaded PDB"
+
+set re ".*Mod 0000 \\|\[^\r\n\]*pdb-yaml-infocmd\\.obj.*"
+append re "debug stream: \[0-9\]+, # files: 2.*"
+gdb_test "maintenance info pdb-modules" $re \
+    "pdb-modules reports the module, its stream and file count"
+
+set re ".*Mod 0000 \\|\[^\r\n\]*pdb-yaml-infocmd\\.obj.*"
+append re "symbol bytes: $decimal, C11 bytes: $decimal, C13 bytes: $decimal.*"
+gdb_test "maintenance info pdb-modules" $re \
+    "pdb-modules reports the module's stream sizes"
+
+set msf_re "MSF: block size $decimal, $decimal blocks, "
+append msf_re "directory $decimal bytes, block map at block $decimal"
+set info_re "PDB info: version $decimal, signature $hex, "
+append info_re "age $decimal, GUID \[0-9A-F-\]+"
+set dbi_re ".*DBI: global symbols stream $decimal, "
+append dbi_re "public symbols stream $decimal, symbol records stream $decimal"
+gdb_test "maintenance info pdb-streams" \
+    [multi_line \
+	 $msf_re \
+	 $info_re \
+	 "Named streams:" \
+	 ".*  /names -> stream $decimal" \
+	 $dbi_re \
+	 "Streams: $decimal" \
+	 "  0: \[^\r\n\]+" \
+	 ".*"] \
+    "pdb-streams reports the MSF layout"
+
+gdb_test "maintenance info pdb-streams blocks=on" \
+    ".*  1: $decimal bytes\r\n     blocks: $decimal.*" \
+    "pdb-streams blocks=on lists stream blocks"
+
+set re ".*Mod 0000 \\|\[^\r\n\]*pdb-yaml-infocmd\\.obj"
+append re ".*- pdb-yaml-infocmd\\.cpp.*- pdb-yaml-infocmd\\.h.*"
+gdb_test "maintenance info pdb-files modi=0" $re \
+    "pdb-files lists both source files of the module"
+
+set re ".*\\\[MD5: \[0-9a-f\]{32}\\\] pdb-yaml-infocmd\\.cpp"
+append re ".*\\\[MD5: \[0-9a-f\]{32}\\\] pdb-yaml-infocmd\\.h.*"
+gdb_test "maintenance info pdb-files-c13 modi=0" $re \
+    "pdb-files-c13 lists the C13 checksum of each file"
+
+set re ".*pdb-yaml-infocmd\\.cpp.*0001:00000000-00000020, "
+append re "line/addr entries = 3.*10 00000000\[^\r\n\]*11 00000008"
+append re "\[^\r\n\]*12 00000010.*"
+gdb_test "maintenance info pdb-lines modi=0" $re \
+    "pdb-lines reports the line/address pairs"
+
+set re ".*S_GPROC32\[^\r\n\]*\\.text:00000000-0000001F \\\[sz:32\\\] "
+append re "ti=\[0-9a-f\]+\[^\r\n\]*.add_values.*"
+gdb_test "maintenance info pdb-symbols modi=0" $re \
+    "pdb-symbols decodes S_GPROC32"
+
+gdb_test "maintenance info pdb-symbols modi=0" \
+    ".*S_LPROC32\[^\r\n\]*\\.text:00000020-0000004F \\\[sz:48\\\] ti=\[0-9a-f\]+\[^\r\n\]*.static_helper.*" \
+    "pdb-symbols decodes S_LPROC32"
+
+gdb_test "maintenance info pdb-psi" \
+    ".*PSGSI stream \[0-9\]+: sym_hash_size=\[0-9\]+ addr_map_size=\[0-9\]+.*GSI header: sig:0xFFFFFFFF ver:0xF12F091A hr_bytes:\[0-9\]+ bucket_bytes:\[0-9\]+.*" \
+    "pdb-psi reports the publics hash stream header"
+
+set re ".*2 hash records:.*S_PUB32\[^\r\n\]*.add_values"
+append re ".*S_PUB32\[^\r\n\]*.g_counter.*"
+gdb_test "maintenance info pdb-psi" $re \
+    "pdb-psi lists both public symbols"
+
+gdb_test "maintenance info pdb-psi" \
+    ".*Address map: 2 entries \\(sorted by symbol address\\).*" \
+    "pdb-psi reports the publics address map"

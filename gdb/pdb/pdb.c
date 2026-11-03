@@ -797,8 +797,9 @@ pdb_print_streams (const pdb_per_objfile *pdb, bool blocks)
 	gdb_printf ("  %s -> stream %u\n", e.name, e.stream_idx);
     }
 
-  gdb_printf ("DBI: public symbols stream %u, symbol records stream %u\n",
-	      pdb->psgsi_stream, pdb->sym_record_stream);
+  gdb_printf ("DBI: global symbols stream %u, public symbols stream %u,"
+	      " symbol records stream %u\n",
+	      pdb->gsi_stream, pdb->psgsi_stream, pdb->sym_record_stream);
 
   gdb_printf ("Streams: %zu\n", pdb->streams.size ());
   for (size_t i = 0; i < pdb->streams.size (); i++)
@@ -993,6 +994,7 @@ pdb_read_dbi_stream (pdb_per_objfile *pdb)
     pdb_error ("DBI module info (%u bytes) overflows the stream",
 	       mod_info_size);
   pdb->dbi_age = read_u32 (dbi_hdr + DBI_HDR_AGE_OFFS);
+  pdb->gsi_stream = read_u16 (dbi_hdr + DBI_HDR_GSI_STREAM_OFFS);
   pdb->psgsi_stream = read_u16 (dbi_hdr + DBI_HDR_PSGSI_STREAM_OFFS);
   pdb->sym_record_stream = read_u16 (dbi_hdr + DBI_HDR_SYM_RECORD_STREAM_OFFS);
 

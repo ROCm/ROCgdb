@@ -32,18 +32,21 @@
 #include "block.h"
 #include "pdb/pdb-internal.h"
 #include "frame.h"
+#include "inferior.h"
 #include "target.h"
 #include "value.h"
 #include "top.h"
 #include "gdbarch.h"
 #include "gdbcore.h"
 #include "event-top.h"
+#include "symfile.h"
 #include "gdbsupport/scoped_restore.h"
 
 #include <string.h>
 #include <string>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <chrono>
 #include "gdbsupport/selftest.h"
 
@@ -121,7 +124,10 @@ public:
   /* CodeView record handlers.  */
   void handle_func_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_pub_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_var_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_local_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_const_sym (gdb_byte *rec_data, uint16_t rectype,
+			 uint16_t reclen);
   void handle_block_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_thunk_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_scope_end_sym (gdb_byte *rec_data, uint16_t rectype);
@@ -130,6 +136,8 @@ public:
   void handle_defrange_reg (gdb_byte *rec_data, uint16_t reclen);
   void handle_defrange_fprel (gdb_byte *rec_data, uint16_t reclen);
   void handle_defrange_fprel_fullscope (gdb_byte *rec_data);
+  void handle_procref_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_dataref_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_frameproc_sym (gdb_byte *rec_data);
 
   /* End the current S_LOCAL/S_DEFRANGE sequence.  */
@@ -190,10 +198,13 @@ inline constexpr auto PDB_SYMBOL_FUNC_FLAGS_OFFS = 34;
 inline constexpr uint8_t CV_PFLAG_NEVER = 0x08;
 
 /* S_GDATA32 / S_LDATA32 - Global/local data/variable [cvinfo.h: DATASYM32]
+   S_GTHREAD32 / S_LTHREAD32 - Thread-local variable [cvinfo.h: THREADSYM32]
        uint32_t typind      TPI type index
        uint32_t offset      offset within section
        uint16_t segment     section number
-       char     name[]  */
+       char     name[]
+   A thread-local variable's section is the image's .tls template, and its
+   offset is also its offset in each thread's copy of that template.  */
 inline constexpr auto PDB_SYMBOL_VAR_TYPE_OFFS = 0;
 inline constexpr auto PDB_SYMBOL_VAR_SECTION_OFFS_OFFS = 4;
 inline constexpr auto PDB_SYMBOL_VAR_SECTION_NUM_OFFS = 8;
@@ -237,6 +248,12 @@ inline constexpr auto PDB_SYMBOL_BLOCK_SECTION_OFFS_OFFS = 12;
 inline constexpr auto PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS = 16;
 inline constexpr auto PDB_SYMBOL_BLOCK_NAME_OFFS = 18;
 
+/*   S_CONSTANT - Constant value.  [cvinfo.h: CONSTSYM]
+       uint32_t typind      TPI type index
+       uint16_t value       numeric leaf containing value
+       char     name[]  */
+inline constexpr auto PDB_SYMBOL_CONST_TYPE_OFFS = 0;
+
 /*  S_FRAMEPROC - Frame procedure info [cvinfo.h: FRAMEPROCSYM]
        uint32_t cbFrame        count of bytes of total frame of procedure
        uint32_t cbPad          count of bytes of padding in the frame
@@ -271,6 +288,13 @@ inline constexpr auto PDB_SYMBOL_THUNK_SECTION_OFFS_OFFS = 12;
 inline constexpr auto PDB_SYMBOL_THUNK_SECTION_NUM_OFFS = 16;
 inline constexpr auto PDB_SYMBOL_THUNK_CODE_SIZE_OFFS = 18;
 inline constexpr auto PDB_SYMBOL_THUNK_NAME_OFFS = 21;
+
+/*  S_PROCREF / S_LPROCREF / S_DATAREF - Symbol reference [cvinfo.h: REFSYM2]
+       uint32_t sumName     checksum of symbol name
+       uint32_t ibSym       symbol offset in module stream
+       uint16_t imod        module index
+       char     name[]  */
+inline constexpr auto PDB_SYMBOL_REF_SYM_OFFSET_OFFS = 4;
 
 /*  S_DEFRANGE_REGISTER - S_LOCAL reg location [cvinfo.h: DEFRANGESYMREGISTER]
        uint16_t reg        CV register ID
@@ -975,6 +999,34 @@ private:
   uint32_t m_id = 0;
 };
 
+/* S_GDATA32 / S_LDATA32 / S_GTHREAD32 / S_LTHREAD32.  */
+struct pdb_var_sym final : pdb_sym
+{
+  pdb_var_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+	       buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    set_type (PDB_SYMBOL_VAR_TYPE_OFFS);
+    m_sect_offs = read_u32 (rec_data + PDB_SYMBOL_VAR_SECTION_OFFS_OFFS);
+    m_sect_num = read_u16 (rec_data + PDB_SYMBOL_VAR_SECTION_NUM_OFFS);
+    set_name (PDB_SYMBOL_VAR_NAME_OFFS);
+  }
+
+  void dump ()
+  {
+    auto tn = type_name ();
+    auto sect_name = pdb->get_section_name (m_sect_num);
+    gdb_printf ("  %s:%08X ti=%04X", sect_name, m_sect_offs, type_index);
+    if (!tn.empty ())
+      gdb_printf (" (%s)", tn.c_str ());
+    dump_name (raw_name);
+  }
+
+private:
+  uint32_t m_sect_offs;
+  uint16_t m_sect_num;
+};
+
 /* S_PUB32: public symbol (name + address, no type info).  */
 struct pdb_pub_sym final : pdb_sym
 {
@@ -1040,6 +1092,52 @@ struct pdb_local_sym final : pdb_sym
       gdb_printf (" (%s)", tn.c_str ());
     gdb_printf (" flags=%04X `%s`\n", flags, name);
   }
+};
+
+/* S_CONSTANT: compile-time constant value.  */
+struct pdb_constant_sym final : pdb_sym
+{
+  pdb_constant_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		    buildsym_compunit *cu, uint16_t reclen)
+    : pdb_sym (rec_data, rectype, pdb, cu),
+      m_reclen (reclen)
+  {
+    set_type (PDB_SYMBOL_CONST_TYPE_OFFS);
+
+    /* RECLEN counts the 2-byte record kind before the body.  */
+    uint32_t body = m_reclen >= 2 ? m_reclen - 2 : 0;
+    uint32_t max_len = body > PDB_SYMBOL_CONST_VALUE_OFFS
+			 ? body - PDB_SYMBOL_CONST_VALUE_OFFS
+			 : 0;
+    uint32_t consumed = pdb_cv_read_numeric (rec_data
+					       + PDB_SYMBOL_CONST_VALUE_OFFS,
+					     max_len, &m_value);
+    const char *value_name
+      = (consumed > 0
+	 ? pdb_extract_string (rec_data + PDB_SYMBOL_CONST_VALUE_OFFS
+				 + consumed, rec_data + body)
+	 : nullptr);
+    if (value_name != nullptr)
+      raw_name = value_name;
+    else
+      pdb_complaint ("truncated S_CONSTANT record");
+    name = (value_name != nullptr
+	    ? pdb_canonical_name (pdb, value_name) : "");
+  }
+
+  void dump ()
+  {
+    auto tn = type_name ();
+    gdb_printf ("  ti=%04X", type_index);
+    if (!tn.empty ())
+      gdb_printf (" (%s)", tn.c_str ());
+    gdb_printf (" val=%" PRIu64, m_value);
+    dump_name (raw_name);
+  }
+
+private:
+  uint64_t m_value = 0;
+  uint16_t m_reclen;
 };
 
 /* S_BLOCK32.  */
@@ -1369,6 +1467,35 @@ private:
   int32_t m_fp_offset;
 };
 
+/* S_PROCREF / S_LPROCREF: reference to a procedure in a module stream.  */
+struct pdb_procref_sym : pdb_sym
+{
+  pdb_procref_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb)
+    : pdb_sym (rec_data, rectype, pdb)
+  {
+    m_sym_offset = read_u32 (rec_data + PDB_SYMBOL_REF_SYM_OFFSET_OFFS);
+    m_mod_index = read_u16 (rec_data + PDB_SYMBOL_REF_MOD_INDEX_OFFS);
+    set_name (PDB_SYMBOL_REF_NAME_OFFS);
+  }
+
+  void dump ()
+  {
+    gdb_printf ("  mod=%u/%u", m_mod_index, m_sym_offset);
+    dump_name (raw_name);
+  }
+
+private:
+  uint32_t m_sym_offset;
+  uint16_t m_mod_index;
+};
+
+/* S_DATAREF: reference to a data symbol in a module stream.
+   Layout matches S_PROCREF, so this reuses pdb_procref_sym parsing.  */
+struct pdb_dataref_sym final : pdb_procref_sym
+{
+  using pdb_procref_sym::pdb_procref_sym;
+};
+
 /* Handle S_GPROC32 / S_LPROC32 / S_GPROC32_ID / S_LPROC32_ID, whose body
    pdb_sym_body_valid has checked.  Opens a scope; the matching S_END will
    close it.  */
@@ -1436,6 +1563,15 @@ pdb_sym_parser::handle_pub_sym (gdb_byte *rec_data, uint16_t rectype)
   sym.dump ();
 }
 
+/* Handle S_GDATA32 / S_LDATA32 / S_GTHREAD32 / S_LTHREAD32.  */
+
+void
+pdb_sym_parser::handle_var_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_var_sym sym (rec_data, rectype, m_pdb, m_cu);
+  sym.dump ();
+}
+
 /* Handle S_LOCAL.  Updates m_last_local so subsequent
    S_DEFRANGE* records can add location entries to the symbol's baton.
    Allocates the baton with entries=nullptr; DEFRANGE handlers fill it in.  */
@@ -1483,6 +1619,16 @@ pdb_sym_parser::handle_local_sym (gdb_byte *rec_data, uint16_t rectype)
   gdb_sym->set_loc_class_index (pdb_loclist_index);
   add_symbol_to_list (gdb_sym, m_cu->get_local_symbols ());
   m_last_local = gdb_sym;
+}
+
+/* Handle S_CONSTANT: compile-time constant.  */
+
+void
+pdb_sym_parser::handle_const_sym (gdb_byte *rec_data, uint16_t rectype,
+				  uint16_t reclen)
+{
+  pdb_constant_sym sym (rec_data, rectype, m_pdb, m_cu, reclen);
+  sym.dump ();
 }
 
 /* Handle S_BLOCK32.
@@ -1669,6 +1815,28 @@ pdb_sym_parser::handle_defrange_fprel_fullscope (gdb_byte *rec_data)
     }
 
   sym.create_gdb_sym (m_last_local, frame_regnum_for (m_last_local));
+}
+
+/* Handle S_PROCREF / S_LPROCREF.  */
+
+void
+pdb_sym_parser::handle_procref_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_procref_sym rsym (rec_data, rectype, m_pdb);
+
+  if (flags & PDB_DUMP_SYM)
+    rsym.dump ();
+}
+
+/* Handle S_DATAREF.  */
+
+void
+pdb_sym_parser::handle_dataref_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_dataref_sym rsym (rec_data, rectype, m_pdb);
+
+  if (flags & PDB_DUMP_SYM)
+    rsym.dump ();
 }
 
 /* S_FRAMEPROC: set the frame registers of the procedure being read.  A
@@ -1941,6 +2109,8 @@ pdb_sym_min_body_size (uint16_t rectype)
       return PDB_SYMBOL_PUB_NAME_OFFS + 1;
     case S_GDATA32:
     case S_LDATA32:
+    case S_GTHREAD32:
+    case S_LTHREAD32:
       return PDB_SYMBOL_VAR_NAME_OFFS + 1;
     case S_LOCAL:
       return PDB_SYMBOL_LOCAL_NAME_OFFS + 1;
@@ -1950,6 +2120,9 @@ pdb_sym_min_body_size (uint16_t rectype)
       return PDB_SYMBOL_THUNK_NAME_OFFS + 1;
     case S_FRAMEPROC:
       return PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS + 4;
+    case S_CONSTANT:
+      /* The type index and the smallest numeric leaf.  */
+      return PDB_SYMBOL_CONST_VALUE_OFFS + 2;
     case S_DEFRANGE_REGISTER:
       return PDB_SYMBOL_DEFRANGE_REG_GAPS_OFFS;
     case S_DEFRANGE_REGISTER_REL:
@@ -1958,6 +2131,10 @@ pdb_sym_min_body_size (uint16_t rectype)
       return PDB_SYMBOL_DEFRANGE_FPREL_GAPS_OFFS;
     case S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE:
       return PDB_SYMBOL_DEFRANGE_FPREL_FULLSCOPE_OFFSET_OFFS + 4;
+    case S_PROCREF:
+    case S_LPROCREF:
+    case S_DATAREF:
+      return PDB_SYMBOL_REF_NAME_OFFS + 1;
     case S_OBJNAME:
       return PDB_SYMBOL_OBJNAME_NAME_OFFS + 1;
     case S_BPREL32:
@@ -1995,9 +2172,14 @@ pdb_sym_has_trailing_name (uint16_t rectype)
     case S_PUB32:
     case S_GDATA32:
     case S_LDATA32:
+    case S_GTHREAD32:
+    case S_LTHREAD32:
     case S_LOCAL:
     case S_BLOCK32:
     case S_THUNK32:
+    case S_PROCREF:
+    case S_LPROCREF:
+    case S_DATAREF:
     case S_OBJNAME:
     case S_BPREL32:
     case S_LMANDATA:
@@ -2725,6 +2907,22 @@ pdb_dump_parse_record (pdb_per_objfile *pdb, gdb_byte *rec_data,
     {
     case S_PUB32:
       parser.handle_pub_sym (rec_data, rectype);
+      break;
+    case S_PROCREF:
+    case S_LPROCREF:
+      parser.handle_procref_sym (rec_data, rectype);
+      break;
+    case S_DATAREF:
+      parser.handle_dataref_sym (rec_data, rectype);
+      break;
+    case S_CONSTANT:
+      parser.handle_const_sym (rec_data, rectype, reclen);
+      break;
+    case S_GDATA32:
+    case S_LDATA32:
+    case S_GTHREAD32:
+    case S_LTHREAD32:
+      parser.handle_var_sym (rec_data, rectype);
       break;
     default:
       gdb_printf ("  {unsupported}\n");
@@ -3813,8 +4011,9 @@ test_symbols_command ()
       SELF_CHECK (strcmp (pdb->get_section_name (2), "(unknown)") == 0);
 
       SELF_CHECK (error_of ([&] { command_output ("maint info pdb-symbols"
-						   + path + " stream=bogus"); })
-		  == "Unknown stream 'bogus'; use sym or psi.");
+						   + path + " stream=sym"); })
+		  == "Unknown argument \"stream=sym\"; the arguments are "
+		     "path=, modi=.");
       SELF_CHECK (error_of ([&] { command_output ("maint info pdb-symbols"
 						   + path + " modi=1"); })
 		  == "Module index 1 out of range: the last module is 0.");
@@ -4139,6 +4338,7 @@ test_sym_body_valid ()
     S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE,
     S_OBJNAME, S_BPREL32, S_LMANDATA, S_GMANDATA, S_SECTION, S_EXPORT,
     S_COFFGROUP, S_FILESTATIC, S_COBOLUDT,
+    S_CONSTANT, S_DATAREF, S_GTHREAD32, S_LTHREAD32, S_PROCREF, S_LPROCREF,
   };
 
   for (uint16_t kind : kinds)

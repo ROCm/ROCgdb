@@ -58,6 +58,11 @@ gdb_test "info functions func" \
 gdb_test "ptype vfunc" "type = int \\(int, \\.\\.\\.\\)" \
     "variadic marker is not a parameter"
 
+# The other streams have commands of their own.
+gdb_test "maintenance info pdb-symbols stream=sym" \
+    "Unknown argument \"stream=sym\"; the arguments are path=, modi=\\." \
+    "pdb-symbols takes no stream argument"
+
 # An _ID procedure's type index names an IPI record, and that record names
 # the signature.  The same value read in the TPI is an argument list.
 gdb_test "ptype idfunc" "type = int \\(void\\)" \

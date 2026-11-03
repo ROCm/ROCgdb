@@ -13,14 +13,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-# The raw module-symbol dump, checked against records whose bytes are known
-# exactly because they were authored rather than compiled.  Every other test
-# of this command reads a compiled fixture, where the record set is whatever
-# the compiler chose to emit.
-#
-# The dump is the first thing consulted when a symbol looks wrong, so it has
-# to report the record kind, its type index and its name for each record --
-# including the ones the reader deliberately does not turn into symbols.
+# Test "maint info pdb-symbols" on records written in YAML, whose bytes are
+# known exactly.  Check that the module is named with its records under it,
+# and that each record's line shows what the record holds.  The selftest
+# pdb-symbols-command checks the form of each kind of line, and
+# pdb-yaml-globals.exp tests "maint info pdb-gsi", whose fixture has a
+# globals stream injected after yaml2pdb (README.md section 3.4).
 
 load_lib lib-pdb.exp
 
