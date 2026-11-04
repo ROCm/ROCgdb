@@ -37162,10 +37162,10 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
       value = A64_OPID_d5080000_at_SYSREG_AT_Rt;
       break;
     case A64_OPID_d52b7760_gcsss2_Rt:
-      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
+      value = A64_OPID_d5280000_gicr_Rd_GICR;
       break;
     case A64_OPID_d52b7720_gcspopm_Rt:
-      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
+      value = A64_OPID_d5280000_gicr_Rd_GICR;
       break;
     case A64_OPID_d503227f_gcsb_BARRIER_GCSB:
       value = A64_OPID_d503201f_hint_UIMM7;
@@ -37543,10 +37543,10 @@ aarch64_find_next_opcode (const aarch64_opcode *opcode)
       value = A64_OPID_d5080000_gic_GIC_Rd;
       break;
     case A64_OPID_d5080000_gic_GIC_Rd:
-      value = A64_OPID_d5080000_gicr_Rd_GICR;
-      break;
-    case A64_OPID_d5080000_gicr_Rd_GICR:
       value = A64_OPID_d508001f_gsb_GSB;
+      break;
+    case A64_OPID_d5280000_gicr_Rd_GICR:
+      value = A64_OPID_d5280000_sysl_Rt_UIMM3_OP1_CRn_CRm_UIMM3_OP2;
       break;
     case A64_OPID_d508001f_gsb_GSB:
       value = A64_OPID_d5080000_plbi_SYSREG_PLBI_Rt_SYS;

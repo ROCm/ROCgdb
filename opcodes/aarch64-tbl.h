@@ -7797,7 +7797,7 @@ const struct aarch64_opcode aarch64_opcode_table[] =
 
   /* Generalised Interrupt Controller v5 instructions.  */
   GCIE_INSN ("gic", 0xd5080000, 0xfff80000, OP2 (GIC, Rd), QL_SRC_X, F_ALIAS),
-  GCIE_INSN ("gicr", 0xd5080000, 0xfff80000, OP2 (Rd, GICR), QL_DST_X, F_ALIAS),
+  GCIE_INSN ("gicr", 0xd5280000, 0xfff80000, OP2 (Rd, GICR), QL_DST_X, F_ALIAS),
   GCIE_INSN ("gsb", 0xd508001f, 0xfff8001f, OP1 (GSB), QL_IMM_NIL, F_ALIAS),
 
   /* SME TMOP instructions.  */
