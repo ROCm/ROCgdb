@@ -800,23 +800,23 @@ linux_enable_btrace (ptid_t ptid, const struct btrace_config *conf)
     }
 }
 
-/* Disable BTS tracing.  */
+/* See linux-btrace.h.  */
 
-static void
-linux_disable_bts (struct linux_btrace_target_info *tinfo)
+linux_btrace_target_info::~linux_btrace_target_info ()
 {
-  munmap ((void *) tinfo->header, tinfo->pev.size + PAGE_SIZE);
-  close (tinfo->file);
-}
+  switch (conf.format)
+    {
+    case BTRACE_FORMAT_BTS:
+      munmap ((void *) header, pev.size + PAGE_SIZE);
+      close (file);
+      return;
 
-/* Disable Intel Processor Trace tracing.  */
-
-static void
-linux_disable_pt (struct linux_btrace_target_info *tinfo)
-{
-  munmap ((void *) tinfo->pev.mem, tinfo->pev.size);
-  munmap ((void *) tinfo->header, PAGE_SIZE);
-  close (tinfo->file);
+    case BTRACE_FORMAT_PT:
+      munmap ((void *) pev.mem, pev.size);
+      munmap ((void *) header, PAGE_SIZE);
+      close (file);
+      return;
+    }
 }
 
 /* See linux-btrace.h.  */
@@ -833,12 +833,7 @@ linux_disable_btrace (struct btrace_target_info *gtinfo)
       return BTRACE_ERR_NOT_SUPPORTED;
 
     case BTRACE_FORMAT_BTS:
-      linux_disable_bts (tinfo);
-      delete tinfo;
-      return BTRACE_ERR_NONE;
-
     case BTRACE_FORMAT_PT:
-      linux_disable_pt (tinfo);
       delete tinfo;
       return BTRACE_ERR_NONE;
     }
