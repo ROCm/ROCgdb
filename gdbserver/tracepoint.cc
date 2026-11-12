@@ -1098,6 +1098,15 @@ IP_AGENT_EXPORT_VAR int traceframes_created;
 
 #ifndef IN_PROCESS_AGENT
 
+/* Return true if TSV is a builtin; false otherwise.  */
+
+static bool
+tsv_is_builtin (const struct trace_state_variable *tsv)
+{
+  gdb_assert (tsv != nullptr);
+  return tsv->getter != nullptr;
+}
+
 /* Read-only regions are address ranges whose contents don't change,
    and so can be read from target memory even while looking at a trace
    frame.  Without these, disassembly for instance will likely fail,
@@ -2270,7 +2279,7 @@ cmd_qtinit (char *packet)
   while (tsv != nullptr)
     {
       trace_debug ("Looking at var %d", tsv->number);
-      if (tsv->getter == nullptr)
+      if (!tsv_is_builtin (tsv))
 	{
 	  struct trace_state_variable *next = tsv->next;
 	  if (prev != nullptr)
@@ -2278,6 +2287,11 @@ cmd_qtinit (char *packet)
 	  else
 	    trace_state_variables = next;
 	  trace_debug ("Deleting var %d", tsv->number);
+
+	  /* Trace state variables without a getter originated from the
+	     debugger client; the name is heap allocated, and should be
+	     freed now.  */
+	  xfree (tsv->name);
 	  free (tsv);
 	  tsv = next;
 	}
@@ -2697,6 +2711,36 @@ cmd_qtdv (char *own_buf)
   varname[nbytes] = '\0';
 
   struct trace_state_variable *tsv = create_trace_state_variable (num, 1);
+
+  /* If the getter is set then this is a builtin trace state variable, and
+     should not be overridden by the debug client.  However, GDB will upload
+     the target's builtin variables at connection time, and then send them
+     back to the target when starting a trace run.  Accept the debug client
+     redeclaring a builtin unchanged, but reject any attempt to change
+     it.  */
+  if (tsv_is_builtin (tsv))
+    {
+      /* The name of a builtin is always set before the getter is set.  */
+      gdb_assert (tsv->name != nullptr);
+
+      /* If the client is re-sending this builtin with its builtin flag set
+	 and the same name then accept it without updating anything.
+	 Otherwise the client is trying to change the name of this builtin,
+	 or stop this being a builtin, neither of which are allowed.  */
+      if (builtin != 0 && strcmp (varname, tsv->name) == 0)
+	write_ok (own_buf);
+      else
+	write_enn (own_buf);
+
+      xfree (varname);
+      return;
+    }
+
+  /* If NUM is a pre-existing variable then tsv->name will already be set.
+     Additionally, as the getter is NULL, the name is heap allocated and
+     should be freed now to avoid leaking.  */
+  xfree (tsv->name);
+
   tsv->initial_value = (LONGEST) val;
   tsv->name = varname;
 
@@ -5927,7 +5971,7 @@ download_trace_state_variables (void)
 
       /* TSV's with a getter have been initialized equally in both the
 	 inferior and GDBserver.  Skip them.  */
-      if (tsv->getter != NULL)
+      if (tsv_is_builtin (tsv))
 	continue;
 
       target_tsv = *tsv;
@@ -5970,7 +6014,7 @@ download_trace_state_variables (void)
 				       name_addr);
 	}
 
-      gdb_assert (tsv->getter == NULL);
+      gdb_assert (!tsv_is_builtin (tsv));
     }
 
   if (prev_ptr != 0)
