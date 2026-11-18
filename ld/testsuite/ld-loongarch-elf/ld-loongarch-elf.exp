@@ -19,8 +19,33 @@
 # MA 02110-1301, USA.
 #
 
+proc run_eh_frame_discard_test {} {
+  global as
+  global ld
+  global srcdir
+  global subdir
+  global runtests
+
+  set testname "eh-frame-discard"
+  if ![runtest_file_p $runtests $testname] then {
+    return
+  }
+
+  if { ![ld_assemble $as "$srcdir/$subdir/$testname.s" \
+			 tmpdir/$testname.o]
+      || ![ld_link $ld tmpdir/$testname-r.o \
+		   "tmpdir/$testname.o -r --gc-sections -e main"]
+      || ![ld_link $ld tmpdir/$testname.exe \
+		   "tmpdir/$testname-r.o --gc-sections -e main"] } {
+    fail $testname
+  } else {
+    pass $testname
+  }
+}
+
 if [istarget loongarch*-*-*] {
   run_dump_test "dtprel"
+  run_eh_frame_discard_test
 }
 
 if [istarget "loongarch64-*-*"] {
