@@ -6101,6 +6101,73 @@ _bfd_riscv_jvt_mark (bfd *abfd, asection *sec,
   return true;
 }
 
+/* Set on an output section that the linker script places right after the
+   output section before it, so that it moves when that one shrinks.  */
+#define riscv_os_follows_prev(sec) ((sec)->sec_flg1)
+
+/* Called by the linker before relaxing, for each output section SEC that
+   follows the output section before it in the linker script.  */
+
+void
+bfd_elfNN_riscv_set_os_follows_prev (asection *sec)
+{
+  riscv_os_follows_prev (sec) = 1;
+}
+
+/* Return true if output section TO follows FROM with only alignment
+   padding between them, so that TO moves when FROM shrinks.  Each output
+   section after FROM must follow the one before it in the linker script,
+   or two sections placed independently may happen to be adjacent.  Use
+   the sizes from the last sizing pass, which match the current VMAs of
+   the sections not yet sized in this pass.  */
+
+static bool
+riscv_relax_os_follows (asection *from, asection *to)
+{
+  bfd_vma end = from->vma + from->rawsize;
+  asection *o;
+
+  for (o = from->next; o != NULL; o = o->next)
+    {
+      if ((o->flags & SEC_ALLOC) == 0)
+	continue;
+      if (!riscv_os_follows_prev (o)
+	  || o->vma != align_power (end, o->alignment_power))
+	return false;
+      if (o == to)
+	return true;
+      end = o->vma + o->rawsize;
+    }
+  return false;
+}
+
+/* Return how much the distance from PC in SEC to SYMVAL in SYM_SEC can
+   still grow as later relaxations delete bytes.  This is zero within one
+   output section, or when the later output section follows the earlier
+   one.  Otherwise the later one may sit at a fixed address, so bytes
+   deleted before PC in its output section move PC away from a later
+   target, and bytes deleted before the symbol in its output section move
+   the target away from an earlier PC.  SYMVAL includes ADDEND, which
+   relaxation does not adjust, so only the symbol moves.  */
+
+static bfd_vma
+riscv_relax_xsec_growth (asection *sec, bfd_vma pc,
+			 asection *sym_sec, bfd_vma symval, bfd_vma addend)
+{
+  asection *os = sec->output_section;
+  asection *sym_os = sym_sec->output_section;
+  bfd_vma sym = symval - addend;
+
+  if (sym_os == os)
+    return 0;
+  if (symval >= pc)
+    return riscv_relax_os_follows (os, sym_os) ? 0 : pc - os->vma;
+  if (bfd_is_abs_section (sym_os) || bfd_is_und_section (sym_os)
+      || riscv_relax_os_follows (sym_os, os))
+    return 0;
+  return sym > sym_os->vma ? sym - sym_os->vma : 0;
+}
+
 /* Relax AUIPC + JALR into JAL.  */
 
 static bool
@@ -6125,12 +6192,18 @@ _bfd_riscv_relax_call (bfd *abfd, asection *sec, asection *sym_sec,
   /* If the call crosses section boundaries, an alignment directive could
      cause the PC-relative offset to later increase, so we need to add in the
      max alignment of any section inclusive from the call to the target.
-     Otherwise, we only need to use the alignment of the current section.  */
+     Otherwise, we only need to use the alignment of the current section.
+     Deleted bytes can also move the call away from a target in another
+     output section (PR 35029).  */
   if (VALID_JTYPE_IMM (foff))
     {
       if (sym_sec->output_section == sec->output_section
 	  && sym_sec->output_section != bfd_abs_section_ptr)
 	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
+      else
+	max_alignment += riscv_relax_xsec_growth (sec, symval - foff,
+						  sym_sec, symval,
+						  rel->r_addend);
       foff += ((bfd_signed_vma) foff < 0 ? -max_alignment : max_alignment);
     }
 
@@ -6215,12 +6288,18 @@ _bfd_riscv_relax_jal (bfd *abfd, asection *sec, asection *sym_sec,
   /* If the jump crosses section boundaries, an alignment directive could
      cause the PC-relative offset to later increase, so we need to add in the
      max alignment of any section inclusive from the jump to the target.
-     Otherwise, we only need to use the alignment of the current section.  */
+     Otherwise, we only need to use the alignment of the current section.
+     Deleted bytes can also move the jump away from a target in another
+     output section (PR 35029).  */
   if (VALID_CJTYPE_IMM (foff))
     {
       if (sym_sec->output_section == sec->output_section
 	  && sym_sec->output_section != bfd_abs_section_ptr)
 	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
+      else
+	max_alignment += riscv_relax_xsec_growth (sec, symval - foff,
+						  sym_sec, symval,
+						  rel->r_addend);
       foff += ((bfd_signed_vma) foff < 0 ? -max_alignment : max_alignment);
     }
 
