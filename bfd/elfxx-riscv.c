@@ -2346,6 +2346,13 @@ riscv_parse_check_conflicts (riscv_parse_subset_t *rps)
 	(_("zcmp' is incompatible with `d' and `c', or `zcd' extension"));
       no_conflict = false;
     }
+  if (riscv_subset_supports (rps, "zcmt")
+      && riscv_subset_supports (rps, "zcd"))
+    {
+      rps->error_handler
+	(_("`zcmt' conflicts with the `c+d'/`zcd' extension"));
+      no_conflict = false;
+    }
   if (riscv_lookup_subset (rps->subset_list, "zcf", &subset)
       && xlen > 32)
     {
@@ -4037,12 +4044,31 @@ riscv_merge_attributes (bfd *ibfd, struct bfd_link_info *info,
   if (bfd_get_section_by_name (ibfd, sec_name) == NULL)
     return true;
 
-  if (!elf_known_obj_attributes_proc (obfd)[0].i)
+  in_attr = elf_known_obj_attributes_proc (ibfd);
+  out_attr = elf_known_obj_attributes_proc (obfd);
+
+  /* The first architecture string is copied without merging.  Check it
+     too, since it may come from an assembler that accepted conflicts.  */
+  if (in_attr[Tag_RISCV_arch].s && !out_attr[Tag_RISCV_arch].s)
+    {
+      unsigned int xlen;
+      riscv_subset_list_t subsets = { 0 };
+      riscv_parse_subset_t rps = {
+	.subset_list = &subsets,
+	.error_handler = _bfd_error_handler,
+	.xlen = &xlen
+      };
+      bool valid = riscv_parse_subset (&rps, in_attr[Tag_RISCV_arch].s);
+
+      riscv_release_subset_list (&subsets);
+      if (!valid)
+	return false;
+    }
+
+  if (!out_attr[0].i)
     {
       /* This is the first object.  Copy the attributes.  */
       _bfd_elf_copy_obj_attributes (ibfd, obfd);
-
-      out_attr = elf_known_obj_attributes_proc (obfd);
 
       /* Use the Tag_null value to indicate the attributes have been
 	 initialized.  */
@@ -4091,9 +4117,6 @@ riscv_merge_attributes (bfd *ibfd, struct bfd_link_info *info,
 
       return result;
     }
-
-  in_attr = elf_known_obj_attributes_proc (ibfd);
-  out_attr = elf_known_obj_attributes_proc (obfd);
 
   for (i = LEAST_KNOWN_OBJ_ATTRIBUTE; i < NUM_KNOWN_OBJ_ATTRIBUTES; i++)
     {
