@@ -375,13 +375,21 @@
     { "vbroadcasti32x8",	{ XM, Mymm }, PREFIX_DATA },
     { "vbroadcasti64x4",	{ XM, Mymm }, PREFIX_DATA },
   },
-  /* EVEX_W_0F385C_X86_64 */
+  /* EVEX_W_0F385E_X86_64_L_2_P_0 */
   {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F385C_X86_64_W_0) },
+    { "top4buud",	{ TMM, Ux, Vex }, 0 },
   },
-  /* EVEX_W_0F385E_X86_64 */
+  /* EVEX_W_0F385E_X86_64_L_2_P_1 */
   {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F385E_X86_64_W_0) },
+    { "top4bsud",	{ TMM, Ux, Vex }, 0 },
+  },
+  /* EVEX_W_0F385E_X86_64_L_2_P_2 */
+  {
+    { "top4busd",	{ TMM, Ux, Vex }, 0 },
+  },
+  /* EVEX_W_0F385E_X86_64_L_2_P_3 */
+  {
+    { "top4bssd",	{ TMM, Ux, Vex }, 0 },
   },
   /* EVEX_W_0F386D_X86_64 */
   {
@@ -495,14 +503,6 @@
   /* EVEX_W_0F3A77_X86_64 */
   {
     { EVEX_LEN_TABLE (EVEX_LEN_0F3A77_X86_64_W_0) },
-  },
-  /* EVEX_W_0F3A8D_X86_64 */
-  {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F3A8D_X86_64_W_0) },
-  },
-  /* EVEX_W_0F3A8F_X86_64 */
-  {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F3A8F_X86_64_W_0) },
   },
   /* EVEX_W_0F3ADC */
   {

@@ -396,9 +396,9 @@ static const struct dis386 evex_table[][256] = {
     { VEX_W_TABLE (EVEX_W_0F3859) },
     { EVEX_LEN_TABLE (EVEX_LEN_0F385A) },
     { EVEX_LEN_TABLE (EVEX_LEN_0F385B) },
-    { X86_64_TABLE (X86_64_EVEX_0F385C) },
+    { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F385C_X86_64_L_2) },
     { Bad_Opcode },
-    { X86_64_TABLE (X86_64_EVEX_0F385E) },
+    { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F385E_X86_64_L_2) },
     { Bad_Opcode },
     /* 60 */
     { Bad_Opcode },
@@ -742,9 +742,9 @@ static const struct dis386 evex_table[][256] = {
     { Bad_Opcode },
     { Bad_Opcode },
     { Bad_Opcode },
-    { X86_64_TABLE (X86_64_EVEX_0F3A8D) },
+    { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F3A8D_X86_64_L_2) },
     { Bad_Opcode },
-    { X86_64_TABLE (X86_64_EVEX_0F3A8F) },
+    { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F3A8F_X86_64_L_2) },
     /* 90 */
     { Bad_Opcode },
     { Bad_Opcode },
