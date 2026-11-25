@@ -1240,129 +1240,62 @@ regno_to_reg_list (unsigned regno)
   return 0;
 }
 
-/* Parse register list, and return the last register by regno_to_reg_list.
-
-   If ABI register names are used (e.g. ra and s0), the register
-   list could be "{ra}", "{ra, s0}", "{ra, s0-sN}", where 0 < N < 10 or
-   N == 11.
-
-   If numeric register names are used (e.g. x1 and x8), the register list
-   could be "{x1}", "{x1,x8}", "{x1,x8-x9}", "{x1,x8-x9,x18}" and
-   "{x1,x8-x9,x18-xN}", where 19 < N < 25 or N == 27.
-
-   The numeric and ABI register names cannot be used at the same time.
-
-   TODO: Report errors for the following cases,
-   1. Too many registers in the list.
-   2. Cases which return 0.
-   3. Illegal formats, for example, {x1,x8-NULL,x18-x24/x18}, {x1-x2,x8}.  */
-
-static unsigned
-reglist_lookup_internal (char *reglist)
-{
-  unsigned regno = 0;
-  unsigned reg_list = 0;
-  char *regname[3][2] = {{NULL}};
-  char *save_tok, *save_subtok;
-  unsigned i, j;
-
-  char *token = strtok_r (reglist, ",", &save_tok);
-  for (i = 0; i < 3 && token != NULL;
-       token = strtok_r (NULL, ",", &save_tok), i++)
-    {
-      char *subtoken = strtok_r (token, "-", &save_subtok);
-      for (j = 0; j < 2 && subtoken != NULL;
-	   subtoken = strtok_r (NULL, "-", &save_subtok), j++)
-	regname[i][j] = subtoken;
-    }
-
-  bool reg1_numeric = false;
-  for (i = 0; i < 3; i++)
-    {
-      if (regname[i][0] == NULL)
-	continue;
-#define REG_TO_REG_LIST(NAME, NUM, LIST) \
-  (reg_lookup (&NAME, RCLASS_GPR, &NUM) && (LIST = regno_to_reg_list (NUM)))
-#define REG_NUMERIC(NAME) (NAME[0] == 'x')
-#define REG_CONFLICT(NAME, REG_NUMERIC) \
-  ((NAME[0] == 'x' && !REG_NUMERIC) || (NAME[0] != 'x' && REG_NUMERIC))
-      switch (i)
-	{
-	case 0:
-	  reg1_numeric = REG_NUMERIC (regname[i][0]);
-	  if (!REG_TO_REG_LIST (regname[i][0], regno, reg_list)
-	      || regno != X_RA)
-	    return 0;
-	  break;
-	case 1:
-	  if (REG_CONFLICT (regname[i][0], reg1_numeric)
-	      /* The second register should be s0 or its numeric names x8.  */
-	      || !REG_TO_REG_LIST (regname[i][0], regno, reg_list)
-	      || regno != X_S0)
-	    return 0;
-	  else if (regname[i][1] == NULL)
-	    return reg_list;
-
-	  if (REG_CONFLICT (regname[i][1], reg1_numeric)
-	      /* The third register is x9 if the numeric name is used.
-		 Otherwise, it could be any other sN register, where N > 0.  */
-	      || !REG_TO_REG_LIST (regname[i][1], regno, reg_list)
-	      || regno <= X_S0
-	      || (reg1_numeric && regno != X_S1))
-	    return 0;
-	  break;
-	case 2:
-	  /* Must use register numeric names.  */
-	  if (!reg1_numeric
-	      || !REG_NUMERIC (regname[i][0])
-	      /* The fourth register should be s2.  */
-	      || !REG_TO_REG_LIST (regname[i][0], regno, reg_list)
-	      || regno != X_S2)
-	    return 0;
-	  else if (regname[i][1] == NULL)
-	    return reg_list;
-
-	  if (!reg1_numeric
-	      || !REG_NUMERIC (regname[i][1])
-	      /* The fifth register could be any other sN register, where N > 1.  */
-	      || !REG_TO_REG_LIST (regname[i][1], regno, reg_list)
-	      || regno <= X_S2)
-	    return 0;
-	  break;
-	default:
-	  return 0;
-	}
-#undef REG_TO_REG_LIST
-#undef REG_NUMERIC
-#undef REG_CONFLICT
-    }
-  return reg_list;
-}
-
-/* Parse register list.  Return false if REG_LIST is zero, which is an
-   invalid value.  */
+/* Parse a Zcmp register list.  Its encoding is determined by the last
+   register, but all preceding registers and delimiters must match.
+   Leave the closing brace for the opcode operand parser.  */
 
 static bool
 reglist_lookup (char **s, unsigned *reg_list)
 {
-  *reg_list = 0;
-  char *reglist = xstrdup (*s);
-  if (reglist != NULL)
+  char *p = *s;
+  bool numeric = *p == 'x';
+  unsigned regno;
+
+  if (!reg_lookup (&p, RCLASS_GPR, &regno) || regno != X_RA)
+    return false;
+
+  /* Both forms can include s0 (x8), followed by a range ending at sN
+     for ABI names or at x9 for numeric names.  */
+  if (*p == ',')
     {
-      char *token = strtok (reglist, "}");
-      if (token != NULL)
+      ++p;
+      if ((*p == 'x') != numeric
+	  || !reg_lookup (&p, RCLASS_GPR, &regno) || regno != X_S0)
+	return false;
+
+      if (*p == '-')
 	{
-	  *s += strlen (token);
-	  *reg_list = reglist_lookup_internal (reglist);
-	}
-      else
-	{
-	  as_bad (_("cannot find `}' for cm.push/cm.pop"));
-	  *reg_list = 0;
+	  ++p;
+	  if ((*p == 'x') != numeric
+	      || !reg_lookup (&p, RCLASS_GPR, &regno)
+	      || regno <= X_S0 || (numeric && regno != X_S1))
+	    return false;
 	}
     }
-  free (reglist);
-  return *reg_list == 0 ? false : true;
+
+  /* The remaining numeric registers form a separate range starting at
+     x18, immediately after x8-x9 in the list.  */
+  if (numeric && regno == X_S1 && *p == ',')
+    {
+      ++p;
+      if (*p != 'x' || !reg_lookup (&p, RCLASS_GPR, &regno) || regno != X_S2)
+	return false;
+
+      if (*p == '-')
+	{
+	  ++p;
+	  if (*p != 'x' || !reg_lookup (&p, RCLASS_GPR, &regno)
+	      || regno <= X_S2)
+	    return false;
+	}
+    }
+
+  if (*p != '}')
+    return false;
+
+  *reg_list = regno_to_reg_list (regno);
+  *s = p;
+  return *reg_list != 0;
 }
 
 #define USE_BITS(mask,shift) (used_bits |= ((insn_t)(mask) << (shift)))
