@@ -2855,6 +2855,10 @@ allocate_dynrel_entries (struct elfNN_ia64_dyn_sym_info *dyn_i,
   shared = bfd_link_pic (x->info);
   resolved_zero = (dyn_i->h
 		   && ELF_ST_VISIBILITY (dyn_i->h->other)
+		   /* The linker_def symbols like __ehdr_start may be
+		      undefweak for now, but will be guaranteed to be
+		      defined later.  */
+		   && !dyn_i->h->root.linker_def
 		   && dyn_i->h->root.type == bfd_link_hash_undefweak);
 
   /* Take care of the GOT and PLT relocations.  */
