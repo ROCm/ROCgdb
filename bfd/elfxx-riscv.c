@@ -3173,6 +3173,9 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
       return riscv_subset_supports (rps, "smrnmi");
     case INSN_CLASS_SVINVAL:
       return riscv_subset_supports (rps, "svinval");
+    case INSN_CLASS_SVINVAL_AND_H:
+      return (riscv_subset_supports (rps, "svinval")
+	      && riscv_subset_supports (rps, "h"));
     case INSN_CLASS_H:
       return riscv_subset_supports (rps, "h");
     case INSN_CLASS_XANDESBFHCVT:
@@ -3537,6 +3540,15 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
       return "smrnmi";
     case INSN_CLASS_SVINVAL:
       return "svinval";
+    case INSN_CLASS_SVINVAL_AND_H:
+      if (!riscv_subset_supports (rps, "svinval"))
+	{
+	  if (!riscv_subset_supports (rps, "h"))
+	    return _("svinval' and `h");
+	  else
+	    return "svinval";
+	}
+      return "h";
     case INSN_CLASS_H:
       return _("h");
     case INSN_CLASS_XANDESBFHCVT:
