@@ -30565,8 +30565,15 @@ When @value{GDBN} is used with x86 and @acronym{AMD} @acronym{GPU}
 devices, hardware watchpoints are therefore limited to at most 4 write
 watchpoints that have a collective size of up to 32 bytes.  The
 collective size is calculated by adding the size of each watchpoint
-rounded up to a multiple of 8 bytes.  Software emulation will be used
-for watchpoints that exceed the hardware limitations.
+rounded up to a multiple of 8 bytes.  A single write watchpoint that is
+larger than the hardware limit of 32 bytes is emulated in software, which
+is much slower.  If the watchpoints in use together exceed the hardware
+limitations, for example more than 4 write watchpoints or a collective size
+over 32 bytes, @value{GDBN} cannot insert them when the program is resumed
+and reports an error such as @samp{Could not insert hardware watchpoint}.
+Delete some of the watchpoints in that case.  Read (@code{rwatch}) and
+access (@code{awatch}) watchpoints are not supported on @acronym{AMD}
+@acronym{GPU} devices and cannot be inserted either.
 
 Currently, watchpoints are only created on the CPU, and not the AMD GPU,
 until the @acronym{AMD} @acronym{ROCm} runtime is initialized.  With
