@@ -30786,6 +30786,11 @@ instruction in the relevant instruction set manual).  It is possible to
 step through a clause.  Waves can receive asynchronous exceptions
 while in a clause.
 
+@item
+Asynchronous memory operations using the @samp{global_load_async_*}
+instructions that access an out-of-bounds LDS address do not cause
+a memory violation exception.
+
 @end enumerate
 
 
