@@ -30763,11 +30763,6 @@ Reporting}) ensures that such memory fault would be reported before the
 @samp{s_sendmsg} instruction is executed.
 
 @item
-The @acronym{AMD} @acronym{ROCm} runtime cannot generate an
-@acronym{AMD} @acronym{GPU} core dump (@pxref{AMD GPU core dumps}) when
-@value{GDBN} is attached to the process.
-
-@item
 If a fault on the host side of a heterogeneous application causes a core
 dump to be generated, then the @acronym{AMD} @acronym{ROCm} runtime does
 not produce the @acronym{AMD} @acronym{GPU} core file.  Only the host
