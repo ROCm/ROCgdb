@@ -4836,7 +4836,7 @@ _bfd_x86_elf_link_setup_gnu_properties
 	 bed->dynamic_sec_flags | SEC_READONLY);
       if (sec == NULL
 	  || !bfd_set_section_alignment (sec, bed->s->log_file_align))
-	return false;
+	info->callbacks->fatal (_("%P: failed to create TLS relocation section\n"));
       htab->rel_tls_desc = sec;
 
       if (!info->no_ld_generated_unwind_info)
