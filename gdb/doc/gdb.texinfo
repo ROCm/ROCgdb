@@ -30704,9 +30704,7 @@ which are always capable of reporting this information.
 If the @env{HSA_ENABLE_DEBUG} environment variable is set to @samp{1}
 when the @acronym{AMD} @acronym{ROCm} runtime is initialized, then this
 information will be available for all architectures even for wavefronts
-created when @value{GDBN} was not attached.  Setting this environment
-variable may very marginally reduce wavefront launch latency for some
-architectures for very short lived wavefronts.
+created when @value{GDBN} was not attached.
 
 @item
 If the inferior exits while there are wavefronts that have reported
