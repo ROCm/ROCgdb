@@ -83,7 +83,9 @@ hip_launch_kernel ()
   assert (max_block != 0);
   kernel<<<1, max_block + 1>>> ();
   hipError_t err = hipGetLastError ();
-  assert (hipErrorInvalidConfiguration == err);
+  /* Older HIP runtimes report hipErrorInvalidConfiguration here; newer ones
+     report hipErrorInvalidValue, for parity with CUDA.  Accept either.  */
+  assert (hipErrorInvalidValue == err || hipErrorInvalidConfiguration == err);
 
   if (gen_ref)
     hip_launch_kernel_err.save (err);
