@@ -30262,7 +30262,6 @@ runtime and the Linux kernel into a unified core file:
 $ sysctl kernel.core_pattern=/proc/%p/cwd/core.%p
 $ ulimit -c unlimited
 $ HSA_ENABLE_DEBUG=1 ./a.out
-File core.745818.gpu created
 Aborted (core dumped)
 $ @value{COREMERGEP} ./combined.745818 ./core.745818 ./core.745818.gpu
 $ @value{GDBP} ./a.out -core combined.745818
