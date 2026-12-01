@@ -106,6 +106,6 @@ extern const struct relax_type md_relax_table[];
 extern void 	 cons_fix_new_microblaze       (fragS *, int, int,
 						expressionS *,
 						bfd_reloc_code_real_type);
-#define EXTERN_FORCE_RELOC -1
+#define EXTERN_FORCE_RELOC 1
 
 #endif /* TC_MICROBLAZE */
