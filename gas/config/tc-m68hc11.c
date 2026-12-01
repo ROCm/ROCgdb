@@ -1006,7 +1006,6 @@ print_insn_format (char *name)
 {
   struct m68hc11_opcode_def *opc;
   struct m68hc11_opcode *opcode;
-  char buf[128];
 
   opc = str_hash_find (m68hc11_hash, name);
   if (opc == NULL)
@@ -1019,12 +1018,9 @@ print_insn_format (char *name)
   as_bad (_("Instruction formats for `%s':"), name);
   do
     {
-      char *fmt;
+      char *fmt = print_opcode_format (opcode, 0);
 
-      fmt = print_opcode_format (opcode, 0);
-      sprintf (buf, "\t%-5.5s %s", opcode->name, fmt);
-
-      as_bad ("%s", buf);
+      as_bad ("\t%-5.5s %s", opcode->name, fmt);
       opcode++;
     }
   while (strcmp (opcode->name, name) == 0);
