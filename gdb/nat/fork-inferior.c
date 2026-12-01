@@ -29,6 +29,7 @@
 #include "gdbsupport/gdb_signals.h"
 #include "gdbsupport/buildargv.h"
 #include "gdbsupport/gdb_argv_vec.h"
+#include "diagnostics.h"
 #include <vector>
 
 extern char **environ;
@@ -305,7 +306,14 @@ fork_inferior (const char *exec_file, const std::string &allargs, char **env,
     pid = fork ();
   else
 #endif
-    pid = vfork ();
+    {
+      /* On some hosts (like macOS and Solaris) vfork is deprecated, so ignore
+	 the corresponding Wdeprecated-declarations.  */
+      DIAGNOSTIC_PUSH
+      DIAGNOSTIC_IGNORE_DEPRECATED_DECLARATIONS
+      pid = vfork ();
+      DIAGNOSTIC_POP
+    }
 
   if (pid < 0)
     perror_with_name (("vfork"));

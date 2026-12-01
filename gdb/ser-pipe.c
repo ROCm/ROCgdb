@@ -30,6 +30,7 @@
 #include <fcntl.h>
 #include "gdbsupport/filestuff.h"
 #include "gdbsupport/pathstuff.h"
+#include "diagnostics.h"
 
 #include <signal.h>
 
@@ -79,8 +80,13 @@ pipe_open (struct serial *scb, const char *name)
   /* Create the child process to run the command in.  Note that the
      apparent call to vfork() below *might* actually be a call to
      fork() due to the fact that autoconf will ``#define vfork fork''
-     on certain platforms.  */
+     on certain platforms.
+     On some hosts (like macOS and Solaris) vfork is deprecated, so ignore the
+     corresponding Wdeprecated-declarations.  */
+  DIAGNOSTIC_PUSH
+  DIAGNOSTIC_IGNORE_DEPRECATED_DECLARATIONS
   pid = vfork ();
+  DIAGNOSTIC_POP
 
   /* Error.  */
   if (pid == -1)

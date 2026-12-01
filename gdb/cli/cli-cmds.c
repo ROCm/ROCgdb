@@ -60,6 +60,7 @@
 #include "gdbsupport/gdb_tilde_expand.h"
 #include "gdbsupport/eintr.h"
 #include "gdbsupport/scoped_ignore_signal.h"
+#include "diagnostics.h"
 
 #ifdef TUI
 #include "tui/tui.h"
@@ -911,7 +912,13 @@ run_under_shell (const char *arg, int from_tty)
 #else /* Can fork.  */
   int status, pid;
 
-  if ((pid = vfork ()) == 0)
+  /* On some hosts (like macOS and Solaris) vfork is deprecated, so ignore the
+     corresponding Wdeprecated-declarations.  */
+  DIAGNOSTIC_PUSH
+  DIAGNOSTIC_IGNORE_DEPRECATED_DECLARATIONS
+  pid = vfork ();
+  DIAGNOSTIC_POP
+  if (pid == 0)
     {
       const char *p, *user_shell = get_shell ();
 
