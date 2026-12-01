@@ -646,7 +646,7 @@ evaluate_subexp_do_call (expression *exp, enum noside noside,
 
 	  type *return_type = ftype->target_type ();
 
-	  if (return_type == NULL)
+	  if (return_type == nullptr || return_type->is_stub ())
 	    return_type = default_return_type;
 
 	  if (return_type == NULL)
