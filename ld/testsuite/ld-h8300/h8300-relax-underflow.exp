@@ -16,6 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program; if not, see <http://www.gnu.org/licenses/>.
 
+if ![istarget h8300-*-*] {
+    return
+}
+
 # Valid control case:
 # Encodes ELF32 H8/300 object with .text (16 bytes), .rela.text with 1
 # relocation R_H8_DIR24R8 (type 62) at offset 4, referencing foo

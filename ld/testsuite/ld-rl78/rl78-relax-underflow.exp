@@ -16,6 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program; if not, see <http://www.gnu.org/licenses/>.
 
+if ![istarget rl78-*-*] {
+    return
+}
+
 # Valid control case:
 # Encodes ELF32 RL78 object with .text (6 bytes: nop,
 # br $!target opcode 0xee, nop, target: nop), .rela.text with

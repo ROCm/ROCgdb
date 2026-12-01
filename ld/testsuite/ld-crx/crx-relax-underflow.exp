@@ -16,6 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program; if not, see <http://www.gnu.org/licenses/>.
 
+if ![istarget crx-*-*] {
+    return
+}
+
 # Valid control case:
 # Encodes ELF32 CRX object with .text (8 bytes: 'nop' 2B,
 # 'br _start' 4B, 'nop' 2B), .rela.text (1 relocation R_CRX_REL32 at
