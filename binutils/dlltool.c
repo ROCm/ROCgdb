@@ -3532,7 +3532,7 @@ nfunc (const void *a, const void *b)
   if (ap->its_name)
     an = ap->its_name;
   if (bp->its_name)
-    an = bp->its_name;
+    bn = bp->its_name;
   if (killat)
     {
       an = (an[0] == '@') ? an + 1 : an;
