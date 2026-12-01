@@ -525,7 +525,8 @@ static bool
 decompress_contents (bool is_zstd, bfd_byte *compressed_buffer,
 		     bfd_size_type compressed_size,
 		     bfd_byte *uncompressed_buffer,
-		     bfd_size_type uncompressed_size)
+		     bfd_size_type uncompressed_size,
+		     bool allow_padding)
 {
   if (is_zstd)
     {
@@ -552,6 +553,15 @@ decompress_contents (bool is_zstd, bfd_byte *compressed_buffer,
       compressed_size -= src_len;
     }
   while (compressed_size > 0 && uncompressed_size > 0);
+
+  while (allow_padding && compressed_size > 0)
+    {
+      if (*compressed_buffer != 0)
+	return false;
+      compressed_buffer++;
+      compressed_size--;
+    }
+
   return compressed_size == 0 && uncompressed_size == 0;
 }
 
@@ -617,10 +627,13 @@ bfd_compress_section_contents (bfd *abfd, sec_ptr sec)
 	  buffer = bfd_malloc (buffer_size);
 	  if (buffer == NULL)
 	    return (bfd_size_type) -1;
+	  bool allow_padding
+	    = bfd_get_flavour (abfd) != bfd_target_elf_flavour;
 
 	  if (!decompress_contents (ch_type == ch_compress_zstd,
 				    input_buffer + orig_header_size,
-				    zlib_size, buffer, buffer_size))
+				    zlib_size, buffer, buffer_size,
+				    allow_padding))
 	    {
 	      bfd_set_error (bfd_error_bad_value);
 	      free (buffer);
@@ -816,9 +829,11 @@ bfd_get_full_section_contents (bfd *abfd, sec_ptr sec, bfd_byte **ptr)
 	   SHF_COMPRESSED section.  */
 	compression_header_size = 12;
       bool is_zstd = compress_status == DECOMPRESS_SECTION_ZSTD;
+      bool allow_padding = bfd_get_flavour (abfd) != bfd_target_elf_flavour;
       if (!decompress_contents (
 	      is_zstd, compressed_buffer + compression_header_size,
-	      sec->compressed_size - compression_header_size, p, readsz))
+	      sec->compressed_size - compression_header_size, p, readsz,
+	      allow_padding))
 	{
 	  bfd_set_error (bfd_error_bad_value);
 	  if (p != *ptr)
