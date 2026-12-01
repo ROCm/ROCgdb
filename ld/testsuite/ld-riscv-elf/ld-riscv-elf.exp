@@ -154,6 +154,8 @@ proc run_relax_twice_test {} {
 
 if [istarget "riscv*-*-*"] {
     run_dump_test "align-small-region"
+    run_dump_test "relax-delete-range-ok"
+    run_dump_test "relax-delete-range-bad"
     run_dump_test "call-relax"
     run_dump_test "jal-to-cjal"
     run_dump_test "table-jump-cross-default"
