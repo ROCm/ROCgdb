@@ -120,7 +120,9 @@ enum insn_return_kind {
 #define M68HC11_REG_SIZE    (2)
 
 #define M68HC12_NUM_REGS        (9)
-#define M68HC12_NUM_PSEUDO_REGS ((M68HC11_MAX_SOFT_REGS+5)+1-1)
+/* One extra pseudo register for the 32-bit virtual PC
+   (M68HC12_HARD_PC_REGNUM).  */
+#define M68HC12_NUM_PSEUDO_REGS (M68HC11_NUM_PSEUDO_REGS + 1)
 #define M68HC12_HARD_PC_REGNUM  (SOFT_D32_REGNUM+1)
 
 struct insn_sequence;
