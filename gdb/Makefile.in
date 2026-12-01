@@ -1528,7 +1528,6 @@ HFILES_NO_SRCDIR = \
 	gdb_proc_service.h \
 	gdbthread.h \
 	gdbtypes.h \
-	gdb_vfork.h \
 	gdb_wchar.h \
 	glibc-tdep.h \
 	gmp-utils.h \

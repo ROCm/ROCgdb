@@ -23,7 +23,6 @@
 #include "target.h"
 #include "gdbsupport/gdb_wait.h"
 #include "gdbsupport/gdb_regex.h"
-#include "gdb_vfork.h"
 #include "linespec.h"
 #include "expression.h"
 #include "frame.h"

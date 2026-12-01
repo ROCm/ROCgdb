@@ -22,8 +22,6 @@
 #include "ser-base.h"
 #include "ser-unix.h"
 
-#include "gdb_vfork.h"
-
 #include <sys/types.h>
 #include <sys/socket.h>
 #include "gdbsupport/gdb_sys_time.h"
