@@ -154,7 +154,7 @@ static int
 use_page_register (gdbarch *arch)
 {
   m68gc11_gdbarch_tdep *tdep = gdbarch_tdep<m68gc11_gdbarch_tdep> (arch);
-  return tdep->stack_correction;
+  return tdep->use_page_register;
 }
 
 struct m68hc11_unwind_cache
