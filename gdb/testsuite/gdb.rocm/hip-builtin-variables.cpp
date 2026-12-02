@@ -18,18 +18,7 @@
 
 #include <stdio.h>
 #include <hip/hip_runtime.h>
-
-#define CHECK(cmd)					\
-  {							\
-    hipError_t error = cmd;				\
-    if (error != hipSuccess)				\
-      {							\
-	fprintf (stderr, "error: '%s'(%d) at %s:%d\n",	\
-		 hipGetErrorString (error), error,	\
-		 __FILE__, __LINE__);			\
-	exit (EXIT_FAILURE);				\
-      }							\
-  }
+#include "rocm-test-utils.h"
 
 /* A function to be called by "kern ()", without any references to
    threadIdx, blockIdx, blockDim, gridDim, or warpSize variables.  */

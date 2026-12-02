@@ -19,17 +19,7 @@
 #include <iostream>
 #include <stdio.h>
 #include <stdlib.h>
-
-#define CHECK(cmd)                                                            \
-  {                                                                           \
-    hipError_t error = cmd;                                                   \
-    if (error != hipSuccess)                                                  \
-      {                                                                       \
-	std::cerr << "error: '" << hipGetErrorString (error) << "'(" << error \
-		  << ") at " << __FILE__ << ":" << __LINE__ << std::endl;     \
-	exit (EXIT_FAILURE);                                                  \
-      }                                                                       \
-  }
+#include "rocm-test-utils.h"
 
 static constexpr size_t LANE_NUM = 32;
 static constexpr char ARCH[] = "gfx906";
