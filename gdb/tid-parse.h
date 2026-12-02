@@ -194,4 +194,18 @@ private:
 extern int tid_is_in_list (const char *list, int default_inferior,
 			   int inf_num, int thr_num);
 
+/* Check that LIST is a well-formed list of ID ranges, in the format
+   accepted by tid_is_in_list, and throw an error if it is not.  The
+   error is normally "Invalid WHAT ID: TOKEN", where TOKEN is the
+   offending element of LIST.  Some malformed numbers, such as an
+   incomplete or inverted range or a negative convenience variable, get
+   the number parser's own error instead.  WHAT names the kind of ID, e.g.
+   "queue".  DEFAULT_INFERIOR is used for IDs that are not
+   inferior-qualified.
+
+   Unlike tid_is_in_list, the whole of LIST is checked, even when there
+   is nothing to match against it.  */
+extern void validate_id_list (const char *list, int default_inferior,
+			      const char *what);
+
 #endif /* GDB_TID_PARSE_H */
