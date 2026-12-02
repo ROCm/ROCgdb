@@ -19,18 +19,7 @@
 #include <hip/hip_ext_ocp.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-
-#define CHECK(cmd)                                                           \
-  {                                                                          \
-    hipError_t error = cmd;                                                  \
-    if (error != hipSuccess) {                                               \
-	fprintf(stderr, "error: '%s'(%d) at %s:%d\n",                        \
-		hipGetErrorString(error), error, __FILE__, __LINE__);        \
-	exit(EXIT_FAILURE);                                                  \
-    }                                                                        \
-  }
-
+#include "rocm-test-utils.h"
 
 __host__ __device__ void
 fp8e4m3_values ()

@@ -19,16 +19,7 @@
 #include <cstdio>
 #include <stdlib.h>
 #include <hip/hip_runtime.h>
-
-#define CHECK(cmd)                                                           \
-  {                                                                          \
-    hipError_t error = cmd;                                                  \
-    if (error != hipSuccess) {                                               \
-	fprintf(stderr, "error: '%s'(%d) at %s:%d\n",                        \
-		hipGetErrorString(error), error, __FILE__, __LINE__);        \
-	  exit(EXIT_FAILURE);                                                \
-    }                                                                        \
-  }
+#include "rocm-test-utils.h"
 
 /* Define a set of types that will be returned from functions.  */
 

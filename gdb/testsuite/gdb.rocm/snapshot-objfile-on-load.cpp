@@ -25,16 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <elf.h>
-
-#define CHECK(cmd)                                                           \
-  {                                                                          \
-    hipError_t error = cmd;                                                  \
-    if (error != hipSuccess) {                                               \
-	fprintf(stderr, "error: '%s'(%d) at %s:%d\n",                        \
-		hipGetErrorString(error), error, __FILE__, __LINE__);        \
-	  exit(EXIT_FAILURE);                                                \
-    }                                                                        \
-  }
+#include "rocm-test-utils.h"
 
 __device__ void
 printId ()
