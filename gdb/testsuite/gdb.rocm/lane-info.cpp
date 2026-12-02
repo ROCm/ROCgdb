@@ -20,17 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "gdb_watchdog.h"
-
-#define CHECK(cmd)                                                           \
-  {                                                                          \
-    hipError_t error = cmd;                                                  \
-    if (error != hipSuccess)                                                 \
-      {                                                                      \
-	fprintf (stderr, "error: '%s'(%d) at %s:%d\n",                       \
-		 hipGetErrorString (error), error, __FILE__, __LINE__);      \
-	exit (EXIT_FAILURE);                                                 \
-      }                                                                      \
-  }
+#include "rocm-test-utils.h"
 
 /* The kernel never returns, via this sleep, so that the .exp file can
    test background execution (cont&).  The volatile loop guard keeps

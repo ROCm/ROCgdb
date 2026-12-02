@@ -27,26 +27,7 @@
 #include <hip/hip_runtime.h>
 #include <stdio.h>
 #include <stdlib.h>
-
-#define CHECK(cmd)                                                           \
-  {                                                                          \
-    hipError_t error = cmd;                                                  \
-    if (error != hipSuccess)                                                 \
-      {                                                                      \
-	fprintf (stderr, "error: '%s'(%d) at %s:%d\n",                       \
-		 hipGetErrorString (error), error, __FILE__, __LINE__);      \
-	exit (EXIT_FAILURE);                                                 \
-      }                                                                      \
-  }
-
-#define WAIT_MEM						\
-  asm volatile (".if .amdgcn.gfx_generation_number < 10\n"	\
-		"  s_waitcnt 0\n"				\
-		".elseif .amdgcn.gfx_generation_number < 11\n"	\
-		"  s_waitcnt_vscnt null, 0\n"			\
-		".else\n"					\
-		"  s_wait_idle\n"				\
-		".endif")
+#include "rocm-test-utils.h"
 
 __device__ void
 change_memory (char *private_ptr, int *global_ptr)
