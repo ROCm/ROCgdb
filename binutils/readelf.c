@@ -19250,6 +19250,7 @@ static struct riscv_attr_tag_t riscv_attr_tag[] =
   T(priv_spec_revision),
   T(unaligned_access),
   T(stack_align),
+  T(atomic_abi),
 #undef T
 };
 
@@ -19302,6 +19303,27 @@ display_riscv_attribute (const unsigned char *p,
     case Tag_RISCV_stack_align:
       READ_ULEB (val, p, end);
       printf (_("%" PRIu64 "-bytes\n"), val);
+      break;
+    case Tag_RISCV_atomic_abi:
+      READ_ULEB (val, p, end);
+      switch (val)
+	{
+	case RISCV_ATOMIC_ABI_UNKNOWN:
+	  puts ("UNKNOWN");
+	  break;
+	case RISCV_ATOMIC_ABI_A6C:
+	  puts ("A6C");
+	  break;
+	case RISCV_ATOMIC_ABI_A6S:
+	  puts ("A6S");
+	  break;
+	case RISCV_ATOMIC_ABI_A7:
+	  puts ("A7");
+	  break;
+	default:
+	  printf ("%" PRIu64 "\n", val);
+	  break;
+	}
       break;
     case Tag_RISCV_arch:
       p = display_tag_value (-1, p, end);

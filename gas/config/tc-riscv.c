@@ -5965,6 +5965,7 @@ riscv_convert_symbolic_attribute (const char *name)
     T(priv_spec_revision),
     T(unaligned_access),
     T(stack_align),
+    T(atomic_abi),
 #undef T
   };
 

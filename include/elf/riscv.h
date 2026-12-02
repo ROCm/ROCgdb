@@ -167,7 +167,17 @@ enum
   Tag_RISCV_unaligned_access = 6,
   Tag_RISCV_priv_spec = 8,
   Tag_RISCV_priv_spec_minor = 10,
-  Tag_RISCV_priv_spec_revision = 12
+  Tag_RISCV_priv_spec_revision = 12,
+  Tag_RISCV_atomic_abi = 14
+};
+
+/* Values of Tag_RISCV_atomic_abi.  */
+enum
+{
+  RISCV_ATOMIC_ABI_UNKNOWN = 0,
+  RISCV_ATOMIC_ABI_A6C = 1,
+  RISCV_ATOMIC_ABI_A6S = 2,
+  RISCV_ATOMIC_ABI_A7 = 3
 };
 
 #endif /* _ELF_RISCV_H */

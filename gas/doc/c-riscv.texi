@@ -266,7 +266,8 @@ Set the object attribute @var{tag} to @var{value}.
 The @var{tag} is either an attribute number, or one of the following:
 @code{Tag_RISCV_arch}, @code{Tag_RISCV_stack_align},
 @code{Tag_RISCV_unaligned_access}, @code{Tag_RISCV_priv_spec},
-@code{Tag_RISCV_priv_spec_minor}, @code{Tag_RISCV_priv_spec_revision}.
+@code{Tag_RISCV_priv_spec_minor}, @code{Tag_RISCV_priv_spec_revision},
+@code{Tag_RISCV_atomic_abi}.
 The privileged spec tags are deprecated and ignored, see @samp{-mpriv-spec}.
 
 @cindex @code{.bfloat16} directive, RISC-V
@@ -767,6 +768,12 @@ memory accesses, and 1 for files that do allow unaligned memory accesses.
 Tag_RISCV_priv_spec contains the major/minor/revision version information of
 the privileged specification.  These tags are deprecated by the RISC-V psABI.
 The assembler never emits them, and the linker ignores them.
+
+@item Tag_RISCV_atomic_abi (14)
+Records the atomic ABI used by the object: 0 for UNKNOWN, 1 for A6C,
+2 for A6S, and 3 for A7.  UNKNOWN does not constrain the link.  A6S can
+be combined with either A6C or A7, in which case the result uses the
+other ABI.  The linker rejects a combination of A6C and A7.
 
 @end table
 

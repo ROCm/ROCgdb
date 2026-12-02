@@ -3961,6 +3961,59 @@ riscv_merge_arch_attr_info (bfd *ibfd, char *in_arch, char *out_arch,
   return result;
 }
 
+/* Check that the integer attribute NAME in IBFD is in the inclusive
+   range MIN to MAX.  */
+
+static bool
+riscv_check_attr_range (bfd *ibfd, const char *name, unsigned int value,
+			unsigned int min, unsigned int max)
+{
+  if (value >= min && value <= max)
+    return true;
+
+  _bfd_error_handler (_("%pB: invalid RISC-V %s value %u"),
+		      ibfd, name, value);
+  bfd_set_error (bfd_error_bad_value);
+  return false;
+}
+
+/* Merge the atomic ABI of IBFD into *OUT_ABI.  */
+
+static bool
+riscv_merge_atomic_abi (bfd *ibfd, unsigned int *out_abi)
+{
+  static const char *const atomic_abi_names[] =
+    {
+      [RISCV_ATOMIC_ABI_UNKNOWN] = "UNKNOWN",
+      [RISCV_ATOMIC_ABI_A6C] = "A6C",
+      [RISCV_ATOMIC_ABI_A6S] = "A6S",
+      [RISCV_ATOMIC_ABI_A7] = "A7"
+    };
+  const obj_attribute *in_attr = elf_known_obj_attributes_proc (ibfd);
+  unsigned int in_abi = in_attr[Tag_RISCV_atomic_abi].i;
+
+  if (!riscv_check_attr_range (ibfd, _("atomic ABI"), in_abi,
+			       RISCV_ATOMIC_ABI_UNKNOWN, RISCV_ATOMIC_ABI_A7))
+    return false;
+
+  /* UNKNOWN is neutral, and A6S is compatible with either ABI.  */
+  if (in_abi == RISCV_ATOMIC_ABI_UNKNOWN || in_abi == *out_abi)
+    return true;
+  if (*out_abi == RISCV_ATOMIC_ABI_UNKNOWN
+      || *out_abi == RISCV_ATOMIC_ABI_A6S)
+    *out_abi = in_abi;
+  else if (in_abi != RISCV_ATOMIC_ABI_A6S)
+    {
+      _bfd_error_handler
+	(_("%pB: incompatible RISC-V atomic ABIs (%s and %s)"),
+	 ibfd, atomic_abi_names[in_abi], atomic_abi_names[*out_abi]);
+      bfd_set_error (bfd_error_bad_value);
+      return false;
+    }
+
+  return true;
+}
+
 /* Merge object attributes from IBFD into output_bfd of INFO.
    Raise an error if there are conflicting attributes.  */
 
@@ -4028,10 +4081,16 @@ riscv_merge_attributes (bfd *ibfd, struct bfd_link_info *info,
 		 ibfd);
 	      out_attr[i].i = 0;
 	      break;
+
+	    case Tag_RISCV_atomic_abi:
+	      /* Merge the first input into the neutral ABI.  */
+	      out_attr[i].i = RISCV_ATOMIC_ABI_UNKNOWN;
+	      result &= riscv_merge_atomic_abi (ibfd, &out_attr[i].i);
+	      break;
 	    }
 	}
 
-      return true;
+      return result;
     }
 
   in_attr = elf_known_obj_attributes_proc (ibfd);
@@ -4095,6 +4154,10 @@ riscv_merge_attributes (bfd *ibfd, struct bfd_link_info *info,
 	       ibfd, in_attr[i].i, out_attr[i].i);
 	    result = false;
 	  }
+	break;
+
+      case Tag_RISCV_atomic_abi:
+	result &= riscv_merge_atomic_abi (ibfd, &out_attr[i].i);
 	break;
 
       default:

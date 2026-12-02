@@ -225,6 +225,40 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "attr-merge-priv-spec-01"
     run_dump_test "attr-merge-user-ext-01"
     run_dump_test "attr-merge-stack-align-failed"
+    foreach {xlen abi emul} [list 32 ilp32 [riscv_choose_ilp32_emul] \
+				  64 lp64 [riscv_choose_lp64_emul]] {
+	foreach {mode flags} {reloc -r exe {-e 0}} {
+	    foreach {inputs expected} {
+		{2 2} a6s
+		{1 2} a6c
+		{2 1} a6c
+		{2 3} a7
+		{3 2} a7
+		{none 3} a7
+		{3 none} a7
+		{1 3} incompatible
+		{3 1} incompatible-reverse
+		{4} invalid
+		{0 4} invalid
+		{1 4} invalid
+		{2 4} invalid
+		{3 4} invalid
+	    } {
+		set test "atomic ABI rv$xlen $mode: [join $inputs { + }]"
+		set opts [list [list name $test] \
+			       [list as "-march=rv${xlen}i -mabi=$abi -march-attr"] \
+			       [list ld "-m$emul $flags"]]
+		foreach value $inputs {
+		    set source attr-merge-atomic-abi.s
+		    if {$value ne "none"} {
+			append source " --defsym abi=$value"
+		    }
+		    lappend opts [list source $source]
+		}
+		run_dump_test "attr-merge-atomic-abi-$expected" $opts
+	    }
+	}
+    }
     run_dump_test "attr-phdr"
     run_dump_test "relax-max-align-gp"
     run_dump_test "relax-data-segment-align"
