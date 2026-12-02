@@ -85,6 +85,14 @@ test_sigpipe ()
      a SIGPIPE signal.  */
   check_pipe_write (true);
 
+  /* In this test we use signal to install a signal handler.  The
+     function has implementation-defined behavior, which on some
+     platforms (like Solaris) means that the kernel resets the signal
+     disposition to SIG_DFL just before executing the signal handler.
+     So don't assume here that handle_sigpipe is still installed as the
+     signal handler for SIGPIPE; install it to be sure.  */
+  signal (SIGPIPE, handle_sigpipe);
+
   /* Now check that with a scoped_ignore_sigpipe in scope, SIGPIPE is
      ignored/blocked.  */
   {
@@ -103,6 +111,12 @@ test_sigpipe ()
        SIGPIPE.  */
     check_pipe_write (false);
   }
+
+  /* Check that scoped_ignore_sigpipe preserved the installed signal handler.
+     If not, throw an error.  If so, re-install handle_sigpipe, which is a
+     nop.  */
+  sighandler_t current_handler = signal (SIGPIPE, handle_sigpipe);
+  SELF_CHECK (current_handler == handle_sigpipe);
 
   /* No scoped_ignore_sigpipe is in scope anymore, so this should
      result in a SIGPIPE signal.  */
