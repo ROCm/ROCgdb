@@ -490,9 +490,15 @@ DbeSession::get_tmp_file_name (const char *nm, bool for_java)
 {
   if (tmp_dir_name == NULL)
     {
-      tmp_dir_name = dbe_sprintf (NTXT ("/tmp/analyzer.%llu.%lld"),
-			 (unsigned long long) getuid (), (long long) getpid ());
-      mkdir (tmp_dir_name, S_IRWXU);
+      char *tmpl = dbe_sprintf (NTXT ("/tmp/analyzer.%llu.%lld.XXXXXX"),
+                                (unsigned long long) getuid (),
+				(long long) getpid ());
+      if (mkdtemp (tmpl) == NULL)
+        {
+          free (tmpl);
+          return NULL;
+        }
+      tmp_dir_name = tmpl;
     }
   char *fnm = dbe_sprintf (NTXT ("%s/%s"), tmp_dir_name, nm);
   if (for_java)
