@@ -41,6 +41,8 @@ Full documentation for ROCgdb is available at
   GPU waves, but ROCgdb doesn't warn about them, so a program that only
   waits for GPU work, for example in `hipDeviceSynchronize`, can still
   appear to hang without a warning.
+- Add a "maint info amdgpu wave-count" command that prints the number of
+  active heterogeneous waves in an inferior.
 
 ### Changed
 
