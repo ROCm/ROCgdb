@@ -4080,6 +4080,8 @@ info_agents_command (const char *args, int from_tty)
   struct ui_out *uiout = current_uiout;
   amd_dbgapi_status_t status;
 
+  validate_id_list (args, current_inferior ()->num, "agent");
+
   amd_dbgapi_agent_id_t current_agent_id;
   if ((uiout->is_mi_like_p () && args != nullptr && *args != '\0')
       || !ptid_is_gpu (inferior_ptid))
@@ -4393,6 +4395,8 @@ info_queues_command (const char *args, int from_tty)
   struct gdbarch *gdbarch = current_inferior ()->arch ();
   struct ui_out *uiout = current_uiout;
   amd_dbgapi_status_t status;
+
+  validate_id_list (args, current_inferior ()->num, "queue");
 
   amd_dbgapi_queue_id_t current_queue_id;
   if ((uiout->is_mi_like_p () && args != nullptr && *args != '\0')
@@ -4732,8 +4736,8 @@ info_dispatches_command_completer (struct cmd_list_element *ignore,
   if (*text == '\0')
     {
       gdb::option::complete_on_all_options (tracker, grp);
-      /* Keep this "ID" in sync with what "help info threads"
-	 says.  */
+      /* Keep this "ID" in sync with the "Usage:" line of
+	 "help info dispatches".  */
       tracker.add_completion (make_unique_xstrdup ("ID"));
     }
 }
@@ -4750,6 +4754,8 @@ info_dispatches_command (const char *args, int from_tty)
   gdb::option::process_options (&args,
 				gdb::option::PROCESS_OPTIONS_UNKNOWN_IS_ERROR,
 				grp);
+
+  validate_id_list (args, current_inferior ()->num, "dispatch");
 
   amd_dbgapi_dispatch_id_t current_dispatch_id;
   if ((uiout->is_mi_like_p () && args != nullptr && *args != '\0')
@@ -5589,10 +5595,13 @@ When on, print debug messages relating to the amd-dbgapi target."),
 
 
   add_cmd ("agents", class_info, info_agents_command,
-	   _("(Display currently active heterogeneous agents.\n\
+	   _("Display currently active heterogeneous agents.\n\
 Usage: info agents [ID]...\n\
 \n\
-If ID is given, it is a space-separated list of IDs of agents to display.\n\
+If ID is given, it is a space-separated list of IDs of agents to\n\
+display.  Each element may be a single ID (e.g. 2), a range of IDs\n\
+(e.g. 1-3), or * for all IDs of the current inferior.  Any element\n\
+may be qualified by an inferior number (e.g. 1.2, 1.1-3 or 1.*).\n\
 Otherwise, all agents are displayed."),
 	   &infolist);
 
@@ -5610,7 +5619,10 @@ Will display queue IDs whose Target ID matches REGEXP."),
 	   _("Display currently active heterogeneous queues.\n\
 Usage: info queues [ID]...\n\
 \n\
-If ID is given, it is a space-separated list of IDs of queues to display.\n\
+If ID is given, it is a space-separated list of IDs of queues to\n\
+display.  Each element may be a single ID (e.g. 2), a range of IDs\n\
+(e.g. 1-3), or * for all IDs of the current inferior.  Any element\n\
+may be qualified by an inferior number (e.g. 1.2, 1.1-3 or 1.*).\n\
 Otherwise, all queues are displayed."),
 	   &infolist);
 
@@ -5631,11 +5643,14 @@ Will display dispatch IDs whose Target ID or Kernel Function matches REGEXP."),
   static std::string info_dispatches_help
     = gdb::option::build_help (_("\
 Display currently active heterogeneous dispatches.\n\
-Usage: info dispatches [ID]...\n\
+Usage: info dispatches [OPTION]... [ID]...\n\
 \n\
 Options:\n\
 %OPTIONS%\n\n\
-If ID is given, it is a space-separated list of IDs of dispatches to display.\n\
+If ID is given, it is a space-separated list of IDs of dispatches to\n\
+display.  Each element may be a single ID (e.g. 2), a range of IDs\n\
+(e.g. 1-3), or * for all IDs of the current inferior.  Any element\n\
+may be qualified by an inferior number (e.g. 1.2, 1.1-3 or 1.*).\n\
 Otherwise, all dispatches are displayed."),
 			       info_dispatches_opts);
 

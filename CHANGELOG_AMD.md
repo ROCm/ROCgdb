@@ -5,6 +5,24 @@ Full documentation for ROCgdb is available at
 
 ## ROCgdb-X for ROCm-next
 
+### Changed
+
+- The help text for `info agents`, `info queues` and `info dispatches`
+  describes the accepted ID syntax: single IDs, ranges, `*` for all IDs of
+  the current inferior, and inferior-qualified IDs such as `1.2` or `1.*`.
+  The usage line of `info dispatches` now shows `[OPTION]...` before the
+  ID list.
+
+### Resolved issues
+
+- `info agents`, `info queues` and `info dispatches` reported an invalid ID
+  list as "Invalid thread ID".  They now report "Invalid agent ID", "Invalid
+  queue ID" or "Invalid dispatch ID" and name the offending token.
+- `info agents`, `info queues` and `info dispatches` accepted an invalid ID
+  list silently when no agents, queues or dispatches were active, and
+  ignored trailing invalid text such as the `foo` in `info queues 1 foo`.
+  They now reject these lists.
+
 ## ROCgdb-18.1 for ROCm-10.3
 
 ### Added
