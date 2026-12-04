@@ -127,8 +127,11 @@ set shlibfile [standard_output_file $shlibfile_name]
 # may spawn GDB.
 with_rocm_gpu_lock {
 
-# Create the DWARF for the kernel.
-Dwarf::assemble $asmfile_dwarf {
+# Create the DWARF for the kernel.  Don't let the assembler add dummy
+# CUs around ours.  DW_OP_call4 operands below are label values, which
+# are only correct as CU-relative offsets if our CU is the first one
+# in .debug_info.
+Dwarf::assemble [list filename $asmfile_dwarf add_dummy_cus 0] {
     set const_struct_src [gdb_target_symbol const_struct]
     set const_array_src [gdb_target_symbol const_array]
 
