@@ -3793,7 +3793,9 @@ elfNN_ia64_relocate_section (struct bfd_link_info *info,
     }
 
   gp_val = _bfd_get_gp_value (info->output_bfd);
-  srel = get_reloc_section (input_bfd, info, input_section, false);
+  srel = NULL;
+  if (!bfd_link_relocatable (info))
+    srel = get_reloc_section (input_bfd, info, input_section, false);
 
   rel = relocs;
   relend = relocs + input_section->reloc_count;

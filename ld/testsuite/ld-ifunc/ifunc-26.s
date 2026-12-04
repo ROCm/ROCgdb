@@ -5,4 +5,4 @@ resolve_do_it:
 	.size	resolve_do_it, .-resolve_do_it
 	.globl	do_it
 	.type	do_it, %gnu_indirect_function
-	.set	do_it,resolve_do_it
+	do_it = resolve_do_it

@@ -1,6 +1,5 @@
 #ld: -shared
 #readelf: -h
-#xfail: alpha-*-*
 
 ELF Header:
 #...
