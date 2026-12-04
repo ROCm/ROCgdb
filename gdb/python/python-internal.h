@@ -406,6 +406,9 @@ extern PyTypeObject event_object_type;
 extern PyTypeObject breakpoint_object_type;
 extern PyTypeObject frame_object_type;
 extern PyTypeObject thread_object_type;
+extern PyTypeObject inferior_object_type;
+extern PyTypeObject lane_object_type;
+extern PyTypeObject addrspace_object_type;
 
 /* Ensure that breakpoint_object_type is initialized and return true.  If
    breakpoint_object_type can't be initialized then set a suitable Python
@@ -538,6 +541,7 @@ PyObject *gdbpy_inferiors (PyObject *unused, PyObject *unused2);
 extern gdbpy_ref<> gdbpy_create_ptid_object (ptid_t ptid);
 
 PyObject *gdbpy_selected_thread (PyObject *self, PyObject *args);
+PyObject *gdbpy_selected_lane (PyObject *self, PyObject *args);
 PyObject *gdbpy_selected_inferior (PyObject *self, PyObject *args);
 PyObject *gdbpy_string_to_argv (PyObject *self, PyObject *args);
 PyObject *gdbpy_parameter_value (const setting &var);
@@ -580,7 +584,13 @@ gdbpy_ref<> gdbpy_new_reggroup_iterator (struct gdbarch *gdbarch);
 
 gdbpy_ref<thread_object> create_thread_object (struct thread_info *tp);
 gdbpy_ref<> thread_to_thread_object (thread_info *thr);;
+gdbpy_ref<> lane_to_lane_object (thread_info *thr, int lane);
 gdbpy_ref<inferior_object> inferior_to_inferior_object (inferior *inf);
+
+gdbpy_ref<> arch_addr_space_to_object (struct gdbarch *gdbarch,
+				       arch_addr_space_id id);
+int gdbpy_parse_address_space (struct gdbarch *gdbarch, PyObject *obj,
+			       arch_addr_space_id *out_id);
 
 PyObject *gdbpy_buffer_to_membuf (gdb::unique_xmalloc_ptr<gdb_byte> buffer,
 				  CORE_ADDR address, ULONGEST length);
@@ -759,6 +769,9 @@ public:
     CONCAT(gdbpy_initialize_file_obj_, __LINE__) (INIT, ##__VA_ARGS__)
 
 PyMODINIT_FUNC gdbpy_events_mod_func ();
+#if HAVE_AMD_DBGAPI
+PyMODINIT_FUNC gdbpy_amdgpu_mod_func ();
+#endif
 
 /* A wrapper for PyErr_Fetch that handles reference counting for the
    caller.  */

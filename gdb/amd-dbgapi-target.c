@@ -4000,6 +4000,111 @@ get_effective_lds_exception_mode ()
   return info.lds_exception.enabled;
 }
 
+/* See amd-dbgapi-target.h.  */
+
+std::string
+amd_dbgapi_agent_target_id_string (amd_dbgapi_agent_id_t agent_id)
+{
+  return agent_target_id_string (agent_id);
+}
+
+/* See amd-dbgapi-target.h.  */
+
+std::string
+amd_dbgapi_queue_target_id_string (amd_dbgapi_queue_id_t queue_id)
+{
+  return queue_target_id_string (queue_id);
+}
+
+/* See amd-dbgapi-target.h.  */
+
+std::string
+amd_dbgapi_dispatch_target_id_string (amd_dbgapi_dispatch_id_t dispatch_id)
+{
+  return dispatch_target_id_string (dispatch_id);
+}
+
+/* See amd-dbgapi-target.h.  */
+
+bool
+amd_dbgapi_get_precise_memory_requested (inferior *inf)
+{
+  return get_amd_dbgapi_inferior_info (inf).precise_memory.requested;
+}
+
+/* See amd-dbgapi-target.h.  */
+
+bool
+amd_dbgapi_get_precise_memory_effective (inferior *inf)
+{
+  return get_amd_dbgapi_inferior_info (inf).precise_memory.enabled;
+}
+
+/* See amd-dbgapi-target.h.  */
+
+void
+amd_dbgapi_set_precise_memory (inferior *inf, bool value)
+{
+  amd_dbgapi_inferior_info &info = get_amd_dbgapi_inferior_info (inf);
+  info.precise_memory.requested = value;
+  if (info.process_id != AMD_DBGAPI_PROCESS_NONE)
+    set_process_memory_precision (info);
+}
+
+/* See amd-dbgapi-target.h.  */
+
+bool
+amd_dbgapi_get_precise_alu_exceptions_requested (inferior *inf)
+{
+  return get_amd_dbgapi_inferior_info (inf).precise_alu_exceptions.requested;
+}
+
+/* See amd-dbgapi-target.h.  */
+
+bool
+amd_dbgapi_get_precise_alu_exceptions_effective (inferior *inf)
+{
+  return get_amd_dbgapi_inferior_info (inf).precise_alu_exceptions.enabled;
+}
+
+/* See amd-dbgapi-target.h.  */
+
+void
+amd_dbgapi_set_precise_alu_exceptions (inferior *inf, bool value)
+{
+  amd_dbgapi_inferior_info &info = get_amd_dbgapi_inferior_info (inf);
+  info.precise_alu_exceptions.requested = value;
+  if (info.process_id != AMD_DBGAPI_PROCESS_NONE)
+    set_process_alu_exceptions_precision (info);
+}
+
+/* See amd-dbgapi-target.h.  */
+
+bool
+amd_dbgapi_get_lds_exception_requested (inferior *inf)
+{
+  return get_amd_dbgapi_inferior_info (inf).lds_exception.requested;
+}
+
+/* See amd-dbgapi-target.h.  */
+
+bool
+amd_dbgapi_get_lds_exception_effective (inferior *inf)
+{
+  return get_amd_dbgapi_inferior_info (inf).lds_exception.enabled;
+}
+
+/* See amd-dbgapi-target.h.  */
+
+void
+amd_dbgapi_set_lds_exception (inferior *inf, bool value)
+{
+  amd_dbgapi_inferior_info &info = get_amd_dbgapi_inferior_info (inf);
+  info.lds_exception.requested = value;
+  if (info.process_id != AMD_DBGAPI_PROCESS_NONE)
+    set_process_lds_exception (info);
+}
+
 static void
 show_dbgapi_version (const char *args, int from_tty)
 {

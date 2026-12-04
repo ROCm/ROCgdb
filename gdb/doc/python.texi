@@ -208,6 +208,7 @@ optional arguments while skipping others.  Example:
 * Inferiors In Python::         Python representation of inferiors (processes)
 * Events In Python::            Listening for events from @value{GDBN}.
 * Threads In Python::           Accessing inferior threads from Python.
+* Lanes In Python::             Accessing SIMD lanes from Python.
 * Recordings In Python::        Accessing recordings from Python.
 * CLI Commands In Python::      Implementing new CLI commands in Python.
 * GDB/MI Commands In Python::   Implementing new @sc{gdb/mi} commands in Python.
@@ -228,6 +229,7 @@ optional arguments while skipping others.  Example:
 * Colors In Python::            Python representation of colors.
 * Styles In Python::            Python representation of styles.
 * Architectures In Python::     Python representation of architectures.
+* Address Spaces In Python::    Python representation of address spaces.
 * Registers In Python::         Python representation of registers.
 * Connections In Python::       Python representation of connections.
 * TUI Windows In Python::       Implementing new TUI windows.
@@ -4351,6 +4353,106 @@ Temporary breakpoint 1, main () at /tmp/hello.c:18
 @end group
 @end smallexample
 
+@node Lanes In Python
+@subsubsection Lanes In Python
+@cindex lanes in python
+@tindex gdb.Lane
+
+Python scripts can inspect and switch between SIMD lanes of a GPU thread
+(wavefront) using @code{gdb.Lane} objects and the lane methods on
+@code{gdb.InferiorThread}.
+
+@findex gdb.selected_lane
+@defun gdb.selected_lane ()
+Return a @code{gdb.Lane} object representing the currently selected SIMD
+lane, or @code{None} if no thread is selected or the selected thread has
+no SIMD lanes.
+@end defun
+
+A @code{gdb.InferiorThread} object provides the following lane attributes
+and methods:
+
+@defvar InferiorThread.has_lanes
+Read-only boolean that is @code{True} when the thread has SIMD lanes.
+@end defvar
+
+@defvar InferiorThread.lane_count
+Read-only integer giving the number of SIMD lanes in the thread, or
+@code{0} if the thread has no SIMD lanes.
+@end defvar
+
+@defvar InferiorThread.active_lanes_mask
+Read-only integer bitmask of currently active SIMD lanes in the thread.
+@end defvar
+
+@defvar InferiorThread.selected_lane
+Read-only @code{gdb.Lane} representing the currently selected lane of
+this thread, or @code{None} if the thread has no SIMD lanes.
+@end defvar
+
+@defvar InferiorThread.workgroup_pos
+Read-only 3-tuple @code{(x, y, z)} giving the thread's workgroup
+coordinates within the grid, or @code{None} if unavailable.
+@end defvar
+
+@defun InferiorThread.lanes (@r{[}active_only=@code{False}@r{]})
+Return a tuple of @code{gdb.Lane} objects for this thread.  If
+@var{active_only} is @code{True}, include only lanes that are active in
+the execution mask.
+@end defun
+
+@defun InferiorThread.lane (num)
+Return the @code{gdb.Lane} object for 0-based lane index @var{num}.
+Raises @code{ValueError} if @var{num} is out of range or the thread has
+no SIMD lanes.
+@end defun
+
+A @code{gdb.Lane} object has the following attributes and methods:
+
+@defvar Lane.num
+Read-only 0-based integer index of this lane within its thread.
+@end defvar
+
+@defvar Lane.thread
+Read-only @code{gdb.InferiorThread} that owns this lane.
+@end defvar
+
+@defvar Lane.target_id
+Read-only target-specific string identifying this lane.
+@end defvar
+
+@defvar Lane.workgroup_pos
+Read-only 3-tuple @code{(x, y, z)} of work-item coordinates within the
+workgroup, or @code{None} if unavailable.
+@end defvar
+
+@defun Lane.is_valid ()
+Return @code{True} if the owning thread is still alive and the lane index
+is valid.
+@end defun
+
+@defun Lane.is_active ()
+Return @code{True} if this lane is currently active in the execution mask.
+@end defun
+
+@defun Lane.switch ()
+Switch @value{GDBN}'s focus to this lane and its owning thread.
+@end defun
+
+@defun Lane.eval (expression)
+Evaluate @var{expression} in the context of this lane and return a
+@code{gdb.Value}.  The previously selected thread and lane are restored
+before returning.
+@end defun
+
+A @code{gdb.Lane} object also implements the Python context manager
+protocol (@code{with lane:}), temporarily switching @value{GDBN}'s focus
+to the lane on entry and restoring the prior selection on exit.
+
+In addition, @code{gdb.SelectedContextEvent} and @code{gdb.ThreadEvent}
+(including @code{gdb.StopEvent}) expose a @code{lane} attribute holding
+the relevant @code{gdb.Lane} object, or @code{None} when not applicable.
+
 @node Recordings In Python
 @subsubsection Recordings In Python
 @cindex recordings in python
@@ -7729,6 +7831,65 @@ Python}) for all of the register groups available for the
 @code{gdb.Architecture}.
 @end defun
 
+@node Address Spaces In Python
+@subsubsection Address Spaces In Python
+@cindex address spaces in python
+@tindex gdb.AddressSpace
+
+Architectures that define multiple memory address spaces (such as
+AMDGPU's @code{global}, @code{generic}, @code{local},
+@code{private_lane}, and @code{private_wave} spaces) expose them through
+@code{gdb.AddressSpace} objects.
+
+@defun Architecture.address_spaces ()
+Return a tuple of @code{gdb.AddressSpace} objects defined by this
+architecture, or an empty tuple if none are defined.
+@end defun
+
+@defun Architecture.address_space (name_or_id)
+Look up an address space by name (@code{str}) or numeric ID (@code{int}).
+Return a @code{gdb.AddressSpace} object, or @code{None} if not found.
+@end defun
+
+@defun Architecture.address_space_from_address (address)
+Return the @code{gdb.AddressSpace} encoded in @var{address}, or
+@code{None} if the architecture does not define address spaces.
+@end defun
+
+@defvar Value.address_space
+Read-only @code{gdb.AddressSpace} of a pointer value or a value located
+in memory, or @code{None} if not applicable.
+@end defvar
+
+@code{Inferior.read_memory} and @code{Inferior.write_memory} accept an
+optional @var{address_space} keyword argument (a @code{gdb.AddressSpace},
+a name string such as @code{"local"}, an integer ID, or @code{None}).
+When provided, @var{address} is interpreted as a segment offset in that
+address space.
+
+A @code{gdb.AddressSpace} object provides:
+
+@defvar AddressSpace.id
+Read-only numeric identifier of the address space.
+@end defvar
+
+@defvar AddressSpace.name
+Read-only string name of the address space.
+@end defvar
+
+@defvar AddressSpace.architecture
+Read-only @code{gdb.Architecture} defining this address space.
+@end defvar
+
+@defun AddressSpace.make_address (offset)
+Encode segment offset @var{offset} in this address space into a
+@value{GDBN} core address integer.
+@end defun
+
+@defun AddressSpace.segment_address (address)
+Extract the segment offset from a @value{GDBN} core address integer.
+@end defun
+
 @node Registers In Python
 @subsubsection Registers In Python
 @cindex Registers In Python
@@ -9162,6 +9323,7 @@ registering objfile-specific pretty-printers and frame-filters.
 * gdb.types::          Utilities for working with types.
 * gdb.prompt::         Utilities for prompt value substitution.
 * gdb.ptwrite::        Utilities for PTWRITE filter registration.
+* gdb.amdgpu::         AMD GPU debugging bindings.
 @end menu
 
 @node gdb.printing
@@ -9502,3 +9664,107 @@ An example:
 This @value{GDBN} feature is dependent on hardware and operating system
 support and requires the Intel Processor Trace decoder library in version
 2.0.0 or newer.
+
+@node gdb.amdgpu
+@subsubsection gdb.amdgpu
+@cindex gdb.amdgpu
+
+When @value{GDBN} is built with ROCdbgapi support, the @code{gdb.amdgpu}
+module exposes AMD GPU runtime objects, wave metadata, search helpers,
+and AMDGPU debugging settings.
+
+@subheading Module Functions
+
+@defun gdb.amdgpu.agents (@r{[}inferior=@code{None}@r{]})
+Return a tuple of @code{gdb.amdgpu.Agent} objects for @var{inferior}
+(defaulting to the current inferior).
+@end defun
+
+@defun gdb.amdgpu.queues (@r{[}inferior=@code{None}@r{]})
+Return a tuple of @code{gdb.amdgpu.Queue} objects for @var{inferior}.
+@end defun
+
+@defun gdb.amdgpu.dispatches (@r{[}inferior=@code{None}@r{]})
+Return a tuple of @code{gdb.amdgpu.Dispatch} objects for @var{inferior}.
+@end defun
+
+@defun gdb.amdgpu.waves (@r{[}inferior=@code{None}@r{]})
+Return a tuple of @code{gdb.amdgpu.Wave} objects for active GPU waves in
+@var{inferior}.
+@end defun
+
+@defun gdb.amdgpu.selected_wave ()
+Return the @code{gdb.amdgpu.Wave} for the currently selected thread, or
+@code{None} if the selected thread is not an AMDGPU wave.
+@end defun
+
+@defun gdb.amdgpu.wave_for_thread (thread)
+Return the @code{gdb.amdgpu.Wave} corresponding to @var{thread} (a
+@code{gdb.InferiorThread}), or @code{None} if @var{thread} is not a GPU
+wave.
+@end defun
+
+@defun gdb.amdgpu.find_queues (pattern @r{[}, inferior=@code{None}@r{]})
+Return a tuple of @code{gdb.amdgpu.Queue} objects whose @code{target_id}
+matches regular expression @var{pattern}.
+@end defun
+
+@defun gdb.amdgpu.find_dispatches (pattern @r{[}, inferior=@code{None}@r{]})
+Return a tuple of @code{gdb.amdgpu.Dispatch} objects whose
+@code{target_id} or @code{kernel_name} matches regular expression
+@var{pattern}.
+@end defun
+
+@defun gdb.amdgpu.get_precise_memory (@r{[}inferior=@code{None}@r{]})
+@defunx gdb.amdgpu.set_precise_memory (enabled @r{[}, inferior=@code{None}@r{]})
+@defunx gdb.amdgpu.get_precise_alu_exceptions (@r{[}inferior=@code{None}@r{]})
+@defunx gdb.amdgpu.set_precise_alu_exceptions (enabled @r{[}, inferior=@code{None}@r{]})
+@defunx gdb.amdgpu.get_lds_exception (@r{[}inferior=@code{None}@r{]})
+@defunx gdb.amdgpu.set_lds_exception (enabled @r{[}, inferior=@code{None}@r{]})
+Query or update the AMDGPU debugging feature flags for @var{inferior}.
+Each getter returns a dictionary @code{@{'requested': bool, 'effective':
+bool@}}.
+@end defun
+
+@defun gdb.amdgpu.dbgapi_version ()
+Return a dictionary with keys @code{'major'}, @code{'minor'},
+@code{'patch'}, @code{'build'}, and @code{'library_path'} describing the
+loaded ROCdbgapi library.
+@end defun
+
+@subheading AMDGPU Classes
+
+@table @code
+@item gdb.amdgpu.Agent
+Represents an AMDGPU agent.  Attributes: @code{id}, @code{inferior},
+@code{target_id}, @code{name}, @code{architecture}, @code{state},
+@code{is_supported}, @code{cores}, @code{max_waves_per_core},
+@code{threads}, @code{pci_domain}, @code{pci_slot}, @code{location}.
+Methods: @code{is_valid()}, @code{queues()}, @code{dispatches()},
+@code{waves()}.
+
+@item gdb.amdgpu.Queue
+Represents an AMDGPU queue.  Attributes: @code{id}, @code{inferior},
+@code{agent}, @code{target_id}, @code{type}, @code{address}, @code{size},
+@code{read_index}, @code{write_index}.  Methods: @code{is_valid()},
+@code{dispatches()}, @code{waves()}.
+
+@item gdb.amdgpu.Dispatch
+Represents an AMDGPU kernel dispatch.  Attributes: @code{id},
+@code{inferior}, @code{agent}, @code{queue}, @code{target_id},
+@code{grid_dimensions}, @code{grid_sizes}, @code{workgroup_sizes},
+@code{cluster_sizes}, @code{barrier}, @code{acquire_fence},
+@code{release_fence}, @code{group_segment_size},
+@code{private_segment_size}, @code{kernel_descriptor_address},
+@code{kernel_args_address}, @code{kernel_code_entry_address},
+@code{completion_address}, @code{kernel_name}.  Methods:
+@code{is_valid()}, @code{waves()}.
+
+@item gdb.amdgpu.Wave
+Represents an AMDGPU wavefront.  Attributes: @code{id}, @code{thread},
+@code{inferior}, @code{agent}, @code{queue}, @code{dispatch},
+@code{lane_count}, @code{exec_mask}, @code{workgroup_id},
+@code{wave_in_group}, @code{cluster_id}, @code{state},
+@code{stop_reason}, @code{stop_reasons}, @code{pc}.  Methods:
+@code{is_valid()}, @code{lanes(active_only=False)}.
+@end table

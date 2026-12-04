@@ -46,6 +46,25 @@ create_thread_event_object (PyTypeObject *py_type, gdbpy_borrowed_ref<> thread)
   if (evpy_add_attribute (thread_event_obj, "inferior_thread", thread) < 0)
     return NULL;
 
+  gdbpy_ref<> lane_obj = py_none ();
+  PyObject *thread_py = thread;
+  if (thread_py != nullptr && PyObject_TypeCheck (thread_py, &thread_object_type))
+    {
+      thread_object *thr_obj = (thread_object *) thread_py;
+      if (thr_obj->thread != nullptr
+	  && thr_obj->thread->state () != THREAD_EXITED
+	  && thr_obj->thread->has_simd_lanes ())
+	{
+	  lane_obj = lane_to_lane_object (thr_obj->thread,
+					  thr_obj->thread->current_simd_lane ());
+	  if (lane_obj == nullptr)
+	    return NULL;
+	}
+    }
+
+  if (evpy_add_attribute (thread_event_obj, "lane", lane_obj) < 0)
+    return NULL;
+
   return thread_event_obj;
 }
 

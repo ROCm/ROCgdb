@@ -169,4 +169,25 @@ dispatch_get_info_throw (amd_dbgapi_dispatch_id_t dispatch_id,
 std::optional<std::array<size_t, 3>> partial_workgroup_sizes
   (thread_info *tp);
 
+/* Return the target id strings for an agent, queue, or dispatch.  */
+
+std::string amd_dbgapi_agent_target_id_string (amd_dbgapi_agent_id_t agent_id);
+std::string amd_dbgapi_queue_target_id_string (amd_dbgapi_queue_id_t queue_id);
+std::string amd_dbgapi_dispatch_target_id_string
+  (amd_dbgapi_dispatch_id_t dispatch_id);
+
+/* Get/set AMDGPU debugging feature modes for inferior INF.  */
+
+bool amd_dbgapi_get_precise_memory_requested (inferior *inf);
+bool amd_dbgapi_get_precise_memory_effective (inferior *inf);
+void amd_dbgapi_set_precise_memory (inferior *inf, bool value);
+
+bool amd_dbgapi_get_precise_alu_exceptions_requested (inferior *inf);
+bool amd_dbgapi_get_precise_alu_exceptions_effective (inferior *inf);
+void amd_dbgapi_set_precise_alu_exceptions (inferior *inf, bool value);
+
+bool amd_dbgapi_get_lds_exception_requested (inferior *inf);
+bool amd_dbgapi_get_lds_exception_effective (inferior *inf);
+void amd_dbgapi_set_lds_exception (inferior *inf, bool value);
+
 #endif /* GDB_AMD_DBGAPI_TARGET_H */

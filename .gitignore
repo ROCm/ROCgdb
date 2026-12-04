@@ -43,7 +43,7 @@ TAGS.sub
 compile_commands.json
 .vscode
 .devcontainer/
-
+.codex
 .gdbinit
 .gdb_history
 

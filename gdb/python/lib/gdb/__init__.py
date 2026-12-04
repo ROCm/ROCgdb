@@ -53,6 +53,13 @@ import _gdbevents as events
 
 sys.modules["gdb.events"] = events
 
+try:
+    import _gdbamdgpu as amdgpu
+
+    sys.modules["gdb.amdgpu"] = amdgpu
+except ImportError:
+    pass
+
 
 class _GdbFile(object):
     # These two are needed in Python 3

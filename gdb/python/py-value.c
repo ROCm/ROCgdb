@@ -427,6 +427,40 @@ valpy_get_address (PyObject *self, void *closure)
   return val_obj->address;
 }
 
+/* Return the gdb.AddressSpace of the value, or None if not applicable.  */
+
+static PyObject *
+valpy_get_address_space (PyObject *self, void *closure)
+{
+  value_object *val_obj = (value_object *) self;
+
+  try
+    {
+      struct value *val = val_obj->value;
+      struct type *type = check_typedef (val->type ());
+      struct gdbarch *arch = type->arch ();
+
+      if (!gdbarch_address_spaces_p (arch))
+	return py_none ().release ();
+
+      CORE_ADDR addr = 0;
+      if (type->code () == TYPE_CODE_PTR || TYPE_IS_REFERENCE (type))
+	addr = value_as_address (val);
+      else if (val->lval () == lval_memory)
+	addr = val->address ();
+      else
+	return py_none ().release ();
+
+      arch_addr_space_id id
+	= gdbarch_address_space_id_from_core_address (arch, addr);
+      return arch_addr_space_to_object (arch, id).release ();
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
 /* Return type of the value.  */
 static PyObject *
 valpy_get_type (PyObject *self, void *closure)
@@ -2253,6 +2287,8 @@ GDBPY_INITIALIZE_FILE (gdbpy_initialize_values);
 static gdb_PyGetSetDef value_object_getset[] = {
   { "address", valpy_get_address, NULL, "The address of the value.",
     NULL },
+  { "address_space", valpy_get_address_space, nullptr,
+    "The gdb.AddressSpace of this value or pointer, or None.", nullptr },
   { "is_optimized_out", valpy_get_is_optimized_out, NULL,
     "Boolean telling whether the value is optimized "
     "out (i.e., not available).",

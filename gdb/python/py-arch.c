@@ -75,6 +75,18 @@ struct arch_object : public PyObject
      registers in GROUP within the architecture SELF.  */
   gdbpy_ref<> registers (gdbpy_borrowed_ref<> args,
 			 gdbpy_opt_borrowed_ref<> kw);
+
+  /* Implementation of gdb.Architecture.address_spaces (self) -> Tuple.  */
+  gdbpy_ref<> address_spaces ();
+
+  /* Implementation of gdb.Architecture.address_space (self, name_or_id).  */
+  gdbpy_ref<> address_space (gdbpy_borrowed_ref<> args,
+			     gdbpy_opt_borrowed_ref<> kw);
+
+  /* Implementation of
+     gdb.Architecture.address_space_from_address (self, address).  */
+  gdbpy_ref<> address_space_from_address (gdbpy_borrowed_ref<> args,
+					  gdbpy_opt_borrowed_ref<> kw);
 };
 
 static_assert (gdb::is_python_allocatable_v<arch_object>);
@@ -322,6 +334,98 @@ gdbpy_all_architecture_names ()
  return list;
 }
 
+/* Implementation of gdb.Architecture.address_spaces () -> Tuple.  */
+
+gdbpy_ref<>
+arch_object::address_spaces ()
+{
+  struct gdbarch *arch = require ();
+  if (!gdbarch_address_spaces_p (arch))
+    return gdbpy_ref<> (PyTuple_New (0));
+
+  auto aspaces = gdbarch_address_spaces (arch);
+  gdbpy_ref<> tup (PyTuple_New (aspaces.size ()));
+  if (tup == nullptr)
+    throw gdb_python_exception ();
+
+  for (size_t i = 0; i < aspaces.size (); ++i)
+    {
+      gdbpy_ref<> obj = arch_addr_space_to_object (arch, aspaces[i].id);
+      if (obj == nullptr)
+	throw gdb_python_exception ();
+      PyTuple_SET_ITEM (tup.get (), i, obj.release ());
+    }
+
+  return tup;
+}
+
+/* Implementation of gdb.Architecture.address_space (name_or_id).  */
+
+gdbpy_ref<>
+arch_object::address_space (gdbpy_borrowed_ref<> args,
+			    gdbpy_opt_borrowed_ref<> kw)
+{
+  struct gdbarch *arch = require ();
+  static const char *keywords[] = { "address_space", nullptr };
+  PyObject *arg = nullptr;
+
+  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "O", keywords, &arg))
+    throw gdb_python_exception ();
+
+  if (!gdbarch_address_spaces_p (arch))
+    return py_none ();
+
+  arch_addr_space_id id = ARCH_ADDR_SPACE_ID_DEFAULT;
+  if (PyUnicode_Check (arg))
+    {
+      gdb::unique_xmalloc_ptr<char> name = python_string_to_host_string (arg);
+      if (name == nullptr)
+	throw gdb_python_exception ();
+      auto opt = gdbarch_address_space_name_to_id (arch, name.get ());
+      if (!opt.has_value ())
+	return py_none ();
+      id = *opt;
+    }
+  else if (PyLong_Check (arg))
+    {
+      ULONGEST val = gdb_py_long_as_ulongest (arg);
+      if (PyErr_Occurred ())
+	throw gdb_python_exception ();
+      if (gdbarch_address_space_id_to_name (arch, val) == nullptr)
+	return py_none ();
+      id = val;
+    }
+  else
+    gdbpy_err_set_string (PyExc_TypeError,
+			  _("address_space argument must be str or int."));
+
+  return arch_addr_space_to_object (arch, id);
+}
+
+/* Implementation of gdb.Architecture.address_space_from_address (address).  */
+
+gdbpy_ref<>
+arch_object::address_space_from_address (gdbpy_borrowed_ref<> args,
+					 gdbpy_opt_borrowed_ref<> kw)
+{
+  struct gdbarch *arch = require ();
+  static const char *keywords[] = { "address", nullptr };
+  PyObject *addr_obj = nullptr;
+
+  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "O", keywords, &addr_obj))
+    throw gdb_python_exception ();
+
+  CORE_ADDR addr = 0;
+  if (get_addr_from_python (addr_obj, &addr) < 0)
+    throw gdb_python_exception ();
+
+  if (!gdbarch_address_spaces_p (arch))
+    return py_none ();
+
+  arch_addr_space_id id = gdbarch_address_space_id_from_core_address (arch, addr);
+  return arch_addr_space_to_object (arch, id);
+}
+
 /* Initializes the Architecture class in the gdb module.  */
 
 static int
@@ -357,6 +461,16 @@ group GROUP-NAME."),
   noargs_method<arch_object, &arch_object::register_groups> ("register_groups",
     "register_groups () -> Iterator.\n\
 Return an iterator over all of the register groups in this architecture."),
+  noargs_method<arch_object, &arch_object::address_spaces> ("address_spaces",
+    "address_spaces () -> Tuple of gdb.AddressSpace.\n\
+Return all address spaces defined by this architecture."),
+  varargs_method<arch_object, &arch_object::address_space> ("address_space",
+    "address_space (name_or_id) -> gdb.AddressSpace or None.\n\
+Look up an address space by name or numeric ID."),
+  varargs_method<arch_object, &arch_object::address_space_from_address>
+    ("address_space_from_address",
+     "address_space_from_address (address) -> gdb.AddressSpace or None.\n\
+Return the address space encoded in GDB address ADDRESS."),
   {NULL}  /* Sentinel */
 };
 

@@ -501,23 +501,40 @@ gdbpy_inferiors (PyObject *unused, PyObject *unused2)
 
 /* Membuf and memory manipulation.  */
 
-/* Implementation of Inferior.read_memory (address, length).
+/* Helper to resolve the gdbarch used for address-space conversion on INF.
+   Uses the current thread's architecture when it belongs to INF and defines
+   address spaces (for example, a GPU wave), otherwise falls back to
+   INF->arch ().  */
+
+static struct gdbarch *
+infpy_address_space_arch (inferior *inf)
+{
+  if (inferior_ptid != null_ptid && current_inferior () == inf)
+    {
+      struct gdbarch *thr_arch = target_thread_architecture (inferior_ptid);
+      if (thr_arch != nullptr && gdbarch_address_spaces_p (thr_arch))
+	return thr_arch;
+    }
+  return inf->arch ();
+}
+
+/* Implementation of Inferior.read_memory (address, length [, address_space]).
    Returns a Python buffer object with LENGTH bytes of the inferior's
-   memory at ADDRESS.  Both arguments are integers.  Returns NULL on error,
-   with a python exception set.  */
+   memory at ADDRESS.  Returns NULL on error, with a python exception set.  */
 static PyObject *
 infpy_read_memory (PyObject *self, PyObject *args, PyObject *kw)
 {
   inferior_object *inf = (inferior_object *) self;
   CORE_ADDR addr, length;
   gdb::unique_xmalloc_ptr<gdb_byte> buffer;
-  PyObject *addr_obj, *length_obj;
-  static const char *keywords[] = { "address", "length", NULL };
+  PyObject *addr_obj, *length_obj, *aspace_obj = nullptr;
+  static const char *keywords[]
+    = { "address", "length", "address_space", NULL };
 
   INFPY_REQUIRE_VALID (inf);
 
-  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "OO", keywords,
-					&addr_obj, &length_obj))
+  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "OO|O", keywords,
+					&addr_obj, &length_obj, &aspace_obj))
     return NULL;
 
   if (get_addr_from_python (addr_obj, &addr) < 0
@@ -531,6 +548,22 @@ infpy_read_memory (PyObject *self, PyObject *args, PyObject *kw)
       return NULL;
     }
 
+  if (aspace_obj != nullptr && aspace_obj != Py_None)
+    {
+      struct gdbarch *as_arch = infpy_address_space_arch (inf->inferior);
+      arch_addr_space_id as_id = ARCH_ADDR_SPACE_ID_DEFAULT;
+      if (gdbpy_parse_address_space (as_arch, aspace_obj, &as_id) < 0)
+	return nullptr;
+      try
+	{
+	  addr = gdbarch_segment_address_to_core_address (as_arch, as_id, addr);
+	}
+      catch (const gdb_exception &except)
+	{
+	  return gdbpy_handle_gdb_exception (nullptr, except);
+	}
+    }
+
   void *p = malloc (length);
   if (p == nullptr)
     return PyErr_NoMemory ();
@@ -539,9 +572,13 @@ infpy_read_memory (PyObject *self, PyObject *args, PyObject *kw)
   try
     {
       /* Use this scoped-restore because we want to be able to read
-	 memory from an unwinder.  */
-      scoped_restore_current_inferior_for_memory restore_inferior
-	(inf->inferior);
+	 memory from an unwinder.  When reading from the currently selected
+	 inferior with a selected thread, preserve inferior_ptid so
+	 thread- and lane-scoped GPU address spaces (e.g. local,
+	 private_lane) remain accessible.  */
+      std::optional<scoped_restore_current_inferior_for_memory> restore_inf;
+      if (inf->inferior != current_inferior () || inferior_ptid == null_ptid)
+	restore_inf.emplace (inf->inferior);
 
       read_memory (addr, buffer.get (), length);
     }
@@ -554,7 +591,8 @@ infpy_read_memory (PyObject *self, PyObject *args, PyObject *kw)
   return gdbpy_buffer_to_membuf (std::move (buffer), addr, length);
 }
 
-/* Implementation of Inferior.write_memory (address, buffer [, length]).
+/* Implementation of
+   Inferior.write_memory (address, buffer [, length [, address_space]]).
    Writes the contents of BUFFER (a Python object supporting the read
    buffer protocol) at ADDRESS in the inferior's memory.  Write LENGTH
    bytes from BUFFER, or its entire contents if the argument is not
@@ -567,14 +605,16 @@ infpy_write_memory (PyObject *self, PyObject *args, PyObject *kw)
   Py_ssize_t buf_len;
   const gdb_byte *buffer;
   CORE_ADDR addr, length;
-  PyObject *addr_obj, *length_obj = NULL;
-  static const char *keywords[] = { "address", "buffer", "length", NULL };
+  PyObject *addr_obj, *length_obj = NULL, *aspace_obj = nullptr;
+  static const char *keywords[]
+    = { "address", "buffer", "length", "address_space", NULL };
   Py_buffer pybuf;
 
   INFPY_REQUIRE_VALID (inf);
 
-  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "Os*|O", keywords,
-					&addr_obj, &pybuf, &length_obj))
+  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "Os*|OO", keywords,
+					&addr_obj, &pybuf, &length_obj,
+					&aspace_obj))
     return NULL;
 
   Py_buffer_up buffer_up (&pybuf);
@@ -584,19 +624,35 @@ infpy_write_memory (PyObject *self, PyObject *args, PyObject *kw)
   if (get_addr_from_python (addr_obj, &addr) < 0)
     return nullptr;
 
-  if (!length_obj)
+  if (!length_obj || length_obj == Py_None)
     length = buf_len;
   else if (get_addr_from_python (length_obj, &length) < 0)
     return nullptr;
 
+  if (aspace_obj != nullptr && aspace_obj != Py_None)
+    {
+      struct gdbarch *as_arch = infpy_address_space_arch (inf->inferior);
+      arch_addr_space_id as_id = ARCH_ADDR_SPACE_ID_DEFAULT;
+      if (gdbpy_parse_address_space (as_arch, aspace_obj, &as_id) < 0)
+	return nullptr;
+      try
+	{
+	  addr = gdbarch_segment_address_to_core_address (as_arch, as_id, addr);
+	}
+      catch (const gdb_exception &except)
+	{
+	  return gdbpy_handle_gdb_exception (nullptr, except);
+	}
+    }
+
   try
     {
-      /* It's probably not too important to avoid invalidating the
-	 frame cache when writing memory, but this scoped-restore is
-	 still used here, just to keep the code similar to other code
-	 in this file.  */
-      scoped_restore_current_inferior_for_memory restore_inferior
-	(inf->inferior);
+      /* Preserve inferior_ptid when writing to the currently selected
+	 inferior with a selected thread so thread- and lane-scoped GPU
+	 address spaces remain accessible.  */
+      std::optional<scoped_restore_current_inferior_for_memory> restore_inf;
+      if (inf->inferior != current_inferior () || inferior_ptid == null_ptid)
+	restore_inf.emplace (inf->inferior);
 
       write_memory_with_notification (addr, buffer, length);
     }
@@ -1041,11 +1097,19 @@ python_context_changed (user_selected_what selection)
       return;
     }
 
+  gdbpy_ref<> lane_obj (gdbpy_selected_lane (nullptr, nullptr));
+  if (lane_obj == nullptr)
+    {
+      gdbpy_print_stack ();
+      return;
+    }
+
   gdbpy_ref<> event
     = create_event_object (&selected_context_event_object_type);
   if (event == nullptr
       || evpy_add_attribute (event, "inferior", inf_obj) < 0
       || evpy_add_attribute (event, "thread", thr_obj) < 0
+      || evpy_add_attribute (event, "lane", lane_obj) < 0
       || evpy_add_attribute (event, "frame", frame_obj) < 0
       || evpy_emit_event (event, gdb_py_events.selected_context) < 0)
     gdbpy_print_stack ();

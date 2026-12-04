@@ -388,6 +388,8 @@ SUBDIR_GUILE_CFLAGS =
 # python sub directory definitions
 #
 SUBDIR_PYTHON_SRCS = \
+	python/py-addrspace.c \
+	python/py-amdgpu.c \
 	python/py-arch.c \
 	python/py-auto-load.c \
 	python/py-block.c \
@@ -413,6 +415,7 @@ SUBDIR_PYTHON_SRCS = \
 	python/py-infevents.c \
 	python/py-infthread.c \
 	python/py-instruction.c \
+	python/py-lane.c \
 	python/py-lazy-string.c \
 	python/py-linetable.c \
 	python/py-membuf.c \

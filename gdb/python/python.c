@@ -2703,7 +2703,11 @@ do_start_initialization ()
   /* Define all internal modules.  These are all imported (and thus
      created) during initialization.  */
   if (PyImport_AppendInittab ("_gdb", init__gdb_module) < 0
-      || PyImport_AppendInittab ("_gdbevents", gdbpy_events_mod_func) < 0)
+      || PyImport_AppendInittab ("_gdbevents", gdbpy_events_mod_func) < 0
+#if HAVE_AMD_DBGAPI
+      || PyImport_AppendInittab ("_gdbamdgpu", gdbpy_amdgpu_mod_func) < 0
+#endif
+     )
     return false;
 
   if (!py_initialize ())
@@ -3238,6 +3242,9 @@ Arguments are separate by spaces and may be quoted."
   { "selected_thread", gdbpy_selected_thread, METH_NOARGS,
     "selected_thread () -> gdb.InferiorThread.\n\
 Return the selected thread object." },
+  { "selected_lane", gdbpy_selected_lane, METH_NOARGS,
+    "selected_lane () -> gdb.Lane.\n\
+Return the selected SIMD lane object, or None if not applicable." },
   { "selected_inferior", gdbpy_selected_inferior, METH_NOARGS,
     "selected_inferior () -> gdb.Inferior.\n\
 Return the selected inferior object." },

@@ -413,6 +413,228 @@ GDBPY_INITIALIZE_FILE (gdbpy_initialize_thread);
 
 
 
+/* Implementation of InferiorThread.has_lanes -> bool.  */
+
+static PyObject *
+thpy_get_has_lanes (PyObject *self, void *ignore)
+{
+  thread_object *thread_obj = (thread_object *) self;
+  THPY_REQUIRE_VALID (thread_obj);
+
+  try
+    {
+      return PyBool_FromLong (thread_obj->thread->has_simd_lanes ());
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
+/* Implementation of InferiorThread.lane_count -> int.  */
+
+static PyObject *
+thpy_get_lane_count (PyObject *self, void *ignore)
+{
+  thread_object *thread_obj = (thread_object *) self;
+  THPY_REQUIRE_VALID (thread_obj);
+
+  try
+    {
+      thread_info *thr = thread_obj->thread;
+      if (!thr->has_simd_lanes ())
+	return gdb_py_object_from_longest (0).release ();
+
+      scoped_restore_current_thread restore_thread;
+      switch_to_thread (thr);
+      gdbarch *arch = target_thread_architecture (thr->ptid);
+      int count = gdbarch_supported_lanes_count (arch, thr);
+      return gdb_py_object_from_longest (count).release ();
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
+/* Implementation of InferiorThread.active_lanes_mask -> int.  */
+
+static PyObject *
+thpy_get_active_lanes_mask (PyObject *self, void *ignore)
+{
+  thread_object *thread_obj = (thread_object *) self;
+  THPY_REQUIRE_VALID (thread_obj);
+
+  try
+    {
+      thread_info *thr = thread_obj->thread;
+      if (!thr->has_simd_lanes ())
+	return gdb_py_object_from_ulongest (0).release ();
+
+      simd_lanes_mask_t mask = thr->active_simd_lanes_mask ();
+      return gdb_py_object_from_ulongest (mask).release ();
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
+/* Implementation of InferiorThread.selected_lane -> gdb.Lane or None.  */
+
+static PyObject *
+thpy_get_selected_lane (PyObject *self, void *ignore)
+{
+  thread_object *thread_obj = (thread_object *) self;
+  THPY_REQUIRE_VALID (thread_obj);
+
+  try
+    {
+      thread_info *thr = thread_obj->thread;
+      if (!thr->has_simd_lanes ())
+	return py_none ().release ();
+
+      return lane_to_lane_object (thr, thr->current_simd_lane ()).release ();
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
+/* Implementation of InferiorThread.workgroup_pos -> (x, y, z) or None.  */
+
+static PyObject *
+thpy_get_workgroup_pos (PyObject *self, void *ignore)
+{
+  thread_object *thread_obj = (thread_object *) self;
+  THPY_REQUIRE_VALID (thread_obj);
+
+  try
+    {
+      thread_info *thr = thread_obj->thread;
+      scoped_restore_current_thread restore_thread;
+      switch_to_thread (thr);
+      opt_vec3_u32_t pos = target_workgroup_grid_pos (thr);
+      if (!pos.has_value ())
+	return py_none ().release ();
+
+      gdbpy_ref<> x (gdb_py_object_from_ulongest ((*pos)[0]));
+      gdbpy_ref<> y (gdb_py_object_from_ulongest ((*pos)[1]));
+      gdbpy_ref<> z (gdb_py_object_from_ulongest ((*pos)[2]));
+      if (x == nullptr || y == nullptr || z == nullptr)
+	return nullptr;
+
+      gdbpy_ref<> tup (PyTuple_New (3));
+      if (tup == nullptr)
+	return nullptr;
+
+      PyTuple_SET_ITEM (tup.get (), 0, x.release ());
+      PyTuple_SET_ITEM (tup.get (), 1, y.release ());
+      PyTuple_SET_ITEM (tup.get (), 2, z.release ());
+      return tup.release ();
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
+/* Implementation of InferiorThread.lanes (active_only=False) -> tuple.  */
+
+static PyObject *
+thpy_lanes (PyObject *self, PyObject *args, PyObject *kw)
+{
+  thread_object *thread_obj = (thread_object *) self;
+  THPY_REQUIRE_VALID (thread_obj);
+
+  static const char *keywords[] = { "active_only", nullptr };
+  int active_only = 0;
+
+  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "|p", keywords,
+					&active_only))
+    return nullptr;
+
+  try
+    {
+      thread_info *thr = thread_obj->thread;
+      if (!thr->has_simd_lanes ())
+	return PyTuple_New (0);
+
+      scoped_restore_current_thread restore_thread;
+      switch_to_thread (thr);
+      gdbarch *arch = target_thread_architecture (thr->ptid);
+      int count = gdbarch_supported_lanes_count (arch, thr);
+      simd_lanes_mask_t mask = thr->active_simd_lanes_mask ();
+
+      std::vector<int> indices;
+      for (int i = 0; i < count; ++i)
+	if (!active_only || is_simd_lane_active (mask, i))
+	  indices.push_back (i);
+
+      gdbpy_ref<> tup (PyTuple_New (indices.size ()));
+      if (tup == nullptr)
+	return nullptr;
+
+      for (size_t i = 0; i < indices.size (); ++i)
+	{
+	  gdbpy_ref<> lane_obj = lane_to_lane_object (thr, indices[i]);
+	  if (lane_obj == nullptr)
+	    return nullptr;
+	  PyTuple_SET_ITEM (tup.get (), i, lane_obj.release ());
+	}
+
+      return tup.release ();
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
+/* Implementation of InferiorThread.lane (num) -> gdb.Lane.  */
+
+static PyObject *
+thpy_lane (PyObject *self, PyObject *args, PyObject *kw)
+{
+  thread_object *thread_obj = (thread_object *) self;
+  THPY_REQUIRE_VALID (thread_obj);
+
+  static const char *keywords[] = { "num", nullptr };
+  int lane_num = 0;
+
+  if (!gdb_PyArg_ParseTupleAndKeywords (args, kw, "i", keywords, &lane_num))
+    return nullptr;
+
+  try
+    {
+      thread_info *thr = thread_obj->thread;
+      if (!thr->has_simd_lanes ())
+	{
+	  PyErr_SetString (PyExc_ValueError,
+			   _("Thread does not have SIMD lanes."));
+	  return nullptr;
+	}
+
+      scoped_restore_current_thread restore_thread;
+      switch_to_thread (thr);
+      gdbarch *arch = target_thread_architecture (thr->ptid);
+      int count = gdbarch_supported_lanes_count (arch, thr);
+      if (lane_num < 0 || lane_num >= count)
+	{
+	  PyErr_Format (PyExc_ValueError,
+			_("Lane %d out of range [0, %d)."), lane_num, count);
+	  return nullptr;
+	}
+
+      return lane_to_lane_object (thr, lane_num).release ();
+    }
+  catch (const gdb_exception &except)
+    {
+      return gdbpy_handle_gdb_exception (nullptr, except);
+    }
+}
+
 static gdb_PyGetSetDef thread_object_getset[] =
 {
   gdbpy_dict_wrapper_cfg_dict_getter ("thread"),
@@ -432,6 +654,16 @@ static gdb_PyGetSetDef thread_object_getset[] =
     nullptr },
   { "inferior", thpy_get_inferior, NULL,
     "The Inferior object this thread belongs to.", NULL },
+  { "has_lanes", thpy_get_has_lanes, nullptr,
+    "True if this thread has SIMD lanes.", nullptr },
+  { "lane_count", thpy_get_lane_count, nullptr,
+    "The number of SIMD lanes in this thread (0 if none).", nullptr },
+  { "active_lanes_mask", thpy_get_active_lanes_mask, nullptr,
+    "Bitmask of currently active SIMD lanes in this thread.", nullptr },
+  { "selected_lane", thpy_get_selected_lane, nullptr,
+    "The currently selected gdb.Lane for this thread, or None.", nullptr },
+  { "workgroup_pos", thpy_get_workgroup_pos, nullptr,
+    "The (x, y, z) workgroup coordinates in the grid, or None.", nullptr },
 
   { NULL }
 };
@@ -456,6 +688,12 @@ Return whether the thread is exited." },
   { "handle", thpy_thread_handle, METH_NOARGS,
     "handle  () -> handle\n\
 Return thread library specific handle for thread." },
+  { "lanes", (PyCFunction) thpy_lanes, METH_VARARGS | METH_KEYWORDS,
+    "lanes (active_only=False) -> Tuple of gdb.Lane.\n\
+Return SIMD lanes belonging to this thread." },
+  { "lane", (PyCFunction) thpy_lane, METH_VARARGS | METH_KEYWORDS,
+    "lane (num) -> gdb.Lane.\n\
+Return the gdb.Lane for lane index NUM." },
 
   { NULL }
 };

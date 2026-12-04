@@ -1,0 +1,236 @@
+# Copyright 2026 Free Software Foundation, Inc.
+# Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test ROCgdb Python bindings for GPU concepts (AIROCGDB-450):
+#   - gdb.Lane and gdb.InferiorThread lane APIs
+#   - gdb.AddressSpace, gdb.Architecture address-space APIs,
+#     gdb.Value.address_space, and Inferior.read_memory/write_memory
+#     with address_space argument
+#   - gdb.amdgpu module: Agent, Queue, Dispatch, Wave, find helpers,
+#     GPU feature settings, and dbgapi_version
+#   - gdb.events.selected_context and gdb.events.stop lane attribute
+
+load_lib rocm.exp
+load_lib gdb-python.exp
+
+require allow_hip_tests
+require allow_python_tests
+
+standard_testfile .cpp
+
+if {[build_executable "failed to prepare" $testfile $srcfile {debug hip}]} {
+    return -1
+}
+
+with_rocm_gpu_lock {
+    clean_restart $testfile
+
+    if {![runto_main]} {
+	return
+    }
+
+    # --- 1. Host (CPU) thread baseline & gdb.amdgpu settings/version ---
+
+    gdb_test_no_output {python import gdb, gdb.amdgpu, struct} \
+	"import gdb and gdb.amdgpu"
+
+    gdb_test {python print(gdb.selected_lane())} "None" \
+	"selected_lane is None on CPU thread"
+
+    gdb_test {python t = gdb.selected_thread(); print(t.has_lanes, t.lane_count, t.active_lanes_mask, t.selected_lane, t.lanes())} \
+	{False 0 0 None \(\)} \
+	"CPU thread has no SIMD lanes"
+
+    gdb_test {python print(gdb.amdgpu.selected_wave(), gdb.amdgpu.wave_for_thread(gdb.selected_thread()))} \
+	"None None" \
+	"selected_wave and wave_for_thread return None on CPU thread"
+
+    gdb_test {python v = gdb.amdgpu.dbgapi_version(); print(isinstance(v['major'], int) and isinstance(v['library_path'], str) and len(v['library_path']) > 0)} \
+	"True" \
+	"dbgapi_version returns metadata dict"
+
+    gdb_test {python gdb.amdgpu.set_precise_memory(True); r1 = gdb.amdgpu.get_precise_memory()['requested']; gdb.amdgpu.set_precise_memory(False); r2 = gdb.amdgpu.get_precise_memory()['requested']; print(r1, r2)} \
+	"True False" \
+	"set/get_precise_memory round-trip"
+
+    gdb_test {python gdb.amdgpu.set_precise_alu_exceptions(True); r1 = gdb.amdgpu.get_precise_alu_exceptions()['requested']; gdb.amdgpu.set_precise_alu_exceptions(False); r2 = gdb.amdgpu.get_precise_alu_exceptions()['requested']; print(r1, r2)} \
+	"True False" \
+	"set/get_precise_alu_exceptions round-trip"
+
+    gdb_test {python gdb.amdgpu.set_lds_exception(True); r1 = gdb.amdgpu.get_lds_exception()['requested']; gdb.amdgpu.set_lds_exception(False); r2 = gdb.amdgpu.get_lds_exception()['requested']; print(r1, r2)} \
+	"True False" \
+	"set/get_lds_exception round-trip"
+
+    # --- 2. Stop at uniform GPU kernel breakpoint ---
+
+    set bp_uniform [gdb_get_line_number "break-uniform"]
+    set bp_divergent [gdb_get_line_number "break-divergent"]
+
+    gdb_breakpoint "$srcfile:$bp_uniform" -allow-pending
+    gdb_breakpoint "$srcfile:$bp_divergent" -allow-pending
+
+    gdb_test_no_output \
+	{python stop_events = []; gdb.events.stop.connect(lambda e: stop_events.append(e))} \
+	"connect stop event listener"
+
+    gdb_continue_to_breakpoint "uniform kernel breakpoint" ".*break-uniform.*"
+
+    gdb_test {python print(len(stop_events) >= 1 and hasattr(stop_events[-1], 'lane'))} \
+	"True" \
+	"stop event has lane attribute"
+
+    # --- 3. Test gdb.amdgpu Agent, Queue, Dispatch, Wave ---
+
+    gdb_test {python agents = gdb.amdgpu.agents(); print(len(agents) >= 1 and agents[0].is_valid() and isinstance(agents[0].name, str) and agents[0].cores > 0 and agents[0].threads == agents[0].cores * agents[0].max_waves_per_core)} \
+	"True" \
+	"gdb.amdgpu.agents() returns valid Agent objects"
+
+    gdb_test {python a = gdb.amdgpu.agents()[0]; print(a.state in ('supported', 'unsupported'), isinstance(a.location, str), a.inferior == gdb.selected_inferior())} \
+	"True True True" \
+	"Agent state, location, and inferior properties"
+
+    gdb_test {python qs = gdb.amdgpu.queues(); print(len(qs) >= 1 and qs[0].is_valid() and qs[0].size > 0 and qs[0].type in ('HSA', 'PM4', 'DMA', 'XGMI', 'Unknown'))} \
+	"True" \
+	"gdb.amdgpu.queues() returns valid Queue objects"
+
+    gdb_test {python mq = gdb.amdgpu.find_queues('AMDGPU Queue'); print(len(mq) >= 1 and mq[0] in gdb.amdgpu.queues())} \
+	"True" \
+	"gdb.amdgpu.find_queues() matches queue target_id"
+
+    gdb_test {python ds = gdb.amdgpu.dispatches(); print(len(ds) >= 1 and ds[0].is_valid() and ds[0].grid_dimensions >= 1 and ds[0].workgroup_sizes[0] == 64 and ds[0].group_segment_size >= 256)} \
+	"True" \
+	"gdb.amdgpu.dispatches() returns valid Dispatch objects"
+
+    gdb_test {python d = gdb.amdgpu.dispatches()[0]; print('py_test_kernel' in (d.kernel_name or ''), d.acquire_fence in ('none', 'agent', 'system'), d.release_fence in ('none', 'agent', 'system'))} \
+	"True True True" \
+	"Dispatch kernel_name and fence properties"
+
+    gdb_test {python md = gdb.amdgpu.find_dispatches('py_test_kernel'); print(len(md) >= 1 and md[0] in gdb.amdgpu.dispatches())} \
+	"True" \
+	"gdb.amdgpu.find_dispatches() matches kernel_name"
+
+    gdb_test {python w = gdb.amdgpu.selected_wave(); print(w is not None and w.is_valid() and w == gdb.amdgpu.wave_for_thread(gdb.selected_thread()) and w.lane_count in (32, 64) and w.workgroup_id == (0, 0, 0))} \
+	"True" \
+	"gdb.amdgpu.selected_wave() and Wave properties"
+
+    gdb_test {python w = gdb.amdgpu.selected_wave(); print(w.agent is not None, w.queue is not None, w.dispatch is not None, w.state == 'stop', 'breakpoint' in w.stop_reasons, w.pc > 0)} \
+	"True True True True True True" \
+	"Wave hierarchy links, state, stop_reasons, and pc"
+
+    gdb_test {python w = gdb.amdgpu.selected_wave(); print(w in w.agent.waves(), w in w.queue.waves(), w in w.dispatch.waves())} \
+	"True True True" \
+	"Wave appears in parent Agent, Queue, and Dispatch waves()"
+
+    # --- 4. Test gdb.Lane and InferiorThread lane APIs ---
+
+    gdb_test {python t = gdb.selected_thread(); print(t.has_lanes, t.lane_count in (32, 64), t.active_lanes_mask != 0, t.workgroup_pos == (0, 0, 0))} \
+	"True True True True" \
+	"GPU InferiorThread lane properties"
+
+    gdb_test {python t = gdb.selected_thread(); l0 = t.lane(0); l3 = t.lane(3); print(l0.is_valid(), l0.is_active(), l0.num == 0, l0.thread == t, l0 != l3, 'AMDGPU Lane' in l0.target_id)} \
+	"True True True True True True" \
+	"gdb.Lane properties and equality"
+
+    gdb_test {python l0 = gdb.selected_thread().lane(0); print(isinstance(l0.workgroup_pos, tuple) and len(l0.workgroup_pos) == 3)} \
+	"True" \
+	"gdb.Lane.workgroup_pos returns 3-tuple"
+
+    gdb_test {python t = gdb.selected_thread(); print(len(t.lanes()) == t.lane_count, len(t.lanes(active_only=True)) == t.lane_count)} \
+	"True True" \
+	"InferiorThread.lanes() at uniform point"
+
+    gdb_test {python l0 = gdb.selected_thread().lane(0); l5 = gdb.selected_thread().lane(5); l0.switch(); v5 = int(l5.eval('val')); print(v5 == int(l5.eval('tid')) * 10 + 1, gdb.selected_lane() == l0)} \
+	"True True" \
+	"Lane.eval() evaluates in lane context and preserves selection"
+
+    gdb_test_multiline "Lane context manager (with lane:) switches and restores focus" \
+	"python" "" \
+	"l0 = gdb.selected_thread().lane(0)" "" \
+	"l4 = gdb.selected_thread().lane(4)" "" \
+	"l0.switch()" "" \
+	"with l4:" "" \
+	"    in_ctx = (gdb.selected_lane() == l4, int(gdb.parse_and_eval('val')) == int(gdb.parse_and_eval('tid')) * 10 + 1)" "" \
+	"print(in_ctx, gdb.selected_lane() == l0)" "" \
+	"end" {\(True, True\) True}
+
+    gdb_test_multiline "InferiorThread.lane() out of range raises ValueError" \
+	"python" "" \
+	"try:" "" \
+	"    gdb.selected_thread().lane(999)" "" \
+	"    print('NO_ERROR')" "" \
+	"except ValueError:" "" \
+	"    print('VALUE_ERROR')" "" \
+	"end" "VALUE_ERROR"
+
+    # --- 5. Test gdb.events.selected_context lane attribute ---
+
+    gdb_test_no_output \
+	{python ctx_events = []; gdb.events.selected_context.connect(lambda e: ctx_events.append(e))} \
+	"connect selected_context listener"
+
+    gdb_test "lane 2" ".*" "switch to lane 2 via CLI"
+
+    gdb_test {python print(len(ctx_events) >= 1 and ctx_events[-1].lane is not None and ctx_events[-1].lane.num == 2)} \
+	"True" \
+	"selected_context event includes updated lane"
+
+    # --- 6. Test gdb.AddressSpace, Value.address_space, and read/write_memory ---
+
+    gdb_test {python arch = gdb.selected_frame().architecture(); aspaces = arch.address_spaces(); names = [a.name for a in aspaces]; print('global' in names and 'local' in names)} \
+	"True" \
+	"Architecture.address_spaces() lists global and local spaces"
+
+    gdb_test {python arch = gdb.selected_frame().architecture(); loc = arch.address_space('local'); print(loc is not None and loc == arch.address_space(loc.id) and loc.architecture == arch)} \
+	"True" \
+	"Architecture.address_space() lookup by name and id"
+
+    gdb_test {python arch = gdb.selected_frame().architecture(); loc = arch.address_space('local'); enc = loc.make_address(0x40); print(loc.segment_address(enc) == 0x40 and arch.address_space_from_address(enc) == loc)} \
+	"True" \
+	"AddressSpace.make_address() and segment_address() round-trip"
+
+    gdb_test {python v_lds = gdb.parse_and_eval('lds_buf'); print(v_lds.address_space is not None and v_lds.address_space.name == 'local')} \
+	"True" \
+	"Value.address_space identifies LDS (local) variable"
+
+    gdb_test {python arch = gdb.selected_frame().architecture(); loc = arch.address_space('local'); v_lds = gdb.parse_and_eval('&lds_buf[0]'); seg = loc.segment_address(int(v_lds)); inf = gdb.selected_inferior(); raw = bytes(inf.read_memory(seg, 4, address_space='local')); print(struct.unpack('<I', raw)[0] == 0x1000)} \
+	"True" \
+	"Inferior.read_memory() with address_space='local' reads LDS"
+
+    gdb_test {python arch = gdb.selected_frame().architecture(); loc = arch.address_space('local'); v_lds = gdb.parse_and_eval('&lds_buf[0]'); seg = loc.segment_address(int(v_lds)); inf = gdb.selected_inferior(); inf.write_memory(seg, struct.pack('<I', 0x2345), address_space=loc); raw = bytes(inf.read_memory(seg, 4, address_space=loc)); print(struct.unpack('<I', raw)[0] == 0x2345)} \
+	"True" \
+	"Inferior.write_memory() with address_space writes LDS"
+
+    # --- 7. Test divergent lanes at divergent breakpoint ---
+
+    gdb_continue_to_breakpoint "divergent kernel breakpoint" ".*break-divergent.*"
+
+    gdb_test {python t = gdb.selected_thread(); all_l = t.lanes(); act_l = t.lanes(active_only=True); print(len(act_l) == len(all_l) // 2 and t.lane(0).is_active() and not t.lane(1).is_active())} \
+	"True" \
+	"divergent lanes: half active, even active, odd inactive"
+
+    # --- 8. Test post-exit invalidation ---
+
+    gdb_test_no_output \
+	{python saved_wave = gdb.amdgpu.selected_wave(); saved_lane = gdb.selected_lane()} \
+	"save wave and lane before exit"
+
+    delete_breakpoints
+    gdb_continue_to_end "" continue 1
+
+    gdb_test {python print(saved_wave.is_valid(), saved_lane.is_valid())} \
+	"False False" \
+	"saved Wave and Lane become invalid after program exit"
+}
