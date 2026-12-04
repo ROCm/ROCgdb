@@ -11182,8 +11182,9 @@ elfcore_grok_amdgpu_note (bfd *abfd, Elf_Internal_Note *note)
 					      note);
     case NT_AMDGPU_CORE_EXT_INFO:
       /* Note descriptor (in byte order):
-	 uint32_t version; -> note version (currently 1).
-	 uint32_t pid;     -> PID of the core dump.  */
+	 uint32_t version;   -> note version (currently 1).
+	 uint32_t pid;       -> PID of the core dump.
+	 uint32_t e_machine; -> e_machine of the host process.  */
       if (elf_tdata (abfd)->core->pid == 0
 	  && note->descsz >= 8
 	  && bfd_get_32 (abfd, note->descdata) >= 1)
@@ -11192,6 +11193,40 @@ elfcore_grok_amdgpu_note (bfd *abfd, Elf_Internal_Note *note)
 
 	  if (pid > 0)
 	    elf_tdata (abfd)->core->pid = pid;
+	}
+
+      /* To follow LLVM backend guidelines, all AMDGPU ELF objects
+	 (including core dumps) use e_machine as EM_AMDGPU.
+	 Standalone GPU core dumps carry host information.
+	 This note carries the e_machine from the core dump host
+	 to replace in dump's ELF header e_machine in order to correctly
+	 convey host information (e.g. proper pointer widths).  */
+      if (bfd_get_arch (abfd) == bfd_arch_unknown
+	  && note->descsz >= 12
+	  && bfd_get_32 (abfd, note->descdata) >= 1)
+	{
+	  int machine = bfd_get_32 (abfd, note->descdata + 8);
+	  const bfd_target *const *target;
+
+	  for (target = bfd_target_vector; *target != NULL; target++)
+	    {
+	      elf_backend_data *bed;
+
+	      if ((*target)->flavour != bfd_target_elf_flavour
+		  || (*target)->byteorder != abfd->xvec->byteorder)
+		continue;
+
+	      bed = xvec_get_elf_backend_data (*target);
+	      if (bed->elf_machine_code != machine
+		  || (bed->s->elfclass
+		      != elf_elfheader (abfd)->e_ident[EI_CLASS]))
+		continue;
+
+	      bfd_default_set_arch_mach (abfd, bed->arch, 0);
+	      if (bed->elf_backend_object_p != NULL)
+		bed->elf_backend_object_p (abfd);
+	      break;
+	    }
 	}
       return true;
     default:
