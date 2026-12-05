@@ -7459,6 +7459,7 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	}
 
       if (ELIMINATE_COPY_RELOCS
+	  && relax_info != NULL
 	  && h != NULL
 	  && !h->def_regular
 	  && h->protected_def
@@ -9165,7 +9166,8 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
       bfd_put_32 (input_bfd, insn, contents + input_section->rawsize);
     }
 
-  if (htab->params->ppc476_workaround
+  if (relax_info != NULL
+      && htab->params->ppc476_workaround
       && input_section->sec_info_type == SEC_INFO_TYPE_TARGET
       && (!bfd_link_relocatable (info)
 	  || (input_section->output_section->alignment_power
