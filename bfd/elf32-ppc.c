@@ -6085,6 +6085,7 @@ ppc_elf_relax_section (bfd *abfd,
   bfd_size_type trampbase, trampoff, newsize, picfixup_size;
   asection *got2;
   bool maybe_pasted;
+  bool first_time;
 
   *again = false;
 
@@ -6113,6 +6114,7 @@ ppc_elf_relax_section (bfd *abfd,
 
   BFD_ASSERT (isec->sec_info_type == SEC_INFO_TYPE_NONE
 	      || isec->sec_info_type == SEC_INFO_TYPE_TARGET);
+  first_time = isec->sec_info_type == SEC_INFO_TYPE_NONE;
   isec->sec_info_type = SEC_INFO_TYPE_TARGET;
 
   if (htab->params->ppc476_workaround
@@ -6155,7 +6157,7 @@ ppc_elf_relax_section (bfd *abfd,
       irelend = internal_relocs + isec->reloc_count;
       for (irel = internal_relocs; irel < irelend; irel++)
 	{
-	  unsigned long r_type = ELF32_R_TYPE (irel->r_info);
+	  unsigned int r_type = ELF32_R_TYPE (irel->r_info);
 	  bfd_vma toff, roff;
 	  asection *tsec;
 	  struct one_branch_fixup *f;
@@ -6186,6 +6188,17 @@ ppc_elf_relax_section (bfd *abfd,
 	    case R_PPC_ADDR16_HA:
 	      if (htab->params->pic_fixup > 0)
 		break;
+	      continue;
+
+	    case R_PPC_RELAX:
+	    case R_PPC_RELAX_PLT:
+	    case R_PPC_RELAX_PLTREL24:
+	      if (first_time)
+		{
+		  _bfd_error_handler (_("%pB: reloc %#x unsupported"),
+				      abfd, r_type);
+		  goto error_return;
+		}
 	      continue;
 
 	    default:
@@ -8233,6 +8246,8 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 
 	case R_PPC_RELAX_PLT:
 	case R_PPC_RELAX_PLTREL24:
+	  if (input_section->sec_info_type != SEC_INFO_TYPE_TARGET)
+	    goto de_fault;
 	  if (h != NULL)
 	    {
 	      struct plt_entry *ent;
@@ -8257,6 +8272,8 @@ ppc_elf_relocate_section (struct bfd_link_info *info,
 	  /* Fall through.  */
 
 	case R_PPC_RELAX:
+	  if (input_section->sec_info_type != SEC_INFO_TYPE_TARGET)
+	    goto de_fault;
 	  if (bfd_link_pic (info)
 	      ? offset_in_range (input_section, rel->r_offset - 12,
 				 ARRAY_SIZE (shared_stub_entry) * 4)
