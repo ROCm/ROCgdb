@@ -2851,11 +2851,19 @@ _bfd_sparc_elf_relocate_section (struct bfd_link_info *info,
 	      h = elf_sparc_get_local_sym_hash (htab, input_bfd,
 						rel, false);
 	      if (h == NULL)
-		abort ();
-
-	      /* Set STT_GNU_IFUNC symbol value.  */
-	      h->root.u.def.value = sym->st_value;
-	      h->root.u.def.section = sec;
+		{
+		  /* Only a non-alloc section, which the relocation scan
+		     skips, refers to the symbol.  Relocate it as against
+		     STT_FUNC.  */
+		  if ((input_section->flags & SEC_ALLOC) != 0)
+		    abort ();
+		}
+	      else
+		{
+		  /* Set STT_GNU_IFUNC symbol value.  */
+		  h->root.u.def.value = sym->st_value;
+		  h->root.u.def.section = sec;
+		}
 	    }
 	}
       else
@@ -2896,17 +2904,11 @@ _bfd_sparc_elf_relocate_section (struct bfd_link_info *info,
 	  if ((input_section->flags & SEC_ALLOC) == 0
 	      || h->plt.offset == (bfd_vma) -1)
 	    {
-	      /* If this is a SHT_NOTE section without SHF_ALLOC, treat
-	         STT_GNU_IFUNC symbol as STT_FUNC.  */
-	      if (elf_section_type (input_section) == SHT_NOTE)
-		goto skip_ifunc;
-
-	      /* Dynamic relocs are not propagated for SEC_DEBUGGING
-		 sections because such sections are not SEC_ALLOC and
-		 thus ld.so will not process them.  */
+	      /* In a non-alloc section, which is not loaded, or a SHT_NOTE
+		 section, treat STT_GNU_IFUNC symbol as STT_FUNC.  */
 	      if ((input_section->flags & SEC_ALLOC) == 0
-		  && (input_section->flags & SEC_DEBUGGING) != 0)
-		continue;
+		  || elf_section_type (input_section) == SHT_NOTE)
+		goto skip_ifunc;
 
 	      _bfd_error_handler
 		/* xgettext:c-format */
