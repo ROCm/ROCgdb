@@ -34,29 +34,6 @@
 #include "dwarf2dbg.h"
 #include <filenames.h>
 
-#ifdef HAVE_DOS_BASED_FILE_SYSTEM
-/* We need to decide which character to use as a directory separator.
-   Just because HAVE_DOS_BASED_FILE_SYSTEM is defined, it does not
-   necessarily mean that the backslash character is the one to use.
-   Some environments, eg Cygwin, can support both naming conventions.
-   So we use the heuristic that we only need to use the backslash if
-   the path is an absolute path starting with a DOS style drive
-   selector.  eg C: or D:  */
-# define INSERT_DIR_SEPARATOR(string, offset) \
-  do \
-    { \
-      if (offset > 1 \
-	  && string[0] != 0 \
-	  && string[1] == ':') \
-       string [offset] = '\\'; \
-      else \
-       string [offset] = '/'; \
-    } \
-  while (0)
-#else
-# define INSERT_DIR_SEPARATOR(string, offset) string[offset] = '/'
-#endif
-
 #ifndef DWARF2_FORMAT
 # define DWARF2_FORMAT(SEC) dwarf2_format_32bit
 #endif
@@ -1315,7 +1292,7 @@ dwarf2_directive_loc (int dummy ATTRIBUTE_UNUSED)
 	  char *cp = XNEWVEC (char, dir_len + 1 + file_len + 1);
 
 	  memcpy (cp, dirs[files[filenum].dir], dir_len);
-	  INSERT_DIR_SEPARATOR (cp, dir_len);
+	  cp[dir_len] = '/';
 	  memcpy (cp + dir_len + 1, files[filenum].filename, file_len);
 	  cp[dir_len + file_len + 1] = '\0';
 	  listing_source_file (cp);
@@ -3053,15 +3030,12 @@ out_debug_str (segT str_seg, symbolS **name_sym, symbolS **comp_dir_sym,
     {
       char *dirname = remap_debug_filename (dirs[files[first_file].dir]);
       len = strlen (dirname);
-#ifdef TE_VMS
-      /* Already has trailing slash.  */
+      /* VMS already has a trailing slash.  */
+      if (len == 0 || dirname[len - 1] != '/')
+	len++;
       p = frag_more (len);
-      memcpy (p, dirname, len);
-#else
-      p = frag_more (len + 1);
-      memcpy (p, dirname, len);
-      INSERT_DIR_SEPARATOR (p, len);
-#endif
+      memcpy (p, dirname, len - 1);
+      p[len - 1] = '/';
       free (dirname);
     }
   if (files[first_file].filename)
