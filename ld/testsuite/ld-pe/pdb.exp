@@ -1865,6 +1865,59 @@ proc test11 { } {
     }
 }
 
+# Check that a .debug$S section with a symbol record whose length field
+# would overflow a uint16_t is rejected, rather than causing an infinite
+# loop or out-of-bounds read.
+
+proc test12 { } {
+    global as
+    global ld
+    global srcdir
+    global subdir
+    global exec_output
+
+    if ![ld_assemble $as $srcdir/$subdir/pdb5a.s tmpdir/pdb5a.o] {
+	unsupported "Build pdb5a.o"
+	return
+    }
+
+    # With the fix, the linker rejects the malformed .debug$S section
+    # with a "bad value" warning instead of entering an infinite loop.
+    # ld_link returns false when any warning is printed; we additionally
+    # check that the failure is specifically due to the PDB bad value,
+    # not an unrelated link error.
+    set result [ld_link $ld "tmpdir/pdb5.exe" "--pdb=tmpdir/pdb5.pdb -e foo tmpdir/pdb5a.o"]
+    if { !$result && [regexp "bad value" $exec_output] } {
+	pass "Reject malformed .debug\$S symbol record with overflowing length"
+    } else {
+	fail "Reject malformed .debug\$S symbol record with overflowing length"
+    }
+}
+
+# Check that parse_symbols handles a .debug$S section where a valid
+# symbol record is followed by trailing bytes that would cause the old
+# while (size >= sizeof(uint16_t)) loop to enter and read past the buffer.
+# With the fix (while (size >= sizeof(uint32_t))), the loop exits before
+# processing the trailing bytes.
+
+proc test13 { } {
+    global as
+    global ld
+    global srcdir
+    global subdir
+
+    if ![ld_assemble $as $srcdir/$subdir/pdb5b.s tmpdir/pdb5b.o] {
+	unsupported "Build pdb5b.o"
+	return
+    }
+
+    if ![ld_link $ld "tmpdir/pdb5b.exe" "--pdb=tmpdir/pdb5b.pdb -e main tmpdir/pdb5b.o"] {
+	fail "parse_symbols handles short symbol data"
+    } else {
+	pass "parse_symbols handles short symbol data"
+    }
+}
+
 test1
 test2
 test3
@@ -1879,3 +1932,5 @@ test8
 test9
 test10
 test11
+test12
+test13

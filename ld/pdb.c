@@ -1022,9 +1022,10 @@ parse_symbols (uint8_t *             data,
   unsigned int  scope_level = 0;
   uint8_t *     scope = NULL;
 
-  while (size >= sizeof (uint16_t))
+  while (size >= sizeof (uint32_t))
     {
-      uint16_t len, type;
+      unsigned int len;
+      uint16_t type;
 
       len = bfd_getl16 (data) + sizeof (uint16_t);
 
@@ -1147,6 +1148,12 @@ parse_symbols (uint8_t *             data,
 		data = endptr;
 
 		len = bfd_getl16 (data) + sizeof (uint16_t);
+
+		if (len > size)
+		  {
+		    bfd_set_error (bfd_error_bad_value);
+		    return false;
+		  }
 
 		data += len;
 		size -= len;
@@ -1791,8 +1798,14 @@ calculate_symbols_size (uint8_t *data, uint32_t size, uint32_t *sym_size)
 
   while (size >= sizeof (uint32_t))
     {
-      uint16_t len = bfd_getl16 (data) + sizeof (uint16_t);
+      unsigned int len = bfd_getl16 (data) + sizeof (uint16_t);
       uint16_t type = bfd_getl16 (data + sizeof (uint16_t));
+
+      if (len > size)
+	{
+	  bfd_set_error (bfd_error_bad_value);
+	  return false;
+	}
 
       switch (type)
 	{
@@ -1860,6 +1873,12 @@ calculate_symbols_size (uint8_t *data, uint32_t size, uint32_t *sym_size)
 		data = endptr;
 
 		len = bfd_getl16 (data) + sizeof (uint16_t);
+
+		if (len > size)
+		  {
+		    bfd_set_error (bfd_error_bad_value);
+		    return false;
+		  }
 
 		data += len;
 		size -= len;
