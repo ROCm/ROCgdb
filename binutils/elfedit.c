@@ -116,6 +116,7 @@ update_gnu_property (const char *file_name, FILE *file)
 	  > st_buf.st_size - elf_header.e_phoff))
     {
       error (_("%s: can't read program headers\n"), file_name);
+      munmap (map, st_buf.st_size);
       return 1;
     }
 
@@ -161,8 +162,25 @@ update_gnu_property (const char *file_name, FILE *file)
 	size_t offset = phdrs[i].p_offset;
 	size_t size = phdrs[i].p_filesz;
 	size_t align = phdrs[i].p_align;
-	char *buf = map + offset;
-	char *p = buf;
+	char *buf, *p;
+
+	if (offset > (size_t) st_buf.st_size
+	    || size > (size_t) st_buf.st_size - offset)
+	  {
+	    ret = 1;
+	    goto out;
+	  }
+
+	if (align == 0)
+	  align = 1;
+	else if ((align & (align - 1)) != 0)
+	  {
+	    ret = 1;
+	    goto out;
+	  }
+
+	buf = map + offset;
+	p = buf;
 
 	while (p < buf + size)
 	  {
@@ -218,7 +236,7 @@ update_gnu_property (const char *file_name, FILE *file)
 		    unsigned int bitmask, old_bitmask;
 
 		    ptr += 8;
-		    if ((ptr + datasz) > ptr_end)
+		    if (datasz > (size_t) (ptr_end - ptr))
 		      {
 			ret = 1;
 			goto out;
