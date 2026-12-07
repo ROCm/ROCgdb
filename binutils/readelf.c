@@ -16634,7 +16634,7 @@ uncompress_section_contents (bool              is_zstd,
 #ifdef HAVE_ZSTD
       size_t ret = ZSTD_decompress (uncompressed_buffer, uncompressed_size,
 				    compressed_buffer, compressed_size);
-      if (ZSTD_isError (ret))
+      if (ZSTD_isError (ret) || ret != uncompressed_size)
 	goto fail;
 #endif
     }
