@@ -851,7 +851,7 @@ method can properly handle variably-sized types.
     ],
     invalid=False,
     # We don't want to accidentally introduce calls to this, as gdb
-    # should only ever call return_value_new (see below).
+    # should only ever call return_value_as_value (see below).
     implement=False,
 )
 
