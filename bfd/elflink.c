@@ -9842,20 +9842,28 @@ elf_link_adjust_relocs (bfd *abfd,
       if (*rel_hash == NULL)
 	continue;
 
-      if ((*rel_hash)->indx == -2
-	  && info->gc_sections
-	  && ! info->gc_keep_exported)
+      /* -1, -2 and -3 are reserved by the linker (see elf-bfd.h
+	 struct elf_link_hash_entry).  If indx has these values the
+	 symbol has not been output.  */
+      if ((bfd_vma) ((*rel_hash)->indx + 3) < 3)
 	{
-	  /* PR 21524: Let the user know if a symbol was removed by garbage collection.  */
-	  _bfd_error_handler (_("%pB:%pA: error: relocation references symbol %s which was removed by garbage collection"),
+	  /* PR 21524: Let the user know if a symbol was removed.  */
+	  _bfd_error_handler (_("%pB:%pA: error: relocation symbol %s was removed"),
 			      abfd, sec,
 			      (*rel_hash)->root.root.string);
-	  _bfd_error_handler (_("%pB:%pA: error: try relinking with --gc-keep-exported enabled"),
-			      abfd, sec);
+	  if (info->gc_sections && !info->gc_keep_exported)
+	    _bfd_error_handler (_("hint: try relinking with --gc-keep-exported"));
 	  bfd_set_error (bfd_error_invalid_operation);
 	  return false;
 	}
-      BFD_ASSERT ((*rel_hash)->indx >= 0);
+      else if ((bfd_vma) (*rel_hash)->indx
+	       > (bed->s->arch_size == 32 ? 0xffffff : 0xffffffff))
+	{
+	  _bfd_error_handler (_("error: too many symbols for ELF%d"),
+			      bed->s->arch_size);
+	  bfd_set_error (bfd_error_invalid_operation);
+	  return false;
+	}
 
       (*swap_in) (abfd, erela, irela);
       for (j = 0; j < bed->s->int_rels_per_ext_rel; j++)
