@@ -1107,7 +1107,8 @@ do_slurp_bsd_armap (bfd *abfd)
       return false;
     }
 
-  raw_armap = (bfd_byte *) _bfd_alloc_and_read (abfd, parsed_size, parsed_size);
+  raw_armap = (bfd_byte *) _bfd_alloc_and_read (abfd, parsed_size + 1,
+						 parsed_size);
   if (raw_armap == NULL)
     return false;
 
@@ -1124,6 +1125,7 @@ do_slurp_bsd_armap (bfd *abfd)
   rbase = raw_armap + BSD_SYMDEF_COUNT_SIZE;
   stringbase = (char *) rbase + amt + BSD_STRING_COUNT_SIZE;
   string_size = parsed_size - amt;
+  stringbase[string_size] = '\0';
 
   ardata->symdef_count = amt / BSD_SYMDEF_SIZE;
   if (_bfd_mul_overflow (ardata->symdef_count, sizeof (carsym), &amt))
