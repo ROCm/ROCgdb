@@ -1,5 +1,7 @@
 -*- text -*-
 
+* Add support for the x86 AVX10_BMM option.
+
 * Add support for the x86 AVX10.3 instructions.
 
 * Add support for the x86 USER_DOITM/SUP_DOITM instructions.
