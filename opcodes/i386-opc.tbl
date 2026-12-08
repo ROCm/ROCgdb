@@ -3672,6 +3672,27 @@ vunpackb, 0x3d, AVX10_V2_AUX, Modrm|Masking|Space0F3A|VexW0|Disp8ShiftVL|CheckOp
 
 // AVX10_V2_AUX instructions end.
 
+// AVX10.3 instructions.
+
+<f16:vexw, bf16:VexW1, ph:VexW0>
+
+vcvt2<f16>2bf4s, 0xf276, AVX10_3, Modrm|Map5|Src1VVVV|<f16:vexw>|Broadcast|Disp8ShiftVL|CheckOperandSize|NoSuf, { RegXMM|RegYMM|Word|Unspecified|BaseIndex, RegXMM|RegYMM, RegXMM }
+vcvt2<f16>2bf4s, 0xf276, AVX10_3, Modrm|Map5|EVex512|Src1VVVV|<f16:vexw>|Broadcast|Disp8MemShift=6|NoSuf, { RegZMM|Word|Unspecified|BaseIndex, RegZMM, RegYMM }
+vcvt<f16>2bf4s<xyz>, 0xf376, AVX10_3, Modrm|Map5|<xyz:attr>|<f16:vexw>|Broadcast|NoSuf|<xyz:att>, { <xyz:src>|Word, RegXMM }
+vcvtbias<f16>2bf4s, 0x76, AVX10_3, Modrm|Map5|Src1VVVV|<f16:vexw>|Broadcast|Disp8ShiftVL|CheckOperandSize|NoSuf, { RegXMM|RegYMM|RegZMM|Word|Unspecified|BaseIndex, RegXMM|RegYMM|RegZMM, RegXMM }
+
+vcvt2<f16>2sns, 0xf277, AVX10_3, Modrm|Map5|Src1VVVV|<f16:vexw>|Broadcast|Disp8ShiftVL|CheckOperandSize|NoSuf, { RegXMM|RegYMM|Word|Unspecified|BaseIndex, RegXMM|RegYMM, RegXMM }
+vcvt2<f16>2sns, 0xf277, AVX10_3, Modrm|Map5|EVex512|Src1VVVV|<f16:vexw>|Broadcast|Disp8MemShift=6|NoSuf, { RegZMM|Word|Unspecified|BaseIndex, RegZMM, RegYMM }
+vcvt<f16>2sns<xyz>, 0xf377, AVX10_3, Modrm|Map5|<xyz:attr>|<f16:vexw>|Broadcast|NoSuf|<xyz:att>, { <xyz:src>|Word, RegXMM }
+
+vcvt2<f16>2uns, 0xf275, AVX10_3, Modrm|Map5|Src1VVVV|<f16:vexw>|Broadcast|Disp8ShiftVL|CheckOperandSize|NoSuf, { RegXMM|RegYMM|Word|Unspecified|BaseIndex, RegXMM|RegYMM, RegXMM }
+vcvt2<f16>2uns, 0xf275, AVX10_3, Modrm|Map5|EVex512|Src1VVVV|<f16:vexw>|Broadcast|Disp8MemShift=6|NoSuf, { RegZMM|Word|Unspecified|BaseIndex, RegZMM, RegYMM }
+vcvt<f16>2uns<xyz>, 0xf375, AVX10_3, Modrm|Map5|<xyz:attr>|<f16:vexw>|Broadcast|NoSuf|<xyz:att>, { <xyz:src>|Word, RegXMM }
+
+<f16>
+
+// AVX10.3 instructions end.
+
 // AVX10_VPMLDSABFLYDQ instructions.
 
 vpmldsabflydq, 0x66dc, VPMLDSABFLYDQ, Modrm|Space0F3A|Src1VVVV|VexW1|Disp8ShiftVL|CheckOperandSize|NoSuf, { Imm8, RegXMM|RegYMM|RegZMM|Unspecified|BaseIndex, RegXMM|RegYMM|RegZMM, RegXMM|RegYMM|RegZMM }

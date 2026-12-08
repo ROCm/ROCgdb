@@ -723,6 +723,27 @@
     { Bad_Opcode },
     { "vcvt2p%XH2bf8s",	{ XM, Vex, EXxh }, 0 },
   },
+  /* PREFIX_EVEX_MAP5_75 */
+  {
+    { Bad_Opcode },
+    { "vcvt%HF2uns%XZ",	{ XMM, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2%HF2uns",	{ XMxmmq, Vex, EXxh }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_76 */
+  {
+    { "vcvtbias%HF2bf4s",	{ XMM, Vex, EXxh }, 0 },
+    { "vcvt%HF2bf4s%XZ",	{ XMM, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2%HF2bf4s",	{ XMxmmq, Vex, EXxh }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_77 */
+  {
+    { Bad_Opcode },
+    { "vcvt%HF2sns%XZ",	{ XMM, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2%HF2sns",	{ XMxmmq, Vex, EXxh }, 0 },
+  },
   /* PREFIX_EVEX_MAP5_78 */
   {
     { "vcvttp%XH2udq",  { XM, EXxmmqh, EXxEVexS }, 0 },

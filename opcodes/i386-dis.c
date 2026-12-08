@@ -1303,6 +1303,9 @@ enum
   PREFIX_EVEX_MAP5_3D,
   PREFIX_EVEX_MAP5_3E_W_1,
   PREFIX_EVEX_MAP5_74,
+  PREFIX_EVEX_MAP5_75,
+  PREFIX_EVEX_MAP5_76,
+  PREFIX_EVEX_MAP5_77,
   PREFIX_EVEX_MAP5_78,
   PREFIX_EVEX_MAP5_79,
   PREFIX_EVEX_MAP5_7A,
@@ -1994,6 +1997,7 @@ struct dis386 {
    "XB" => print 'bf16' if EVEX.W=0, EVEX.W=1 is not a valid encoding
 	   (for BF16)
    "HB" => print 'hf' if EVEX.W=0 or 'bf' if EVEX.W=1
+   "HF" => print 'ph' if EVEX.W=0 and 'bf16' if EVEX.W=1
    "XS" => print 's' if !EVEX or EVEX.W=0, EVEX.W=1 is not a valid encoding
    "XV" => print "{vex} " pseudo prefix
    "XE" => print "{evex} " pseudo prefix if no EVEX-specific functionality is
@@ -11246,6 +11250,21 @@ putop (instr_info *ins, const char *in_template, int sizeflag)
 	      /* These bits have been consumed and should be cleared.  */
 	      ins->vex.register_specifier = 0;
 	    }
+	  else if (l == 1 && last[0] == 'H')
+	    {
+	      if (ins->vex.w)
+		{
+		  *ins->obufp++ = 'b';
+		  *ins->obufp++ = 'f';
+		  *ins->obufp++ = '1';
+		  *ins->obufp++ = '6';
+		}
+	      else
+		{
+		  *ins->obufp++ = 'p';
+		  *ins->obufp++ = 'h';
+		}
+	    }
 	  else
 	    abort ();
 	  break;
@@ -12441,6 +12460,12 @@ OP_E_memory (instr_info *ins, int bytemode, int sizeflag)
 	  shift = ins->vex.w ? 3 : 2;
 	  break;
 	case xh_mode:
+	  if (ins->vex.b)
+	    {
+	      shift = 1;
+	      break;
+	    }
+	  /* Fall through.  */
 	case evex_half_bcst_xmmqh_mode:
 	case evex_half_bcst_xmmqdh_mode:
 	  if (ins->vex.b)

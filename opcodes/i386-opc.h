@@ -213,6 +213,8 @@ enum i386_cpu
   CpuAVX10_1_AUX,
   /* AVX10 V2 Auxiliary Instructions support required.  */
   CpuAVX10_V2_AUX,
+  /* x86 AVX10.3 Instructions support required.  */
+  CpuAVX10_3,
   /* AVX10_VPMLDSABFLYDQ Instructions support required.  */
   CpuVPMLDSABFLYDQ,
   /* TDX Instructions support required.  */
@@ -528,6 +530,7 @@ typedef union i386_cpu_flags
       unsigned int cpuavx512_bmm:1;
       unsigned int cpuavx10_1_aux:1;
       unsigned int cpuavx10_v2_aux:1;
+      unsigned int cpuavx10_3:1;
       unsigned int cpuvpmldsabflydq:1;
       unsigned int cputdx:1;
       unsigned int cpuavx_vnni:1;

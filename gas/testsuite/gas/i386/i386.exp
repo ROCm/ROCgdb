@@ -559,6 +559,8 @@ if [gas_32_check] then {
     run_dump_test "avx10-vpmldsabflydq-intel"
     run_dump_test "doitm"
     run_dump_test "doitm-intel"
+    run_dump_test "avx10_3-int4-fp4"
+    run_dump_test "avx10_3-int4-fp4-intel"
     run_list_test "sg"
     run_dump_test "clzero"
     run_dump_test "invlpgb"

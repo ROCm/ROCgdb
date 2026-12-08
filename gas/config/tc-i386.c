@@ -1260,6 +1260,7 @@ static const arch_entry cpu_arch[] =
   VECARCH (avx10v1aux, AVX10_1_AUX, ANY_AVX10_1_AUX, set),
   VECARCH (avx10.2, AVX10_2, ANY_AVX10_2, set),
   VECARCH (avx10v2aux, AVX10_V2_AUX, ANY_AVX10_V2_AUX, set),
+  VECARCH (avx10.3, AVX10_3, ANY_AVX10_3, set),
   VECARCH (avx10_vpmldsabflydq, VPMLDSABFLYDQ, ANY_VPMLDSABFLYDQ,
 	   reset),
   SUBARCH (user_msr, USER_MSR, USER_MSR, false),
