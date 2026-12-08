@@ -636,7 +636,7 @@
   /* PREFIX_EVEX_MAP5_3C_W_0 */
   {
     { Bad_Opcode },
-    { "vcvthf82hf6s",	{ XM, Ux }, 0 },
+    { "vcvthf82hf6s",	{ Ux, XM }, 0 },
   },
   /* PREFIX_EVEX_MAP5_3D */
   {
@@ -646,7 +646,7 @@
   /* PREFIX_EVEX_MAP5_3E_W_1 */
   {
     { Bad_Opcode },
-    { "vcvtbf82bf6s",	{ XM, Ux }, 0 },
+    { "vcvtbf82bf6s",	{ Ux, XM }, 0 },
   },
   /* PREFIX_EVEX_MAP5_51 */
   {
