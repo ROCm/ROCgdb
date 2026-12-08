@@ -1208,6 +1208,7 @@ static const arch_entry cpu_arch[] =
   SUBARCH (waitpkg, WAITPKG, WAITPKG, false),
   SUBARCH (cldemote, CLDEMOTE, CLDEMOTE, false),
   SUBARCH (ace_v1, ACE_V1, ANY_ACE_V1, false),
+  SUBARCH (ace_v2, ACE_V2, ANY_ACE_V2, false),
   SUBARCH (amx_int8, AMX_INT8, ANY_AMX_INT8, false),
   SUBARCH (amx_bf16, AMX_BF16, ANY_AMX_BF16, false),
   SUBARCH (amx_fp16, AMX_FP16, ANY_AMX_FP16, false),

@@ -268,6 +268,8 @@ enum i386_cpu
   /* CET instructions support required */
   CpuIBT,
   CpuSHSTK,
+  /* ACE V2 instructions support required.  */
+  CpuACE_V2,
   /* AMX-INT8 instructions required */
   CpuAMX_INT8,
   /* AMX-BF16 instructions required */
@@ -560,6 +562,7 @@ typedef union i386_cpu_flags
       unsigned int cpuptwrite:1;
       unsigned int cpuibt:1;
       unsigned int cpushstk:1;
+      unsigned int cpuace_v2:1;
       unsigned int cpuamx_int8:1;
       unsigned int cpuamx_bf16:1;
       unsigned int cpuamx_fp16:1;

@@ -741,9 +741,9 @@ static const struct dis386 evex_table[][256] = {
     { Bad_Opcode },
     { Bad_Opcode },
     { Bad_Opcode },
-    { Bad_Opcode },
+    { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F3A8C_X86_64_L_2) },
     { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F3A8D_X86_64_L_2) },
-    { Bad_Opcode },
+    { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F3A8E_X86_64_L_2) },
     { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F3A8F_X86_64_L_2) },
     /* 90 */
     { Bad_Opcode },

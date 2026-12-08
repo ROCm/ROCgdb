@@ -445,6 +445,11 @@
     { Bad_Opcode },
     { "tcvtrowps2phl",	{ XM, Rtmm, Ib }, 0 },
   },
+  /* PREFIX_EVEX_0F3A8C_X86_64_L_2 */
+  {
+    { Bad_Opcode },
+    { "top8fmxbf4p%XS",	{ TMM, EXx, Vex, Ib }, 0 },
+  },
   /* PREFIX_EVEX_0F3A8D_X86_64_L_2 */
   {
     { "top4mxbf8p%XS",	{ TMM, Ux, Vex, Ib }, 0 },
@@ -452,11 +457,18 @@
     { "top4mxhf8p%XS",	{ TMM, Ux, Vex, Ib }, 0 },
     { "top4mxbhf8p%XS",	{ TMM, Ux, Vex, Ib }, 0 },
   },
+  /* PREFIX_EVEX_0F3A8E_X86_64_L_2 */
+  {
+    { "top8fmxnuup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top8fmxnsup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top8fmxnusp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top8fmxnssp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+  },
   /* PREFIX_EVEX_0F3A8F_X86_64_L_2 */
   {
-    { Bad_Opcode },
-    { Bad_Opcode },
-    { Bad_Opcode },
+    { "top4mxbuup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxbsup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxbusp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
     { "top4mxbssp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
   },
   /* PREFIX_EVEX_0F3AC2 */
