@@ -527,6 +527,16 @@
     { "push2", { { PUSH2_POP2_Fixup, q_mode}, Eq }, 0 },
     { "push2p", { { PUSH2_POP2_Fixup, q_mode}, Eq }, 0 },
   },
+  /* EVEX_W_MAP5_16 */
+  {
+    { Bad_Opcode },
+    { PREFIX_TABLE (PREFIX_EVEX_MAP5_16_W_1) },
+  },
+  /* EVEX_W_MAP5_17 */
+  {
+    { Bad_Opcode },
+    { PREFIX_TABLE (PREFIX_EVEX_MAP5_17_W_1) },
+  },
   /* EVEX_W_MAP5_37_P_0 */
   {
     { "vcvtbf42hf8",	{ XM, EXxmmq }, 0 },

@@ -1190,8 +1190,8 @@ static const struct dis386 evex_table[][256] = {
     { Bad_Opcode },
     { Bad_Opcode },
     { Bad_Opcode },
-    { Bad_Opcode },
-    { Bad_Opcode },
+    { VEX_W_TABLE (EVEX_W_MAP5_16) },
+    { VEX_W_TABLE (EVEX_W_MAP5_17) },
     /* 18 */
     { PREFIX_TABLE (PREFIX_EVEX_MAP5_18) },
     { Bad_Opcode },
@@ -1200,7 +1200,7 @@ static const struct dis386 evex_table[][256] = {
     { Bad_Opcode },
     { PREFIX_TABLE (PREFIX_EVEX_MAP5_1D) },
     { PREFIX_TABLE (PREFIX_EVEX_MAP5_1E) },
-    { Bad_Opcode },
+    { PREFIX_TABLE (PREFIX_EVEX_MAP5_1F) },
     /* 20 */
     { Bad_Opcode },
     { Bad_Opcode },

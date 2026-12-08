@@ -315,10 +315,10 @@
   },
   /* PREFIX_EVEX_0F3874 */
   {
-    { "vcvtbiasp%XH2bf8",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2bf8%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2bf8",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2bf8%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2bf8",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2bf8",	{ XM, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_0F389A */
   {
@@ -506,19 +506,33 @@
     { Bad_Opcode },
     { "vmovs%XH", { EXwS, VexScalarR, XMScalar }, 0 },
   },
+  /* PREFIX_EVEX_MAP5_16_W_1 */
+  {
+    { Bad_Opcode },
+    { "vcvtbf162uf8%XY",	{ XMxmmq, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2bf162uf8",	{ XM, Vex, EXxh }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_17_W_1 */
+  {
+    { Bad_Opcode },
+    { "vcvtbf162uf8s%XY",	{ XMxmmq, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2bf162uf8s",	{ XM, Vex, EXxh }, 0 },
+  },
   /* PREFIX_EVEX_MAP5_18 */
   {
-    { "vcvtbiasp%XH2hf8",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2hf8%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2hf8",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2hf8%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2hf8",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2hf8",	{ XM, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_MAP5_1B */
   {
-    { "vcvtbiasp%XH2hf8s",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2hf8s%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2hf8s",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2hf8s%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2hf8s",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2hf8s",	{ XM, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_MAP5_1D */
   {
@@ -532,6 +546,13 @@
     { Bad_Opcode },
     { Bad_Opcode },
     { "vcvthf82p%XH",	{ XM, EXxmmq }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_1F */
+  {
+    { Bad_Opcode },
+    { Bad_Opcode },
+    { Bad_Opcode },
+    { "vcvt%HB82bf16",	{ XM, EXxmmq }, 0 },
   },
   /* PREFIX_EVEX_MAP5_2A */
   {
@@ -718,10 +739,10 @@
   },
   /* PREFIX_EVEX_MAP5_74 */
   {
-    { "vcvtbiasp%XH2bf8s",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2bf8s%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2bf8s",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2bf8s%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2bf8s",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2bf8s",	{ XM, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_MAP5_75 */
   {
