@@ -3310,6 +3310,10 @@ top8fmxn<tdpb>ps, 0x<tdpb:pfx>8e, ACE_V2, Modrm|EVex512|Space0F3A|Src2VVVV|VexW0
 
 top8fmxbf4ps, 0xf38c, ACE_V2, Modrm|EVex512|Space0F3A|Src2VVVV|VexW0|NoSuf, { Imm8, RegZMM, RegZMM, RegTMM }
 
+top2phps, 0xf25c, ACE_OP_FP16, Modrm|EVex512|Space0F38|Src2VVVV|VexW0|NoSuf, { RegZMM, RegZMM, RegTMM }
+top1ps, 0x48, ACE_OP_FP32, Modrm|EVex512|Space0F38|Src2VVVV|VexW0|NoSuf|StaticRounding|SAE, { RegZMM, RegZMM, RegTMM }
+top1pd, 0xf248, ACE_OP_FP64, Modrm|EVex512|Space0F38|Src2VVVV|VexW1|NoSuf|ImplicitGroup|StaticRounding|SAE, { RegZMM, RegZMM, RegTMM }
+
 // ACE instructions end.
 
 // KEYLOCKER instructions.

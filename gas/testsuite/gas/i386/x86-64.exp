@@ -706,6 +706,10 @@ run_dump_test "x86-64-ace_v1"
 run_dump_test "x86-64-ace_v1-intel"
 run_dump_test "x86-64-ace_v2"
 run_dump_test "x86-64-ace_v2-intel"
+run_dump_test "x86-64-ace_op_fp"
+run_dump_test "x86-64-ace_op_fp-intel"
+run_list_test "x86-64-ace_op_fp64-inval"
+run_dump_test "x86-64-ace_op_fp64-bad"
 
 if { ![istarget "*-*-aix*"]
      && ![istarget "*-*-*bsd*"]

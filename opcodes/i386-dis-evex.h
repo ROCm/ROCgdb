@@ -374,7 +374,7 @@ static const struct dis386 evex_table[][256] = {
     { "vpsrav%DQ",	{ XM, Vex, EXx }, PREFIX_DATA },
     { "vpsllv%DQ",	{ XM, Vex, EXx }, PREFIX_DATA },
     /* 48 */
-    { Bad_Opcode },
+    { ACE_EVEX_PFX_TABLE (PREFIX_EVEX_0F3848_X86_64_L_2) },
     { X86_64_EVEX_MEM_W_TABLE (VEX_W_0F3849_X86_64_L_0) },
     { X86_64_TABLE (X86_64_EVEX_0F384A) },
     { X86_64_TABLE (X86_64_EVEX_0F384B) },

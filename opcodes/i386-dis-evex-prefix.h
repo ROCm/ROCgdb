@@ -248,6 +248,13 @@
     { Bad_Opcode },
     { "vpmovssdb",	{ EXxmmqd, XM }, 0 },
   },
+  /* PREFIX_EVEX_0F3848_X86_64_L_2 */
+  {
+    { "top1p%XS", 	{ TMM, Ux, Vex, EXxEVexR }, 0 },
+    { Bad_Opcode },
+    { Bad_Opcode },
+    { "top1p%XD", 	{ TMM, UxEven, Vex, EXxEVexR }, 0 },
+  },
   /* PREFIX_EVEX_0F384A_X86_64_W_0_L_2 */
   {
     { Bad_Opcode },
@@ -284,6 +291,8 @@
   {
     { Bad_Opcode },
     { "top2bf16p%XS",	{ TMM, Ux, Vex }, 0 },
+    { Bad_Opcode },
+    { "top2php%XS", 	{ TMM, Ux, Vex }, 0 },
   },
   /* PREFIX_EVEX_0F385E_X86_64_L_2 */
   {

@@ -1209,6 +1209,9 @@ static const arch_entry cpu_arch[] =
   SUBARCH (cldemote, CLDEMOTE, CLDEMOTE, false),
   SUBARCH (ace_v1, ACE_V1, ANY_ACE_V1, false),
   SUBARCH (ace_v2, ACE_V2, ANY_ACE_V2, false),
+  SUBARCH (ace_op_fp16, ACE_OP_FP16, ANY_ACE_OP_FP16, false),
+  SUBARCH (ace_op_fp32, ACE_OP_FP32, ANY_ACE_OP_FP32, false),
+  SUBARCH (ace_op_fp64, ACE_OP_FP64, ANY_ACE_OP_FP64, false),
   SUBARCH (amx_int8, AMX_INT8, ANY_AMX_INT8, false),
   SUBARCH (amx_bf16, AMX_BF16, ANY_AMX_BF16, false),
   SUBARCH (amx_fp16, AMX_FP16, ANY_AMX_FP16, false),
@@ -11494,9 +11497,10 @@ process_operands (void)
 	{
 	case RegSIMD:
 	  op = 1;
-	  if (i.operands == 2)
+	  if (i.types[i.operands - 1].bitfield.tmmword)
 	    {
-	      /* AMX-TRANSPOSE operand 2: N must be a multiple of 2. */
+	      /* AMX-TRANSPOSE/ACE_OP_FP64 operand 2: N must be a multiple
+		 of 2. */
 	      extra = 1;
 	    }
 	  else
@@ -11518,13 +11522,30 @@ process_operands (void)
 
       first = i.op[op].regs - (register_number (i.op[op].regs) & extra);
       if (i.op[op].regs != first)
-	as_warn (_("operand %u `%s%s' implicitly denotes"
-		   " `%s%s' to `%s%s' group in `%s'"),
-		 intel_syntax ? i.operands - op : op + 1,
-		 register_prefix, i.op[op].regs->reg_name,
-		 register_prefix, first[0].reg_name,
-		 register_prefix, first[extra].reg_name,
-		 insn_name (&i.tm));
+	/* For register pairs under AVX512-{4FMAPS, 4VNNIW},
+	   AVX512-VP2INTERSECT, AMX_TRANSPOSE, improper register
+	   number will be implicitly handled by hardware to its
+	   valid register number.  For all the other register
+	   pairs, hardware will raise #UD.  */
+	{
+	  if (is_cpu (&i.tm, CpuAVX512_4FMAPS)
+	      || is_cpu (&i.tm, CpuAVX512_4VNNIW)
+	      || is_cpu (&i.tm, CpuAVX512_VP2INTERSECT)
+	      || is_cpu (&i.tm, CpuAMX_TRANSPOSE))
+	    as_warn (_("operand %u `%s%s' implicitly denotes"
+		       " `%s%s' to `%s%s' group in `%s'"),
+		     intel_syntax ? i.operands - op : op + 1,
+		     register_prefix, i.op[op].regs->reg_name,
+		     register_prefix, first[0].reg_name,
+		     register_prefix, first[extra].reg_name,
+		     insn_name (&i.tm));
+	  else
+	    as_bad (_("operand %u `%s%s' invalid in `%s',"
+		      " must use even register number"),
+		    intel_syntax ? i.operands - op : op + 1,
+		    register_prefix, i.op[op].regs->reg_name,
+		    insn_name (&i.tm));
+	}
     }
   else if (i.tm.opcode_modifier.operandconstraint == REG_KLUDGE)
     {

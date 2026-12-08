@@ -270,6 +270,12 @@ enum i386_cpu
   CpuSHSTK,
   /* ACE V2 instructions support required.  */
   CpuACE_V2,
+  /* ACE_OP_FP16 instructions support required.  */
+  CpuACE_OP_FP16,
+  /* ACE_OP_FP32 instructions support required.  */
+  CpuACE_OP_FP32,
+  /* ACE_OP_FP64 instructions support required.  */
+  CpuACE_OP_FP64,
   /* AMX-INT8 instructions required */
   CpuAMX_INT8,
   /* AMX-BF16 instructions required */
@@ -563,6 +569,9 @@ typedef union i386_cpu_flags
       unsigned int cpuibt:1;
       unsigned int cpushstk:1;
       unsigned int cpuace_v2:1;
+      unsigned int cpuace_op_fp16:1;
+      unsigned int cpuace_op_fp32:1;
+      unsigned int cpuace_op_fp64:1;
       unsigned int cpuamx_int8:1;
       unsigned int cpuamx_bf16:1;
       unsigned int cpuamx_fp16:1;

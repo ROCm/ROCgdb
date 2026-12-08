@@ -581,6 +581,7 @@ fetch_error (const instr_info *ins)
 #define Rq { OP_R, q_mode }
 #define Nq { OP_R, q_mm_mode }
 #define Ux { OP_R, x_mode }
+#define UxEven { OP_R, x_even_mode }
 #define Uxmm { OP_R, xmm_mode }
 #define Rxmmq { OP_R, xmmq_mode }
 #define Rymm { OP_R, ymm_mode }
@@ -697,6 +698,8 @@ enum
   /* Similar to x_mode, but with operands swapped and disabled broadcast
      in EVEX.  */
   x_swap_mode,
+  /* Similar to x_mode, but accept even register number only.  */
+  x_even_mode,
   /* 16-byte XMM, 32-byte YMM or 64-byte ZMM operand.  In EVEX with
      broadcast of 16bit enabled.  */
   xh_mode,
@@ -1224,6 +1227,7 @@ enum
   PREFIX_EVEX_0F3839,
   PREFIX_EVEX_0F383A,
   PREFIX_EVEX_0F3841_W_0,
+  PREFIX_EVEX_0F3848_X86_64_L_2,
   PREFIX_EVEX_0F384A_X86_64_W_0_L_2,
   PREFIX_EVEX_0F384A_X86_64_W_1_L_2,
   PREFIX_EVEX_0F384B_X86_64_W_1_L_2,
@@ -13600,6 +13604,12 @@ print_vector_reg (instr_info *ins, unsigned int reg, int bytemode)
 	   && bytemode != q_mode)
     {
       ins->evex_used |= EVEX_len_used;
+      if (bytemode == x_even_mode
+	  && (reg % 2 != 0))
+	{
+	  oappend (ins, "(bad)");
+	  return;
+	}
       switch (ins->vex.length)
 	{
 	case 128:

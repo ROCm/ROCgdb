@@ -251,6 +251,9 @@ accept various extension mnemonics.  For example,
 @code{amx_tile},
 @code{ace_v1},
 @code{ace_v2},
+@code{ace_op_fp16},
+@code{ace_op_fp32},
+@code{ace_op_fp64},
 @code{vmx},
 @code{vmfunc},
 @code{smx},
@@ -1748,6 +1751,7 @@ supported on the CPU specified.  The choices for @var{cpu_type} are:
 @item @samp{.amx_complex} @tab @samp{.amx_transpose} @tab @samp{.amx_tf32}
 @item @samp{.amx_fp8} @tab @samp{.amx_movrs} @tab @samp{.amx_avx512}
 @item @samp{.amx_tile} @tab @samp{.ace_v1} @tab @samp{.ace_v2}
+@item @samp{.ace_op_fp16} @tab @samp{.ace_op_fp32} @tab @samp{.ace_op_fp64}
 @item @samp{.kl} @tab @samp{.widekl} @tab @samp{.uintr} @tab @samp{.hreset}
 @item @samp{.3dnow} @tab @samp{.3dnowa} @tab @samp{.sse4a} @tab @samp{.sse5}
 @item @samp{.syscall} @tab @samp{.rdtscp} @tab @samp{.svme}
