@@ -3709,6 +3709,9 @@ vcvt<fp>82bf16, 0xf21f, AVX10_3, Modrm|Map5|EVex512|<fp:vexw>|Masking|Disp8MemSh
 
 <fp>
 
+vpinterleave<hl>b, 0x6660 | <hl:int>, AVX10_3, Modrm|Map6|Src1VVVV|Masking|VexW0|Disp8ShiftVL|CheckOperandSize|NoSuf, { RegXMM|RegYMM|RegZMM|Unspecified|BaseIndex, RegXMM|RegYMM|RegZMM, RegXMM|RegYMM|RegZMM }
+vpinterleave<hl>w, 0x6661 | <hl:int>, AVX10_3, Modrm|Map6|Src1VVVV|Masking|VexW0|Disp8ShiftVL|CheckOperandSize|NoSuf, { RegXMM|RegYMM|RegZMM|Unspecified|BaseIndex, RegXMM|RegYMM|RegZMM, RegXMM|RegYMM|RegZMM }
+
 // AVX10.3 instructions end.
 
 // AVX10_VPMLDSABFLYDQ instructions.

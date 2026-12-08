@@ -1565,8 +1565,8 @@ static const struct dis386 evex_table[][256] = {
     { Bad_Opcode },
     { Bad_Opcode },
     /* 60 */
-    { Bad_Opcode },
-    { Bad_Opcode },
+    { VEX_W_TABLE (EVEX_W_MAP6_60) },
+    { VEX_W_TABLE (EVEX_W_MAP6_61) },
     { Bad_Opcode },
     { Bad_Opcode },
     { Bad_Opcode },
@@ -1574,8 +1574,8 @@ static const struct dis386 evex_table[][256] = {
     { Bad_Opcode },
     { Bad_Opcode },
     /* 68 */
-    { Bad_Opcode },
-    { Bad_Opcode },
+    { VEX_W_TABLE (EVEX_W_MAP6_68) },
+    { VEX_W_TABLE (EVEX_W_MAP6_69) },
     { Bad_Opcode },
     { Bad_Opcode },
     { Bad_Opcode },

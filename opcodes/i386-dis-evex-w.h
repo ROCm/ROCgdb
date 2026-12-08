@@ -604,6 +604,22 @@
   {
     { "vmovw",	{ EXwS, XMScalar }, 0 },
   },
+  /* EVEX_W_MAP6_60 */
+  {
+    { "vpinterleavelb",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
+  },
+  /* EVEX_W_MAP6_61 */
+  {
+    { "vpinterleavelw",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
+  },
+  /* EVEX_W_MAP6_68 */
+  {
+    { "vpinterleavehb",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
+  },
+  /* EVEX_W_MAP6_69 */
+  {
+    { "vpinterleavehw",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
+  },
   /* EVEX_W_MAP6_80 */
   {
     { EVEX_LEN_TABLE (EVEX_LEN_MAP6_80_W_0) },
