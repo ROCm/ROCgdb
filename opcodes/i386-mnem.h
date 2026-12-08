@@ -3252,6 +3252,5 @@ static const char i386_mnemonics[];
 #define OPREF_1_53 320
 #define OPREF_1_54 236
 #define OPREF_1_55 157
-#define OPREF_1_56 400
-#define OPREF_1_57 652
-#define OPREF_1_58 802
+#define OPREF_1_56 652
+#define OPREF_1_57 802

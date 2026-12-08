@@ -8914,7 +8914,7 @@ static const struct dis386 rm_table[][8] = {
   },
   {
     /* RM_VEX_0F3849_X86_64_L_0_W_1_M_1_P_3 */
-    { "bsrinit",	{ BSR, Skip_MODRM }, 0 },
+    { "bsrinit",	{ Skip_MODRM }, 0 },
   },
 };
 

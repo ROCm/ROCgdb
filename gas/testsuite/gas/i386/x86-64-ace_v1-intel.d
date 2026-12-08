@@ -36,7 +36,7 @@ Disassembly of section \.text:
 [ 	]*[a-f0-9]+:[ 	]*62 f6 fe 48 95 41 7f[ 	]+bsrmovl bsr0,ZMMWORD PTR \[rcx\+0x1fc0\]
 [ 	]*[a-f0-9]+:[ 	]*62 f6 7e 48 95 c4[ 	]+bsrmovl zmm4,bsr0
 [ 	]*[a-f0-9]+:[ 	]*62 f6 7e 48 95 41 80[ 	]+bsrmovl ZMMWORD PTR \[rcx-0x2000\],bsr0
-[ 	]*[a-f0-9]+:[ 	]*c4 e2 fb 49 c0[ 	]+bsrinit bsr0
+[ 	]*[a-f0-9]+:[ 	]*c4 e2 fb 49 c0[ 	]+bsrinit
 [ 	]*[a-f0-9]+:[ 	]*62 f6 f4 48 95 c3[ 	]+bsrmovf bsr0,zmm1,zmm3
 [ 	]*[a-f0-9]+:[ 	]*62 f6 f4 48 95 41 7f[ 	]+bsrmovf bsr0,zmm1,ZMMWORD PTR \[rcx\+0x1fc0\]
 [ 	]*[a-f0-9]+:[ 	]*62 f3 6c 48 8d c9 00[ 	]+top4mxbf8ps tmm1,zmm1,zmm2,0x0

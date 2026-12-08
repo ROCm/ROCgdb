@@ -11401,11 +11401,11 @@ process_operands (void)
   else if (i.tm.opcode_modifier.immext)
     process_immext ();
 
-  /* TILEZERO and BSRINIT are unusual in that they have a single operand
-     encoded in ModR/M.reg, not ModR/M.rm.  To avoid special casing this in
-     build_modrm_byte(), fake a new destination operand here, while converting
-     the source one to register number 0.  */
-  if (i.tm.mnem_off == MN_tilezero || i.tm.mnem_off == MN_bsrinit)
+  /* TILEZERO is unusual in that it has a single operand encoded in ModR/M.reg,
+     not ModR/M.rm.  To avoid special casing this in build_modrm_byte(), fake a
+     new destination operand here, while converting the source one to register
+     number 0.  */
+  if (i.tm.mnem_off == MN_tilezero)
     {
       copy_operand (1, 0);
       i.op[0].regs -= i.op[0].regs->reg_num;
