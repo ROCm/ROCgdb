@@ -22,6 +22,7 @@
 #include "gdbsupport/scoped_fd.h"
 #include "config.h"
 #include "gdbsupport/selftest.h"
+#include "gdbsupport/scope-exit.h"
 
 namespace selftests {
 namespace scoped_fd {
@@ -31,10 +32,20 @@ static void
 test_destroy ()
 {
   char filename[] = "scoped_fd-selftest-XXXXXX";
+
+  bool need_cleanup = false;
+  SCOPE_EXIT
+    {
+      if (need_cleanup)
+	unlink (filename);
+    };
+
   int fd = gdb_mkostemp_cloexec (filename).release ();
   SELF_CHECK (fd >= 0);
 
-  unlink (filename);
+  /* Unlink of an open file can fail on non-POSIX systems.  */
+  need_cleanup = unlink (filename) == -1;
+
   errno = 0;
   {
     ::scoped_fd sfd (fd);
@@ -50,10 +61,20 @@ static void
 test_release ()
 {
   char filename[] = "scoped_fd-selftest-XXXXXX";
+
+  bool need_cleanup = false;
+  SCOPE_EXIT
+    {
+      if (need_cleanup)
+	unlink (filename);
+    };
+
   int fd = gdb_mkostemp_cloexec (filename).release ();
   SELF_CHECK (fd >= 0);
 
-  unlink (filename);
+  /* Unlink of an open file can fail on non-POSIX systems.  */
+  need_cleanup = unlink (filename) == -1;
+
   errno = 0;
   {
     ::scoped_fd sfd (fd);
@@ -70,10 +91,18 @@ test_to_file ()
 {
   char filename[] = "scoped_fd-selftest-XXXXXX";
 
+  bool need_cleanup = false;
+  SCOPE_EXIT
+    {
+      if (need_cleanup)
+	unlink (filename);
+    };
+
   ::scoped_fd sfd = gdb_mkostemp_cloexec (filename);
   SELF_CHECK (sfd.get () >= 0);
 
-  unlink (filename);
+  /* Unlink of an open file can fail on non-POSIX systems.  */
+  need_cleanup = unlink (filename) == -1;
 
   gdb_file_up file = sfd.to_file ("r+");
   SELF_CHECK (file != nullptr);
