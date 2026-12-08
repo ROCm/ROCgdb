@@ -75,7 +75,6 @@ static SCM length_keyword;
 
 /* Possible #:errors values.  */
 static SCM error_symbol;
-static SCM escape_symbol;
 static SCM substitute_symbol;
 
 /* Administrivia for value smobs.  */
@@ -806,7 +805,7 @@ gdbscm_value_call (SCM self, SCM args)
     {
       scoped_value_mark free_values;
 
-      auto av = gdb::make_array_view (vargs, args_count);
+      auto av = gdb::make_span (vargs, args_count);
       value *return_value = call_function_by_hand (function, NULL, av);
       return vlscm_scm_from_value (return_value);
     });
@@ -1541,6 +1540,5 @@ gdbscm_initialize_values (void)
   length_keyword = scm_from_latin1_keyword ("length");
 
   error_symbol = scm_from_latin1_symbol ("error");
-  escape_symbol = scm_from_latin1_symbol ("escape");
   substitute_symbol = scm_from_latin1_symbol ("substitute");
 }

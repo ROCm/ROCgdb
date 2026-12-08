@@ -168,6 +168,14 @@ is_current_thread (const thread_info *thr)
   return thr == current_thread_;
 }
 
+/* See gdbthread.h.  */
+
+bool
+has_current_thread ()
+{
+  return current_thread_ != nullptr;
+}
+
 struct thread_info*
 inferior_thread (void)
 {
@@ -675,7 +683,7 @@ find_thread_id (struct inferior *inf, int thr_num)
 /* See gdbthread.h.  */
 
 struct thread_info *
-find_thread_by_handle (gdb::array_view<const gdb_byte> handle,
+find_thread_by_handle (gdb::span<const gdb_byte> handle,
 		       struct inferior *inf)
 {
   return target_thread_handle_to_thread_info (handle.data (),
@@ -2134,7 +2142,7 @@ make_thread_apply_all_options_def_group (bool *ascending,
 					 qcs_flags *flags)
 {
   return {{
-    { {ascending_option_def.def ()}, ascending},
+    { gdb::make_span (&ascending_option_def.def (), 1), ascending},
     { {thr_qcs_flags_option_defs}, flags },
   }};
 }

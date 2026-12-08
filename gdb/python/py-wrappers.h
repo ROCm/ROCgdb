@@ -109,7 +109,7 @@ gdbpy_bytes_from_string (const char *str)
 /* Wrapper for PyBytes_FromStringAndSize.  */
 template<typename T>
 gdbpy_ref<>
-gdbpy_bytes_from_string_and_size (gdb::array_view<T> data)
+gdbpy_bytes_from_string_and_size (gdb::span<T> data)
 {
   /* Python allows STR==nullptr but it leaves the object
      uninitialized, and I think we should avoid this in gdb.  */
@@ -392,6 +392,36 @@ gdbpy_object_is_true (gdbpy_borrowed_ref<> val)
   if (cmp < 0)
     throw gdb_python_exception ();
   return cmp;
+}
+
+/* A wrapper for gdb_py_object_from_longest that throws on error.  */
+static inline gdbpy_ref<>
+gdbpy_safe_from_longest (LONGEST l)
+{
+  gdbpy_ref<> result = gdb_py_object_from_longest (l);
+  if (result == nullptr)
+    throw gdb_python_exception ();
+  return result;
+}
+
+/* A wrapper for gdb_py_object_from_ulongest that throws on error.  */
+static inline gdbpy_ref<>
+gdbpy_safe_from_ulongest (ULONGEST l)
+{
+  gdbpy_ref<> result = gdb_py_object_from_ulongest (l);
+  if (result == nullptr)
+    throw gdb_python_exception ();
+  return result;
+}
+
+/* A wrapper for gdb_py_invalid_object_repr that throws on error.  */
+static inline gdbpy_ref<>
+gdbpy_safe_invalid_object_repr (gdbpy_borrowed_ref<> self)
+{
+  gdbpy_ref<> result (gdb_py_invalid_object_repr (self));
+  if (result == nullptr)
+    throw gdb_python_exception ();
+  return result;
 }
 
 #endif /* GDB_PYTHON_PY_WRAPPERS_H */

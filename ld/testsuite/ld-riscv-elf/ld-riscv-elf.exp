@@ -154,8 +154,29 @@ proc run_relax_twice_test {} {
 
 if [istarget "riscv*-*-*"] {
     run_dump_test "align-small-region"
+    run_dump_test "relax-delete-range-ok"
+    run_dump_test "relax-delete-range-bad"
     run_dump_test "call-relax"
     run_dump_test "jal-to-cjal"
+    run_dump_test "table-jump-cross-default"
+    run_dump_test "table-jump-cross"
+    run_dump_test "table-jump-cross-backward"
+    run_dump_test "table-jump-cross-cjal"
+    run_dump_test "table-jump-cross-jal"
+    run_dump_test "table-jump-empty-mixed"
+    run_dump_test "table-jump-empty-script"
+    run_dump_test "table-jump-empty-flags"
+    run_dump_test "table-jump-empty-retain"
+    run_dump_test "table-jump-empty-merge"
+    run_dump_test "table-jump-empty-merge-mixed"
+    run_dump_test "table-jump-fixed-slot"
+    run_dump_test "table-jump-misaligned"
+    run_dump_test "table-jump-address-edge"
+    run_dump_test "table-jump-address-edge-default"
+    run_dump_test "table-jump-page"
+    run_dump_test "table-jump-page-jal"
+    run_dump_test "table-jump-ordinary-cost"
+    run_dump_test "table-jump-deferred-shrink"
     run_dump_test "j-to-cj-32"
     run_dump_test "j-to-cj-64"
     run_dump_test "pcgp-relax-01"
@@ -204,9 +225,48 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "attr-merge-priv-spec-01"
     run_dump_test "attr-merge-user-ext-01"
     run_dump_test "attr-merge-stack-align-failed"
+    foreach {xlen abi emul} [list 32 ilp32 [riscv_choose_ilp32_emul] \
+				  64 lp64 [riscv_choose_lp64_emul]] {
+	foreach {mode flags} {reloc -r exe {-e 0}} {
+	    foreach {inputs expected} {
+		{2 2} a6s
+		{1 2} a6c
+		{2 1} a6c
+		{2 3} a7
+		{3 2} a7
+		{none 3} a7
+		{3 none} a7
+		{1 3} incompatible
+		{3 1} incompatible-reverse
+		{4} invalid
+		{0 4} invalid
+		{1 4} invalid
+		{2 4} invalid
+		{3 4} invalid
+	    } {
+		set test "atomic ABI rv$xlen $mode: [join $inputs { + }]"
+		set opts [list [list name $test] \
+			       [list as "-march=rv${xlen}i -mabi=$abi -march-attr"] \
+			       [list ld "-m$emul $flags"]]
+		foreach value $inputs {
+		    set source attr-merge-atomic-abi.s
+		    if {$value ne "none"} {
+			append source " --defsym abi=$value"
+		    }
+		    lappend opts [list source $source]
+		}
+		run_dump_test "attr-merge-atomic-abi-$expected" $opts
+	    }
+	}
+    }
     run_dump_test "attr-phdr"
     run_dump_test "relax-max-align-gp"
     run_dump_test "relax-data-segment-align"
+    foreach n {1 2 3 4 5 6 7 8 9 10 11 12} {
+	foreach v {norvc norelax.norvc norelax relax.rvc} {
+	    run_dump_test "relax-align-$n-$v"
+	}
+    }
     run_dump_test "uleb128"
     run_dump_test "pr31179"
     run_dump_test "pr31179-r"
@@ -218,10 +278,132 @@ if [istarget "riscv*-*-*"] {
 	    "-march=rv64i -mabi=lp64" {weakref64.s} \
 	    {{objdump -d weakref64.d}} "weakref64"]]
 
+    # Most Zcmt tests assemble RV64 inputs.  The RV32 and explicit-endian
+    # tests select their own emulation in their .d files.
+    set saved_ldflags $LDFLAGS
+    append LDFLAGS " -m[riscv_choose_lp64_emul]"
+    run_dump_test "table-jump-jalt"
+    run_dump_test "table-jump-jt"
+    run_dump_test "table-jump-dump-unknown"
+    run_dump_test "table-jump-no-relo"
+    run_dump_test "table-jump-relax-tbljal"
+    run_dump_test "table-jump-no-relax-tbljal"
+
+    # Start with no table-jump options so that each command line tests its
+    # own final setting, including the default and the optional scheme.
+    run_dump_test "table-jump-tbljal-options"
+    run_dump_test "table-jump-tbljal-options" \
+	{{name {default has no JVT}} {DUMPPROG readelf} {readelf -SW} \
+	 {dump table-jump-disable-relax.d}}
+    foreach {name flags} {
+	{explicit zcmt} {--relax-tbljal=zcmt}
+	{disable then bare} {--no-relax-tbljal --relax-tbljal}
+	{disable then zcmt} {--no-relax-tbljal --relax-tbljal=zcmt}
+	{restore global relaxation} {--no-relax --relax --relax-tbljal=zcmt}
+    } {
+	run_dump_test "table-jump-tbljal-options" \
+	    [list [list name $name] [list ld $flags] \
+		 [list dump table-jump-relax-tbljal.d]]
+    }
+    foreach {name flags} {
+	{bare then disable} {--relax-tbljal --no-relax-tbljal}
+	{zcmt then disable} {--relax-tbljal=zcmt --no-relax-tbljal}
+    } {
+	run_dump_test "table-jump-tbljal-options" \
+	    [list [list name $name] [list ld $flags]]
+    }
+    foreach {name flags} {
+	{global disable then zcmt} {--no-relax --relax-tbljal=zcmt}
+	{zcmt then global disable} {--relax-tbljal=zcmt --no-relax}
+    } {
+	run_dump_test "table-jump-tbljal-options" \
+	    [list [list name $name] [list ld $flags] \
+		 [list DUMPPROG readelf] [list readelf -SW] \
+		 [list dump table-jump-disable-relax.d]]
+    }
+    foreach {name flags scheme} {
+	{empty scheme} {--relax-tbljal=} {}
+	{vendor scheme} {--relax-tbljal=xthead} xthead
+	{unknown scheme} {--relax-tbljal=other} other
+	{case-sensitive scheme} {--relax-tbljal=Zcmt} Zcmt
+	{multiple schemes} {--relax-tbljal=zcmt,other} zcmt,other
+	{invalid then valid} {--relax-tbljal=other --relax-tbljal=zcmt} other
+	{invalid then disable} {--relax-tbljal=other --no-relax-tbljal} other
+    } {
+	run_dump_test "table-jump-tbljal-options" \
+	    [list [list name $name] [list ld $flags] \
+		 [list error ".*unsupported table-jump relaxation scheme: $scheme"]]
+    }
+    run_dump_test "table-jump-tbljal-zcmt-rv32"
+
+    run_dump_test "table-jump-disable-relax"
+    run_dump_test "table-jump-disable-relax-reverse"
+    run_dump_test "table-jump-shorten-first"
+    run_dump_test "table-jump-multiple-local-sym"
+    run_dump_test "table-jump-benefit"
+    run_dump_test "table-jump-addend"
+    run_dump_test "table-jump-norelax"
+    run_dump_test "table-jump-no-zcmt"
+    run_dump_test "table-jump-zcmt-no-zca"
+    run_dump_test "table-jump-zcmt-no-zicsr"
+    run_dump_test "table-jump-zcd-conflict"
+    run_dump_test "table-jump-overflow"
+    run_dump_test "table-jump-equal-benefit"
+    run_dump_test "table-jump-rv32"
+    run_dump_test "table-jump-vma-zero"
+    run_dump_test "table-jump-emit-relocs"
+    # Check both populated JVT targets and consumed internal relocations.
+    run_dump_test "table-jump-jalt" \
+	[list [list name "RV64 --emit-relocs targets"] \
+	 [list ld "--emit-relocs"]]
+    run_dump_test "table-jump-rv32" \
+	[list [list name "RV32 --emit-relocs targets"] \
+	 [list ld "--emit-relocs"]]
+    run_dump_test "table-jump-rv32" \
+	[list [list name "RV32 --emit-relocs internal markers"] \
+	 [list ld "--emit-relocs"] [list DUMPPROG readelf] \
+	 [list readelf -rW] [list dump table-jump-emit-relocs.d]]
+    run_dump_test "table-jump-be64-bytes"
+    run_dump_test "table-jump-be64-text"
+    run_dump_test "table-jump-be32-bytes"
+    run_dump_test "table-jump-be32-text"
+    run_dump_test "table-jump-no-benefit-symbol"
+    run_dump_test "table-jump-no-benefit-section"
+    run_dump_test "table-jump-no-benefit-jvt-ref"
+    run_dump_test "table-jump-weak-base"
+    run_dump_test "table-jump-weak-base-no-table"
+    run_dump_test "table-jump-weak-base-no-table-section"
+    run_dump_test "table-jump-weak-base-disabled"
+    run_dump_test "table-jump-weak-base-rv32"
+    run_dump_test "table-jump-weak-base-rv32-no-table"
+    run_dump_test "table-jump-default-no-jvt"
+    run_dump_test "table-jump-default-jvt"
+    run_dump_test "table-jump-default-jvt-symbol"
+    run_dump_test "table-jump-default-jvt-relocs"
+    run_dump_test "table-jump-base-collision"
+    run_dump_test "table-jump-base-local-collision"
+    run_dump_test "table-jump-symbol-policy"
+    run_dump_test "table-jump-strip-symbol"
+    run_dump_test "table-jump-gc-dead"
+    run_dump_test "table-jump-gc-dead-symbol"
+    run_dump_test "table-jump-gc-comdat"
+    run_dump_test "table-jump-gc-comdat-symbol"
+    run_dump_test "table-jump-vma-lma"
+
     # The following tests require shared library support.
     if ![check_shared_lib_support] {
+	set LDFLAGS $saved_ldflags
 	return
     }
+
+    run_dump_test "table-jump-pie"
+    run_dump_test "table-jump-pie-text"
+    run_dump_test "table-jump-pie-relocs"
+    run_dump_test "table-jump-shared"
+    run_dump_test "table-jump-shared-text"
+    run_dump_test "table-jump-shared-symbol"
+    run_dump_test "table-jump-shared-relocs"
+    set LDFLAGS $saved_ldflags
 
     run_dump_test "relro-relax-lui"
     run_dump_test "relro-relax-pcrel"
@@ -286,6 +468,8 @@ if [istarget "riscv*-*-*"] {
 
     run_dump_test "pie-bind-locally-rv32"
     run_dump_test "pie-bind-locally-rv64"
+    run_dump_test "pr34979-rv32"
+    run_dump_test "pr34979-rv64"
 
     run_dump_test "discard-exe"
     run_dump_test "discard-pie"
@@ -391,6 +575,11 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "ifunc-seperate-plt-pic"
     run_dump_test "ifunc-seperate-pcrel-pie"
     run_dump_test "ifunc-seperate-pcrel-pic"
+    run_dump_test "ifunc-debug-nonalloc"
+    run_dump_test "ifunc-note-nonalloc"
+    run_dump_test "ifunc-global-debug-nonalloc"
+    run_dump_test "ifunc-plain-nonalloc"
+    run_dump_test "ifunc-global-plain-nonalloc"
 
     # Tests related to mixing medany code into position-independent targets,
     # where it's not always possible to generate correct addressing sequences.

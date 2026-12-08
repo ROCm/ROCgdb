@@ -249,7 +249,7 @@ read_xcoff_minimal_symbols (objfile *objfile)
 {
   bfd *abfd = objfile->obfd.get ();
 
-  gdb::array_view<asymbol *> symbol_table
+  gdb::span<asymbol *> symbol_table
     = gdb_bfd_canonicalize_symtab (abfd, false);
   /* Get the number of symbols we need.  */
   int number_of_symbols = symbol_table.size ();
@@ -369,7 +369,7 @@ xcoff_symfile_offsets (objfile *objfile, const section_addr_info &addrs)
 
 static const sym_fns xcoff_sym_fns =
 {
-  xcoff_symfile_init,		/* read initial info, setup for sym_read() */
+  xcoff_symfile_init,		/* read initial info, set up for sym_read () */
   xcoff_symfile_read,		/* read a symbol file into symtab */
   xcoff_symfile_offsets,	/* xlate offsets ext->int form */
   default_symfile_segments,	/* Get segment information from a file.  */

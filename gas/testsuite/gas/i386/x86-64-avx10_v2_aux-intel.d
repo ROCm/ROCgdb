@@ -146,12 +146,12 @@ Disassembly of section \.text:
 [ 	]*[a-f0-9]+:[ 	]*62 f5 7e 08 3d 49 7f[ 	]+vcvthf82bf4s[ 	]+QWORD PTR \[rcx\+0x3f8\],xmm1
 [ 	]*[a-f0-9]+:[ 	]*62 f5 7e 28 3d 49 7f[ 	]+vcvthf82bf4s[ 	]+XMMWORD PTR \[rcx\+0x7f0\],ymm1
 [ 	]*[a-f0-9]+:[ 	]*62 f5 7e 48 3d 49 7f[ 	]+vcvthf82bf4s[ 	]+YMMWORD PTR \[rcx\+0xfe0\],zmm1
-[ 	]*[a-f0-9]+:[ 	]*62 f5 fe 08 3e c1[ 	]+vcvtbf82bf6s[ 	]+xmm0,xmm1
-[ 	]*[a-f0-9]+:[ 	]*62 f5 fe 28 3e c1[ 	]+vcvtbf82bf6s[ 	]+ymm0,ymm1
-[ 	]*[a-f0-9]+:[ 	]*62 f5 fe 48 3e c1[ 	]+vcvtbf82bf6s[ 	]+zmm0,zmm1
-[ 	]*[a-f0-9]+:[ 	]*62 f5 7e 08 3c c1[ 	]+vcvthf82hf6s[ 	]+xmm0,xmm1
-[ 	]*[a-f0-9]+:[ 	]*62 f5 7e 28 3c c1[ 	]+vcvthf82hf6s[ 	]+ymm0,ymm1
-[ 	]*[a-f0-9]+:[ 	]*62 f5 7e 48 3c c1[ 	]+vcvthf82hf6s[ 	]+zmm0,zmm1
+[ 	]*[a-f0-9]+:[ 	]*62 f5 fe 08 3e c8[ 	]+vcvtbf82bf6s[ 	]+xmm0,xmm1
+[ 	]*[a-f0-9]+:[ 	]*62 f5 fe 28 3e c8[ 	]+vcvtbf82bf6s[ 	]+ymm0,ymm1
+[ 	]*[a-f0-9]+:[ 	]*62 f5 fe 48 3e c8[ 	]+vcvtbf82bf6s[ 	]+zmm0,zmm1
+[ 	]*[a-f0-9]+:[ 	]*62 f5 7e 08 3c c8[ 	]+vcvthf82hf6s[ 	]+xmm0,xmm1
+[ 	]*[a-f0-9]+:[ 	]*62 f5 7e 28 3c c8[ 	]+vcvthf82hf6s[ 	]+ymm0,ymm1
+[ 	]*[a-f0-9]+:[ 	]*62 f5 7e 48 3c c8[ 	]+vcvthf82hf6s[ 	]+zmm0,zmm1
 [ 	]*[a-f0-9]+:[ 	]*62 f5 7c 08 37 c1[ 	]+vcvtbf42hf8[ 	]+xmm0,xmm1
 [ 	]*[a-f0-9]+:[ 	]*62 f5 7c 28 37 c1[ 	]+vcvtbf42hf8[ 	]+ymm0,xmm1
 [ 	]*[a-f0-9]+:[ 	]*62 f5 7c 48 37 c1[ 	]+vcvtbf42hf8[ 	]+zmm0,ymm1

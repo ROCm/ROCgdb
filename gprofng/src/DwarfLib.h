@@ -135,6 +135,7 @@ public:
   char *getPath (int fn);
   Vector<DwrLine *> *get_lines ();
   void dump ();
+  Dwarf_Half get_version () { return version; }
 
   Vector<DwrFileName *> *file_names;
 
@@ -262,11 +263,21 @@ public:
     offset = _off;
     low = _low;
     high = _high;
+    type = 0;
+    base_idx = 0;
   };
 
   uint64_t offset;
   uint64_t low;
   uint64_t high;
+  // 0 = plain range (low/high are absolute, resolved with the CU base
+  // address); otherwise the real DW_RLE_* kind of an entry resolved in
+  // DwrCU::get_ranges (): DW_RLE_startx_endx / DW_RLE_startx_length
+  // operands are indexes into .debug_addr (resolved via the CU's
+  // DW_AT_addr_base), and an offset_pair that follows a
+  // DW_RLE_base_addressx is relative to get_indexed_addr (base_idx).
+  int type;
+  uint64_t base_idx;
 };
 
 class Dwr_rng_entry
@@ -281,6 +292,12 @@ public:
   Dwarf_Small address_size;
   Dwarf_Small segment_selector_size;
   int offset_entry_count;
+  // Section offset of the first entry of the offsets table, i.e. where
+  // DW_AT_rnglists_base points; entry_offsets holds the table contents.
+  // A DW_FORM_rnglistx index i selects the list at table_offset +
+  // entry_offsets[i].
+  uint64_t table_offset;
+  Vector <uint64_t> *entry_offsets;
   uint64_t length;
   uint64_t offset;
   bool fmt64;
@@ -328,6 +345,7 @@ private:
   void update_source (Symbol *sym, source_t *prop);
   Symbol *find_declaration (int64_t offset, source_t *prop);
   SourceFile *get_source (int fileno);
+  SourceFile *get_decl_source ();
   Vector<Symbol *> *get_symbols (Vector<Symbol *> *syms = NULL);
   Vector <Range *> *get_ranges();
   void set_source (Function *func);
@@ -343,6 +361,8 @@ private:
   int64_t Dwarf_ref (Dwarf_Half attr);
   DwrSec *Dwarf_block (Dwarf_Half attr);
   Dwarf_Addr Dwarf_addr (Dwarf_Half attr);
+  char *get_indexed_string (uint64_t index);
+  uint64_t get_indexed_addr (uint64_t index);
   Dwarf_Addr Dwarf_location (Dwarf_Attribute attr);
   Sp_lang_code Dwarf_lang ();
 
@@ -363,6 +383,10 @@ private:
   Dwr_rng_entry *rng_list;        // entry in the .debug_rnglists section
   bool rng_list_inited;
   uint64_t base_address;        // low_pc in compile_unit
+  uint64_t str_offsets_base;    // DW_AT_str_offsets_base (.debug_str_offsets)
+  uint64_t addr_base;           // DW_AT_addr_base (.debug_addr)
+  uint64_t rnglists_base;       // DW_AT_rnglists_base (.debug_rnglists)
+  uint64_t get_rnglist_offset (uint64_t index);
 };
 
 #endif /* _DWARFLIB_H_ */

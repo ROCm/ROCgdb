@@ -80,9 +80,10 @@
 #include "extension.h"
 #include <algorithm>
 #include "progspace-and-thread.h"
-#include "gdbsupport/array-view.h"
+#include "gdbsupport/span.h"
 #include <optional>
 #include "gdbsupport/common-utils.h"
+#include <utility>
 
 /* Prototypes for local functions.  */
 
@@ -704,6 +705,75 @@ breakpoint_source_get_start_line (const breakpoint_source *src)
   return src->bp_line - src->bp_line_stored;
 }
 
+/* Are SALS suitable for breakpoint source tracking?
+
+   SALS are the locations that GDB found for the location spec the user
+   provided for the breakpoint.
+
+   If SALS is a single location which was created with an explicit line
+   number, e.g. 'break file:line' or just 'break line' then we can source
+   track this location.
+
+   If there are no locations in SALS then obviously we cannot track the
+   source.
+
+   Also if the locations were not created from an explicit line number,
+   e.g. 'break function_name' then we don't want to source track this
+   breakpoint.
+
+   If there are multiple locations in SALS, and they are all created using
+   an explicit line, then we can source track this breakpoint so long as the
+   same source file is used for each location.  This distinguishes between
+   'break foo.c:10' matching a single inline function in foo.c which is
+   inlined at multiple locations, and 'break foo.c:10' which matches
+   multiple files called 'foo.c' each of which has a line 10 that we can
+   break on.  The former case can be source tracked, while the latter can
+   not.  */
+
+static bool
+breakpoint_sals_suitable_for_tracking (gdb::span<const symtab_and_line> sals)
+{
+  /* Easy case first.  If there is a single sal, and it uses an explicit
+     line number, then we can potentially track this breakpoint.  */
+  if (sals.size () == 1 && sals[0].explicit_line)
+    return true;
+
+  /* Cannot track this breakpoint if it has no locations.  Or if we have
+     multiple locations, but the first doesn't use an explicit line
+     number, then we cannot track this breakpoint.  */
+  if (sals.empty () || !sals[0].explicit_line)
+    return false;
+
+  /* For multiple locations, we can track the breakpoint so long as every
+     location refers to the same symtab and line as the first sal.  This
+     would correspond to a single inline function in the source code being
+     inlined at multiple locations.
+
+     We also place the restriction that every breakpoint needs to be in the
+     same objfile.  This means that we (currently) don't allow tracking of a
+     source line that is compiled into, for example, the main executable and
+     a shared library.  The reason for this restriction is that checking if
+     the breakpoint should be updated becomes harder.  What if the source
+     file changes, but only the executable is recompiled, leaving the shared
+     library using the original line number?  */
+  for (std::size_t i = 1; i < sals.size (); ++i)
+    {
+      /* If any sal is different to the first then we cannot track this
+	 breakpoint.  */
+      if ((sals[i].symtab != sals[0].symtab
+	   && filename_cmp (symtab_to_fullname (sals[i].symtab),
+			    symtab_to_fullname (sals[0].symtab)) != 0)
+	  || sals[i].explicit_line != sals[0].explicit_line
+	  || sals[i].line != sals[0].line
+	  || (sals[i].symtab->compunit ().objfile ()
+	      != sals[0].symtab->compunit ().objfile ()))
+	return false;
+    }
+
+  /* All sals match.  */
+  return true;
+}
+
 /* Return true if SPEC is suitable for source tracking, otherwise false.  A
    location spec is suitable for tracking if it is an explicit location
    spec, and the line offset is an absolute line number.  We also don't
@@ -792,7 +862,7 @@ maintenance_info_source_tracking_context (const char *args, int from_tty)
    empty structure if capture fails.  Does not print the lines.  */
 
 static breakpoint_source
-breakpoint_source_capture (gdb::array_view<const symtab_and_line> sals,
+breakpoint_source_capture (gdb::span<const symtab_and_line> sals,
 			   int num_of_lines)
 {
   /* Check if we have a valid symtab - if not, we can't capture source lines.
@@ -1106,8 +1176,7 @@ breakpoint_enabled (struct breakpoint *b)
 static void
 set_breakpoint_count (int num)
 {
-  prev_breakpoint_count = breakpoint_count;
-  breakpoint_count = num;
+  prev_breakpoint_count = std::exchange (breakpoint_count, num);
   set_internalvar_integer (lookup_internalvar ("bpnum"), num);
 }
 
@@ -1832,9 +1901,7 @@ breakpoint_set_commands (struct breakpoint *b,
 void
 breakpoint_set_silent (struct breakpoint *b, int silent)
 {
-  int old_silent = b->silent;
-
-  b->silent = silent;
+  int old_silent = std::exchange (b->silent, silent);
   if (old_silent != silent)
     notify_breakpoint_modified (b);
 }
@@ -1852,8 +1919,7 @@ breakpoint_set_thread (struct breakpoint *b, int thread)
      already has task or inferior restriction.  */
   gdb_assert (thread == -1 || (b->task == -1 && b->inferior == -1));
 
-  int old_thread = b->thread;
-  b->thread = thread;
+  int old_thread = std::exchange (b->thread, thread);
   if (old_thread != thread)
     {
       /* If THREAD is in a different program_space than OLD_THREAD, or the
@@ -1910,8 +1976,7 @@ breakpoint_set_inferior (struct breakpoint *b, int inferior)
      already has a task or thread restriction.  */
   gdb_assert (inferior == -1 || (b->task == -1 && b->thread == -1));
 
-  int old_inferior = b->inferior;
-  b->inferior = inferior;
+  int old_inferior = std::exchange (b->inferior, inferior);
   if (old_inferior != inferior)
     {
       /* If INFERIOR is in a different program_space than OLD_INFERIOR, or
@@ -1967,8 +2032,7 @@ breakpoint_set_task (struct breakpoint *b, int task)
      already has a thread or inferior restriction.  */
   gdb_assert (task == -1 || (b->thread == -1 && b->inferior == -1));
 
-  int old_task = b->task;
-  b->task = task;
+  int old_task = std::exchange (b->task, task);
   if (old_task != task)
     notify_breakpoint_modified (b);
 }
@@ -5312,8 +5376,7 @@ bpstat_do_actions_1 (bpstat **bsp)
 	 commands are only executed once, we don't need to copy it; we
 	 can clear the pointer in the bpstat, and make sure we free
 	 the tree when we're done.  */
-      counted_command_line ccmd = bs->commands;
-      bs->commands = NULL;
+      counted_command_line ccmd = std::exchange (bs->commands, nullptr);
       if (ccmd != NULL)
 	cmd = ccmd.get ();
       if (command_line_is_silent (cmd))
@@ -9200,7 +9263,7 @@ update_dprintf_commands (const char *args, int from_tty,
 
 code_breakpoint::code_breakpoint (struct gdbarch *gdbarch_,
 				  enum bptype type_,
-				  gdb::array_view<const symtab_and_line> sals,
+				  gdb::span<const symtab_and_line> sals,
 				  location_spec_up &&locspec_,
 				  gdb::unique_xmalloc_ptr<char> filter_,
 				  gdb::unique_xmalloc_ptr<char> cond_string_,
@@ -9329,7 +9392,7 @@ code_breakpoint::code_breakpoint (struct gdbarch *gdbarch_,
 
 static void
 create_breakpoint_sal (struct gdbarch *gdbarch,
-		       gdb::array_view<const symtab_and_line> sals,
+		       gdb::span<const symtab_and_line> sals,
 		       location_spec_up &&locspec,
 		       gdb::unique_xmalloc_ptr<char> filter,
 		       gdb::unique_xmalloc_ptr<char> cond_string,
@@ -9354,18 +9417,10 @@ create_breakpoint_sal (struct gdbarch *gdbarch,
 				enabled, flags,
 				display_canonical);
 
-  /* Only capture source lines for file:line breakpoints when source
-     tracking is enabled.  We check explicit_line to ensure the user
-     explicitly specified a line number (e.g., "break file.c:23" or
-     "break 23"), as opposed to "break function_name" or temporary
-     breakpoints set by commands like "start".
-
-     We also only track single-location breakpoints.  Multi-location
-     breakpoints (e.g., breakpoints on inline functions that are inlined
-     in multiple places) are too complex to track reliably as each location
-     may have moved differently.  */
-  if (source_tracking_breakpoints && sals.size () == 1
-      && sals[0].explicit_line
+  /* Are source tracking breakpoints enabled?  If they are, is this
+     breakpoint suitable for source tracking?  */
+  if (source_tracking_breakpoints
+      && breakpoint_sals_suitable_for_tracking (sals)
       && breakpoint_locspec_suitable_for_tracking (b->locspec.get ()))
     {
       /* Capture source if we have valid symtab and line info.
@@ -9545,7 +9600,7 @@ breakpoint_sals_to_pc (std::vector<symtab_and_line> &sals)
 
 static void
 check_fast_tracepoint_sals (struct gdbarch *gdbarch,
-			    gdb::array_view<const symtab_and_line> sals)
+			    gdb::span<const symtab_and_line> sals)
 {
   for (const auto &sal : sals)
     {
@@ -11462,29 +11517,25 @@ clear_command (const char *arg, int from_tty)
 {
   int default_match;
 
-  std::vector<symtab_and_line> decoded_sals;
-  symtab_and_line last_sal;
-  gdb::array_view<symtab_and_line> sals;
+  std::vector<symtab_and_line> sals;
   if (arg)
     {
-      decoded_sals
-	= decode_line_with_current_source (arg,
-					   (DECODE_LINE_FUNFIRSTLINE
-					    | DECODE_LINE_LIST_MODE));
+      sals = decode_line_with_current_source (arg,
+					      (DECODE_LINE_FUNFIRSTLINE
+					       | DECODE_LINE_LIST_MODE));
       default_match = 0;
-      sals = decoded_sals;
     }
   else
     {
       /* Set sal's line, symtab, pc, and pspace to the values
 	 corresponding to the last call to print_frame_info.  If the
 	 codepoint is not valid, this will set all the fields to 0.  */
-      last_sal = get_last_displayed_sal ();
+      symtab_and_line last_sal = get_last_displayed_sal ();
       if (last_sal.symtab == 0)
 	error (_("No source file specified."));
 
       default_match = 1;
-      sals = last_sal;
+      sals.emplace_back (std::move (last_sal));
     }
 
   /* We don't call resolve_sal_pc here.  That's not as bad as it
@@ -12981,7 +13032,7 @@ strace_marker_create_breakpoints_sal (struct gdbarch *gdbarch,
       std::unique_ptr<tracepoint> tp
 	(new tracepoint (gdbarch,
 			 type_wanted,
-			 lsal.sals[i],
+			 gdb::make_span (&lsal.sals[i], 1),
 			 std::move (locspec),
 			 NULL,
 			 std::move (cond_string),
@@ -13433,8 +13484,8 @@ breakpoint::steal_locations (program_space *pspace)
 void
 update_breakpoint_locations (code_breakpoint *b,
 			     struct program_space *filter_pspace,
-			     gdb::array_view<const symtab_and_line> sals,
-			     gdb::array_view<const symtab_and_line> sals_end)
+			     gdb::span<const symtab_and_line> sals,
+			     gdb::span<const symtab_and_line> sals_end)
 {
   if (!sals_end.empty () && (sals.size () != 1 || sals_end.size () != 1))
     {
@@ -13689,10 +13740,10 @@ code_breakpoint::adjust_bp_for_source_tracking
     return;
 
   /* BFD changed - executable was reloaded.  */
-  if (expanded.size () != 1)
+  if (!breakpoint_sals_suitable_for_tracking (expanded))
     {
-      warning (_("Breakpoint %d now has multiple locations after reload, "
-		 "disabling source tracking."), number);
+      warning (_("Breakpoint %d is no longer suitable for source tracking "
+		 "after reload, disabling source tracking."), number);
       bp_source.reset ();
       return;
     }
@@ -14441,8 +14492,7 @@ enable_breakpoint_disp (struct breakpoint *bpt, enum bpdisp disposition,
 	{
 	  watchpoint *w = gdb::checked_static_cast<watchpoint *> (bpt);
 
-	  orig_enable_state = bpt->enable_state;
-	  bpt->enable_state = bp_enabled;
+	  orig_enable_state = std::exchange (bpt->enable_state, bp_enabled);
 	  update_watchpoint (w, true /* reparse */);
 	}
       catch (const gdb_exception_error &e)

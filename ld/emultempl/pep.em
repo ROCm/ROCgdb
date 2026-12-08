@@ -7,6 +7,10 @@ else
 fi
 
 case ${target} in
+  aarch64-*-cygwin*)
+    move_default_addr_high=1
+    mingw_behavior=1
+    ;;
   *-*-cygwin*)
     move_default_addr_high=1
     mingw_behavior=0
@@ -83,7 +87,7 @@ EOF
 
 case ${target} in
   x86_64-*-mingw* | x86_64-*-pe | x86_64-*-pep | x86_64-*-cygwin | \
-  aarch64-*-mingw* | aarch64-*-pe* )
+  aarch64-*-mingw* | aarch64-*-pe* | aarch64-*-cygwin)
 fragment <<EOF
 #include "pdb.h"
 EOF
@@ -181,7 +185,9 @@ static struct internal_extra_pe_aouthdr pep;
 static int dll;
 static int pep_subsystem = ${SUBSYSTEM};
 static flagword real_flags = IMAGE_FILE_LARGE_ADDRESS_AWARE;
+#ifdef DLL_SUPPORT
 static lang_assignment_statement_type *image_base_statement = 0;
+#endif
 static unsigned short pe_dll_characteristics = DEFAULT_DLL_CHARACTERISTICS;
 static bool insert_timestamp = true;
 static bool orphan_init_done;
@@ -275,7 +281,9 @@ gld${EMULATION_NAME}_add_options
     {"section-alignment", required_argument, NULL, OPTION_SECTION_ALIGNMENT},
     {"stack", required_argument, NULL, OPTION_STACK},
     {"subsystem", required_argument, NULL, OPTION_SUBSYSTEM},
+#if defined(TARGET_IS_armpe) || defined(TARGET_IS_arm_wince_pe)
     {"support-old-code", no_argument, NULL, OPTION_SUPPORT_OLD_CODE},
+#endif
     {"use-nul-prefixed-import-tables", no_argument, NULL,
      OPTION_USE_NUL_PREFIXED_IMPORT_TABLES},
     {"no-leading-underscore", no_argument, NULL, OPTION_NO_LEADING_UNDERSCORE},
@@ -723,8 +731,10 @@ gld${EMULATION_NAME}_handle_option (int optc)
     case OPTION_IMAGE_BASE:
       set_pep_value ("__image_base__");
       break;
+#if defined(TARGET_IS_armpe) || defined(TARGET_IS_arm_wince_pe)
     case OPTION_SUPPORT_OLD_CODE:
       break;
+#endif
     case OPTION_USE_NUL_PREFIXED_IMPORT_TABLES:
       pep_use_nul_prefixed_import_tables = true;
       break;
@@ -969,7 +979,7 @@ gld${EMULATION_NAME}_set_symbols (void)
   for (j = 0; init[j].ptr; j++)
     {
       bfd_vma val = init[j].value;
-      lang_assignment_statement_type *rv;
+      lang_assignment_statement_type *rv ATTRIBUTE_UNUSED;
 
       rv = lang_add_assignment (exp_assign (GET_INIT_SYMBOL_NAME (j),
 					    exp_intop (val), false));
@@ -982,9 +992,12 @@ gld${EMULATION_NAME}_set_symbols (void)
       /* This might be a long long or other special type.  */
       else if (init[j].size == sizeof (bfd_vma))
 	*(bfd_vma *) init[j].ptr = val;
-      else	abort ();
+      else
+	abort ();
+#ifdef DLL_SUPPORT
       if (j == IMAGEBASEOFF)
 	image_base_statement = rv;
+#endif
     }
   /* Restore the pointer.  */
   pop_stat_ptr ();
@@ -1145,25 +1158,26 @@ pecoff_checksum_contents (bfd *abfd,
 			  void (*process) (const void *, size_t, void *),
 			  void *arg)
 {
-  file_ptr filepos = (file_ptr) 0;
+  const bfd_size_type bufsize = 65536;
+  unsigned char fallback_buf[64];
+  unsigned char *buf;
+  bfd_size_type read_size = bufsize;
+  bfd_size_type n;
 
-  while (1)
+  if (bfd_seek (abfd, 0, SEEK_SET) != 0)
+    return false;
+
+  buf = malloc (bufsize);
+  if (buf == NULL)
     {
-      unsigned char b;
-      int status;
-
-      if (bfd_seek (abfd, filepos, SEEK_SET) != 0)
-	return 0;
-
-      status = bfd_read (&b, 1, abfd);
-      if (status < 1)
-	{
-	  break;
-	}
-
-      (*process) (&b, 1, arg);
-      filepos += 1;
+      buf = fallback_buf;
+      read_size = sizeof (fallback_buf);
     }
+  while ((n = bfd_read (buf, read_size, abfd)) != 0
+	 && n != (bfd_size_type) -1)
+    (*process) (buf, n, arg);
+  if (buf != fallback_buf)
+    free (buf);
 
   return true;
 }
@@ -1752,10 +1766,12 @@ gld${EMULATION_NAME}_unrecognized_file (lang_input_statement_type *entry ATTRIBU
 		= init[IMAGEBASEOFF].value
 		= pep_def_file->base_address;
 	      init[IMAGEBASEOFF].inited = 1;
+#ifdef DLL_SUPPORT
 	      if (image_base_statement)
 		image_base_statement->exp
 		  = exp_assign ("__image_base__", exp_intop (pep.ImageBase),
 				false);
+#endif
 	    }
 
 	  if (pep_def_file->stack_reserve != -1

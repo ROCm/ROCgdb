@@ -12889,8 +12889,10 @@ build_warnings=" \
 -Wmissing-declarations \
 -Wno-char-subscripts \
 -Wno-error=deprecated-register \
+-Wno-error=maybe-uninitialized \
 -Wno-mismatched-tags \
--Wno-sign-compare -Wno-error=maybe-uninitialized \
+-Wno-sign-compare \
+-Wno-stringop-overflow \
 -Wno-switch \
 -Wno-unused \
 -Wpointer-arith \
@@ -12920,17 +12922,24 @@ if test "$GDB_COMPILER_TYPE" != gcc; then
   build_warnings="$build_warnings -Wmissing-prototypes"
 fi
 
+# Add host-specific settings.
+case "${host}" in
+  *-*-solaris*)
+    # Solaris 11.4 <python2.7/ceval.h> uses #pragma no_inline that GCC
+    # doesn't understand.
+    build_warnings="$build_warnings -Wno-unknown-pragmas" ;;
+  *)
+    # Intentionally left empty.  If a default case is required, add another
+    # case statement, as for the Wformat settings.
+    : ;;
+esac
+
+# Add Wformat settings.
 case "${host}" in
   *-*-mingw32*)
     # Enable -Wno-format by default when using gcc on mingw since many
     # GCC versions complain about %I64.
     build_warnings="$build_warnings -Wno-format" ;;
-  *-*-solaris*)
-    # Solaris 11.4 <python2.7/ceval.h> uses #pragma no_inline that GCC
-    # doesn't understand.
-    build_warnings="$build_warnings -Wno-unknown-pragmas"
-    # Solaris 11 <unistd.h> marks vfork deprecated.
-    build_warnings="$build_warnings -Wno-deprecated-declarations" ;;
   *)
     # Note that gcc requires -Wformat for -Wformat-nonliteral to work,
     # but there's a special case for this below.

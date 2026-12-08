@@ -46,8 +46,9 @@
 #include <vector>
 #include "completer.h"
 #include "gdbsupport/cleanups.h"
+#include "gdbsupport/ranges.h"
 #include "gdbsupport/selftest.h"
-#include "gdbsupport/array-view.h"
+#include "gdbsupport/span.h"
 #include "cli/cli-style.h"
 #include "expop.h"
 #include "inferior.h"
@@ -1069,7 +1070,7 @@ value::allocate_unavailable (struct type *type)
 
 /* Accessor methods.  */
 
-gdb::array_view<gdb_byte>
+gdb::span<gdb_byte>
 value::contents_raw ()
 {
   int unit_size = gdbarch_addressable_memory_unit_size (arch ());
@@ -1077,17 +1078,17 @@ value::contents_raw ()
   allocate_contents (true);
 
   ULONGEST length = type ()->length ();
-  return gdb::make_array_view
+  return gdb::make_span
     (m_contents.get () + m_embedded_offset * unit_size, length);
 }
 
-gdb::array_view<gdb_byte>
+gdb::span<gdb_byte>
 value::contents_all_raw ()
 {
   allocate_contents (true);
 
   ULONGEST length = enclosing_type ()->length ();
-  return gdb::make_array_view (m_contents.get (), length);
+  return gdb::make_span (m_contents.get (), length);
 }
 
 /* Look at value.h for description.  */
@@ -1164,29 +1165,39 @@ value::require_available () const
     error_value_not_available ();
 }
 
-gdb::array_view<const gdb_byte>
+gdb::span<const gdb_byte>
 value::contents_for_printing ()
 {
   if (m_lazy)
     fetch_lazy ();
 
+  /* Avoid creating a std::span with nullptr for data and a non-zero length,
+     this is undefined.  */
+  if (m_contents == nullptr)
+    return {};
+
   ULONGEST length = enclosing_type ()->length ();
-  return gdb::make_array_view (m_contents.get (), length);
+  return gdb::make_span (m_contents.get (), length);
 }
 
-gdb::array_view<const gdb_byte>
+gdb::span<const gdb_byte>
 value::contents_for_printing () const
 {
   gdb_assert (!m_lazy);
 
+  /* Avoid creating a std::span with nullptr for data and a non-zero length,
+     this is undefined.  */
+  if (m_contents == nullptr)
+    return {};
+
   ULONGEST length = enclosing_type ()->length ();
-  return gdb::make_array_view (m_contents.get (), length);
+  return gdb::make_span (m_contents.get (), length);
 }
 
-gdb::array_view<const gdb_byte>
+gdb::span<const gdb_byte>
 value::contents_all ()
 {
-  gdb::array_view<const gdb_byte> result = contents_for_printing ();
+  gdb::span<const gdb_byte> result = contents_for_printing ();
   require_not_optimized_out ();
   require_available ();
   return result;
@@ -1262,13 +1273,12 @@ value::contents_copy_raw (struct value *dst, LONGEST dst_offset,
   bit_length = length * unit_size * HOST_CHAR_BIT;
 
   /* Copy the data.  */
-  gdb::array_view<gdb_byte> dst_contents
-    = dst->contents_all_raw ().slice (dst_offset * unit_size,
+  gdb::span<gdb_byte> dst_contents
+    = dst->contents_all_raw ().subspan (dst_offset * unit_size,
 				      copy_length * unit_size);
-  gdb::array_view<const gdb_byte> src_contents
-    = this->contents_all_raw ().slice (src_offset * unit_size,
-				       copy_length * unit_size);
-
+  gdb::span<const gdb_byte> src_contents
+    = this->contents_all_raw ().subspan (src_offset * unit_size,
+					 copy_length * unit_size);
   gdb::copy (src_contents, dst_contents);
 
   /* Copy the meta-data, adjusted.  */
@@ -1308,8 +1318,8 @@ value::contents_copy_raw_bitwise (struct value *dst, LONGEST dst_bit_offset,
 					    bit_length));
 
   /* Copy the data.  */
-  gdb::array_view<gdb_byte> dst_contents = dst->contents_all_raw ();
-  gdb::array_view<const gdb_byte> src_contents = contents_all_raw ();
+  gdb::span<gdb_byte> dst_contents = dst->contents_all_raw ();
+  gdb::span<const gdb_byte> src_contents = contents_all_raw ();
   copy_bitwise (dst_contents.data (), dst_bit_offset,
 		src_contents.data (), src_bit_offset,
 		copy_bit_length,
@@ -1343,16 +1353,16 @@ value::contents_copy_bitwise (struct value *dst, LONGEST dst_bit_offset,
   contents_copy_raw_bitwise (dst, dst_bit_offset, src_bit_offset, bit_length);
 }
 
-gdb::array_view<const gdb_byte>
+gdb::span<const gdb_byte>
 value::contents ()
 {
-  gdb::array_view<const gdb_byte> result = contents_writeable ();
+  gdb::span<const gdb_byte> result = contents_writeable ();
   require_not_optimized_out ();
   require_available ();
   return result;
 }
 
-gdb::array_view<gdb_byte>
+gdb::span<gdb_byte>
 value::contents_writeable ()
 {
   if (m_lazy)
@@ -1620,11 +1630,11 @@ value::copy () const
 
       gdb_assert (m_contents != nullptr);
       const auto &arg_view
-	= gdb::make_array_view (m_contents.get (), length);
+	= gdb::make_span (m_contents.get (), length);
 
       val->allocate_contents (false);
-      gdb::array_view<gdb_byte> val_contents
-	= val->contents_all_raw ().slice (0, length);
+      gdb::span<gdb_byte> val_contents
+	= val->contents_all_raw ().subspan (0, length);
 
       gdb::copy (arg_view, val_contents);
     }
@@ -2671,23 +2681,23 @@ value::from_xmethod (xmethod_worker_up &&worker)
 /* See value.h.  */
 
 struct type *
-value::result_type_of_xmethod (gdb::array_view<value *> argv)
+value::result_type_of_xmethod (gdb::span<value *> argv)
 {
   gdb_assert (type ()->code () == TYPE_CODE_XMETHOD
 	      && m_lval == lval_xcallable && !argv.empty ());
 
-  return m_location.xm_worker->get_result_type (argv[0], argv.slice (1));
+  return m_location.xm_worker->get_result_type (argv[0], argv.subspan (1));
 }
 
 /* See value.h.  */
 
 struct value *
-value::call_xmethod (gdb::array_view<value *> argv)
+value::call_xmethod (gdb::span<value *> argv)
 {
   gdb_assert (type ()->code () == TYPE_CODE_XMETHOD
 	      && m_lval == lval_xcallable && !argv.empty ());
 
-  return m_location.xm_worker->invoke (argv[0], argv.slice (1));
+  return m_location.xm_worker->invoke (argv[0], argv.subspan (1));
 }
 
 /* Extract a value as a C number (either long or double).
@@ -2728,7 +2738,7 @@ value_as_mpz (struct value *val)
 
   gdb_mpz result;
 
-  gdb::array_view<const gdb_byte> valbytes = val->contents ();
+  gdb::span<const gdb_byte> valbytes = val->contents ();
   enum bfd_endian byte_order = type_byte_order (type);
 
   /* Handle integers that are either not a multiple of the word size,
@@ -2746,7 +2756,7 @@ value_as_mpz (struct value *val)
       bit_off = type->bit_offset ();
 
       unsigned n_bytes = ((bit_off % 8) + bit_size + 7) / 8;
-      valbytes = valbytes.slice (bit_off / 8, n_bytes);
+      valbytes = valbytes.subspan (bit_off / 8, n_bytes);
 
       if (byte_order == BFD_ENDIAN_BIG)
 	bit_off = (n_bytes * 8 - bit_off % 8 - bit_size);
@@ -2952,7 +2962,7 @@ unpack_long (struct type *type, const gdb_byte *valaddr)
     case TYPE_CODE_FIXED_POINT:
       {
 	gdb_mpq vq;
-	vq.read_fixed_point (gdb::make_array_view (valaddr, len),
+	vq.read_fixed_point (gdb::make_span (valaddr, len),
 			     byte_order, nosign,
 			     type->fixed_point_scaling_factor ());
 
@@ -3713,9 +3723,9 @@ value_from_contents_and_address (struct type *type,
 				 CORE_ADDR address,
 				 const frame_info_ptr &frame)
 {
-  gdb::array_view<const gdb_byte> view;
+  gdb::span<const gdb_byte> view;
   if (valaddr != nullptr)
-    view = gdb::make_array_view (valaddr, type->length ());
+    view = gdb::make_span (valaddr, type->length ());
   struct type *resolved_type = resolve_dynamic_type (type, view, address,
 						     &frame);
   struct type *resolved_type_no_typedef = check_typedef (resolved_type);
@@ -3901,7 +3911,7 @@ readjust_indirect_value_type (struct value *value, struct type *enc_type,
   gdb_assert (original_type->is_pointer_or_reference ());
 
   struct type *original_target_type = original_type->target_type ();
-  gdb::array_view<const gdb_byte> view;
+  gdb::span<const gdb_byte> view;
   struct type *resolved_original_target_type
     = resolve_dynamic_type (original_target_type, view,
 			    original_value_address);
@@ -4149,7 +4159,7 @@ value::fetch_lazy_register ()
 	  if (new_val->entirely_available ())
 	    {
 	      int i;
-	      gdb::array_view<const gdb_byte> buf = new_val->contents ();
+	      gdb::span<const gdb_byte> buf = new_val->contents ();
 
 	      gdb_printf (&debug_file, " bytes=");
 	      gdb_printf (&debug_file, "[");
@@ -4218,7 +4228,7 @@ pseudo_from_raw_part (const frame_info_ptr &next_frame, int pseudo_reg_num,
 
 void
 pseudo_to_raw_part (const frame_info_ptr &next_frame,
-		    gdb::array_view<const gdb_byte> pseudo_buf,
+		    gdb::span<const gdb_byte> pseudo_buf,
 		    int raw_reg_num, int raw_offset)
 {
   int raw_reg_size
@@ -4260,7 +4270,7 @@ pseudo_from_concat_raw (const frame_info_ptr &next_frame, int pseudo_reg_num,
 
 void
 pseudo_to_concat_raw (const frame_info_ptr &next_frame,
-		      gdb::array_view<const gdb_byte> pseudo_buf,
+		      gdb::span<const gdb_byte> pseudo_buf,
 		      int raw_reg_1_num, int raw_reg_2_num)
 {
   int src_offset = 0;
@@ -4268,12 +4278,12 @@ pseudo_to_concat_raw (const frame_info_ptr &next_frame,
 
   int raw_reg_1_size = register_size (arch, raw_reg_1_num);
   put_frame_register (next_frame, raw_reg_1_num,
-		      pseudo_buf.slice (src_offset, raw_reg_1_size));
+		      pseudo_buf.subspan (src_offset, raw_reg_1_size));
   src_offset += raw_reg_1_size;
 
   int raw_reg_2_size = register_size (arch, raw_reg_2_num);
   put_frame_register (next_frame, raw_reg_2_num,
-		      pseudo_buf.slice (src_offset, raw_reg_2_size));
+		      pseudo_buf.subspan (src_offset, raw_reg_2_size));
   src_offset += raw_reg_2_size;
 
   gdb_assert (src_offset == pseudo_buf.size ());
@@ -4314,7 +4324,7 @@ pseudo_from_concat_raw (const frame_info_ptr &next_frame, int pseudo_reg_num,
 
 void
 pseudo_to_concat_raw (const frame_info_ptr &next_frame,
-		      gdb::array_view<const gdb_byte> pseudo_buf,
+		      gdb::span<const gdb_byte> pseudo_buf,
 		      int raw_reg_1_num, int raw_reg_2_num, int raw_reg_3_num)
 {
   int src_offset = 0;
@@ -4322,17 +4332,17 @@ pseudo_to_concat_raw (const frame_info_ptr &next_frame,
 
   int raw_reg_1_size = register_size (arch, raw_reg_1_num);
   put_frame_register (next_frame, raw_reg_1_num,
-		      pseudo_buf.slice (src_offset, raw_reg_1_size));
+		      pseudo_buf.subspan (src_offset, raw_reg_1_size));
   src_offset += raw_reg_1_size;
 
   int raw_reg_2_size = register_size (arch, raw_reg_2_num);
   put_frame_register (next_frame, raw_reg_2_num,
-		      pseudo_buf.slice (src_offset, raw_reg_2_size));
+		      pseudo_buf.subspan (src_offset, raw_reg_2_size));
   src_offset += raw_reg_2_size;
 
   int raw_reg_3_size = register_size (arch, raw_reg_3_num);
   put_frame_register (next_frame, raw_reg_3_num,
-		      pseudo_buf.slice (src_offset, raw_reg_3_size));
+		      pseudo_buf.subspan (src_offset, raw_reg_3_size));
   src_offset += raw_reg_3_size;
 
   gdb_assert (src_offset == pseudo_buf.size ());
@@ -4448,10 +4458,10 @@ test_ranges_contain ()
 /* Check that RANGES contains the same ranges as EXPECTED.  */
 
 static bool
-check_ranges_vector (gdb::array_view<const range> ranges,
-		     gdb::array_view<const range> expected)
+check_ranges_vector (gdb::span<const range> ranges,
+		     gdb::span<const range> expected)
 {
-  return ranges == expected;
+  return gdb::ranges::equal (ranges, expected);
 }
 
 /* Test the insert_into_bit_range_vector function.  */
@@ -4474,7 +4484,7 @@ test_insert_into_bit_range_vector ()
   {
     insert_into_bit_range_vector (&ranges, 11, 4);
     static const range expected = {10, 5};
-    SELF_CHECK (check_ranges_vector (ranges, expected));
+    SELF_CHECK (check_ranges_vector (ranges, gdb::make_span (&expected, 1)));
   }
 
   /* [10, 14] [20, 24] */
@@ -4532,7 +4542,7 @@ test_insert_into_bit_range_vector ()
   {
     insert_into_bit_range_vector (&ranges, 4, 30);
     static const range expected = {2, 32};
-    SELF_CHECK (check_ranges_vector (ranges, expected));
+    SELF_CHECK (check_ranges_vector (ranges, gdb::make_span (&expected, 1)));
   }
 }
 

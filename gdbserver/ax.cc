@@ -20,6 +20,7 @@
 #include "gdbsupport/format.h"
 #include "tracepoint.h"
 #include "gdbsupport/rsp-low.h"
+#include <utility>
 
 static void ax_vdebug (const char *, ...) ATTRIBUTE_PRINTF (1, 2);
 
@@ -91,8 +92,7 @@ gdb_agent_op_name (int op)
 
 #ifndef IN_PROCESS_AGENT
 
-/* The packet form of an agent expression consists of an 'X', number
-   of bytes in expression, a comma, and then the bytes.  */
+/* See ax.h.  */
 
 struct agent_expr *
 gdb_parse_agent_expr (const char **actparm)
@@ -103,7 +103,15 @@ gdb_parse_agent_expr (const char **actparm)
 
   ++act;  /* skip the X */
   act = unpack_varlen_hex (act, &xlen);
-  ++act;  /* skip a comma */
+
+  if (*act != ',')
+    return nullptr;
+  ++act;  /* skip the comma */
+
+  /* Return error if provided length exceeds size of actual hex string.  */
+  if (xlen > ((ULONGEST) strspn (act, "0123456789abcdefABCDEF") / 2))
+    return nullptr;
+
   aexpr = XNEW (struct agent_expr);
   aexpr->length = xlen;
   aexpr->bytes = (unsigned char *) xmalloc (xlen);
@@ -1255,13 +1263,8 @@ gdb_eval_agent_expr (struct eval_agent_expr_context *ctx,
 	  break;
 
 	case gdb_agent_op_rot:
-	  {
-	    ULONGEST tem = stack[sp - 1];
-
-	    stack[sp - 1] = stack[sp - 2];
-	    stack[sp - 2] = top;
-	    top = tem;
-	  }
+	  top
+	    = std::exchange (stack[sp - 1], std::exchange (stack[sp - 2], top));
 	  break;
 
 	case gdb_agent_op_zero_ext:

@@ -49,22 +49,22 @@ static struct value *search_struct_field (const char *, struct value *,
 					  struct type *, int);
 
 static struct value *search_struct_method (const char *, struct value **,
-					   std::optional<gdb::array_view<value *>>,
+					   std::optional<gdb::span<value *>>,
 					   LONGEST, int *, struct type *);
 
-static int find_oload_champ_namespace (gdb::array_view<value *> args,
+static int find_oload_champ_namespace (gdb::span<value *> args,
 				       const char *, const char *,
 				       std::vector<symbol *> *oload_syms,
 				       badness_vector *,
 				       const int no_adl);
 
-static int find_oload_champ_namespace_loop (gdb::array_view<value *> args,
+static int find_oload_champ_namespace_loop (gdb::span<value *> args,
 					    const char *, const char *,
 					    int, std::vector<symbol *> *oload_syms,
 					    badness_vector *, int *,
 					    const int no_adl);
 
-static int find_oload_champ (gdb::array_view<value *> args,
+static int find_oload_champ (gdb::span<value *> args,
 			     size_t num_fns,
 			     fn_field *methods,
 			     xmethod_worker_up *xmethods,
@@ -192,7 +192,7 @@ value_allocate_space_in_inferior (int len)
   blocklen = value_from_longest (builtin_type (gdbarch)->builtin_int, len);
   val = call_function_by_hand (val,
 			       builtin_type (gdbarch)->builtin_data_ptr,
-			       blocklen);
+			       gdb::make_span (&blocklen, 1));
   if (value_logical_not (val))
     {
       if (!target_has_execution ())
@@ -1014,14 +1014,14 @@ value_one (struct type *type)
 	error (_("Could not determine the vector bounds"));
 
       val = value::allocate (type);
-      gdb::array_view<gdb_byte> val_contents = val->contents_writeable ();
+      gdb::span<gdb_byte> val_contents = val->contents_writeable ();
       int elt_len = eltype->length ();
 
       for (i = 0; i < high_bound - low_bound + 1; i++)
 	{
 	  value *tmp = value_one (eltype);
-	  copy (tmp->contents_all (),
-		val_contents.slice (i * elt_len, elt_len));
+	  gdb::copy (tmp->contents_all (),
+		     val_contents.subspan (i * elt_len, elt_len));
 	}
     }
   else
@@ -1430,7 +1430,7 @@ value_assign (struct value *toval, struct value *fromval)
      implies the returned value is not lazy, even if TOVAL was.  */
   val = toval->copy ();
   val->set_lazy (false);
-  copy (fromval->contents (), val->contents_raw ());
+  gdb::copy (fromval->contents (), val->contents_raw ());
 
   /* We copy over the enclosing type and pointed-to offset from FROMVAL
      in the case of pointer types.  For object types, the enclosing type
@@ -1782,7 +1782,7 @@ value_ind (struct value *arg1)
    don't currently enforce any restriction on their types).  */
 
 struct value *
-value_array (int lowbound, gdb::array_view<struct value *> elemvec)
+value_array (int lowbound, gdb::span<struct value *> elemvec)
 {
   int idx;
   ULONGEST typelength;
@@ -1796,7 +1796,7 @@ value_array (int lowbound, gdb::array_view<struct value *> elemvec)
     error (_("size of the array element must not be zero"));
 
   typelength = type_length_units (elemvec[0]->enclosing_type ());
-  for (struct value *other : elemvec.slice (1))
+  for (struct value *other : elemvec.subspan (1))
     {
       if (type_length_units (other->enclosing_type ()) != typelength)
 	{
@@ -1863,7 +1863,7 @@ value_string (const gdb_byte *ptr, ssize_t count, struct type *char_type)
 
 
 /* See if we can pass arguments in T2 to a function which takes arguments
-   of types T1.  T1 is an array_view of arguments, and T2 is an array_view
+   of types T1.  T1 is a span of arguments, and T2 is a span
    of the values we're trying to pass.  If some arguments need coercion of
    some sort, then the coerced values are written into T2.  Return value is
    0 if the arguments could be matched, or the position at which they
@@ -1881,14 +1881,14 @@ value_string (const gdb_byte *ptr, ssize_t count, struct type *char_type)
 
 static int
 typecmp (bool staticp, bool varargs,
-	 gdb::array_view<struct field> t1, gdb::array_view<value *> t2)
+	 gdb::span<struct field> t1, gdb::span<value *> t2)
 {
   int i;
 
   /* Skip ``this'' argument if applicable.  T2 will always include
      THIS.  */
   if (staticp)
-    t2 = t2.slice (1);
+    t2 = t2.subspan (1);
 
   for (i = 0;
        (i < t1.size ()) && t1[i].type ()->code () != TYPE_CODE_VOID;
@@ -2289,7 +2289,7 @@ search_struct_field (const char *name, struct value *arg1,
 
 static struct value *
 search_struct_method (const char *name, struct value **arg1p,
-		      std::optional<gdb::array_view<value *>> args,
+		      std::optional<gdb::span<value *>> args,
 		      LONGEST offset, int *static_memfuncp,
 		      struct type *type)
 {
@@ -2423,7 +2423,7 @@ search_struct_method (const char *name, struct value **arg1p,
 
 struct value *
 value_struct_elt (struct value **argp,
-		  std::optional<gdb::array_view<value *>> args,
+		  std::optional<gdb::span<value *>> args,
 		  const char *name, int *static_memfuncp, const char *err)
 {
   struct type *t;
@@ -2578,7 +2578,7 @@ value_struct_elt_bitpos (struct value *val, int bitpos, struct type *ftype)
 static void
 find_method_list (struct value **argp, const char *method,
 		  LONGEST offset, struct type *type,
-		  gdb::array_view<fn_field> *methods,
+		  gdb::span<fn_field> *methods,
 		  std::vector<xmethod_worker_up> *xmethods,
 		  struct type **basetype, LONGEST *boffset)
 {
@@ -2603,7 +2603,7 @@ find_method_list (struct value **argp, const char *method,
 	    {
 	      int len = TYPE_FN_FIELDLIST_LENGTH (type, i);
 	      f = TYPE_FN_FIELDLIST1 (type, i);
-	      *methods = gdb::make_array_view (f, len);
+	      *methods = gdb::make_span (f, len);
 
 	      *basetype = type;
 	      *boffset = offset;
@@ -2667,7 +2667,7 @@ find_method_list (struct value **argp, const char *method,
 static void
 value_find_oload_method_list (struct value **argp, const char *method,
 			      LONGEST offset,
-			      gdb::array_view<fn_field> *methods,
+			      gdb::span<fn_field> *methods,
 			      std::vector<xmethod_worker_up> *xmethods,
 			      struct type **basetype, LONGEST *boffset)
 {
@@ -2707,7 +2707,7 @@ value_find_oload_method_list (struct value **argp, const char *method,
 
    If no incomplete types are present, an empty string is returned.  */
 static std::string
-incomplete_type_hint (gdb::array_view<value *> args)
+incomplete_type_hint (gdb::span<value *> args)
 {
   int incomplete_types = 0;
   std::string incomplete_arg_names;
@@ -2790,7 +2790,7 @@ incomplete_type_hint (gdb::array_view<value *> args)
    resolution is permitted.  */
 
 int
-find_overload_match (gdb::array_view<value *> args,
+find_overload_match (gdb::span<value *> args,
 		     const char *name, enum oload_search_type method,
 		     struct value **objp, struct symbol *fsym,
 		     struct value **valp, struct symbol **symp,
@@ -2813,7 +2813,7 @@ find_overload_match (gdb::array_view<value *> args,
 
   struct value *temp = obj;
   /* For methods, the list of overloaded methods.  */
-  gdb::array_view<fn_field> methods;
+  gdb::span<fn_field> methods;
   /* For non-methods, the list of overloaded function symbols.  */
   std::vector<symbol *> functions;
   /* For xmethods, the vector of xmethod workers.  */
@@ -3142,7 +3142,7 @@ find_overload_match (gdb::array_view<value *> args,
    argument dependent lookup is not performed.  */
 
 static int
-find_oload_champ_namespace (gdb::array_view<value *> args,
+find_oload_champ_namespace (gdb::span<value *> args,
 			    const char *func_name,
 			    const char *qualified_name,
 			    std::vector<symbol *> *oload_syms,
@@ -3168,7 +3168,7 @@ find_oload_champ_namespace (gdb::array_view<value *> args,
    find_oload_champ_namespace.  */
 
 static int
-find_oload_champ_namespace_loop (gdb::array_view<value *> args,
+find_oload_champ_namespace_loop (gdb::span<value *> args,
 				 const char *func_name,
 				 const char *qualified_name,
 				 int namespace_len,
@@ -3284,7 +3284,7 @@ find_oload_champ_namespace_loop (gdb::array_view<value *> args,
    quality of the match in OLOAD_CHAMP_BV.  */
 
 static int
-find_oload_champ (gdb::array_view<value *> args,
+find_oload_champ (gdb::span<value *> args,
 		  size_t num_fns,
 		  fn_field *methods,
 		  xmethod_worker_up *xmethods,
@@ -3344,7 +3344,7 @@ find_oload_champ (gdb::array_view<value *> args,
       /* Compare parameter types to supplied argument types.  Skip
 	 THIS for static methods.  */
       bv = rank_function (parm_types,
-			  args.slice (static_offset),
+			  args.subspan (static_offset),
 			  varargs);
 
       if (overload_debug)
@@ -4194,10 +4194,10 @@ value_literal_complex (struct value *arg1,
 
   int len = real_type->length ();
 
-  copy (arg1->contents (),
-	val->contents_raw ().slice (0, len));
-  copy (arg2->contents (),
-	val->contents_raw ().slice (len, len));
+  gdb::copy (arg1->contents (),
+	     val->contents_raw ().subspan (0, len));
+  gdb::copy (arg2->contents (),
+	     val->contents_raw ().subspan (len, len));
 
   return val;
 }
@@ -4241,10 +4241,10 @@ cast_into_complex (struct type *type, struct value *val)
       struct value *im_val = value::allocate (val_real_type);
       int len = val_real_type->length ();
 
-      copy (val->contents ().slice (0, len),
-	    re_val->contents_raw ());
-      copy (val->contents ().slice (len, len),
-	    im_val->contents_raw ());
+      gdb::copy (val->contents ().subspan (0, len),
+		 re_val->contents_raw ());
+      gdb::copy (val->contents ().subspan (len, len),
+		 im_val->contents_raw ());
 
       return value_literal_complex (re_val, im_val, type);
     }

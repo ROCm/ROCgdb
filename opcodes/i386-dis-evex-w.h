@@ -375,13 +375,21 @@
     { "vbroadcasti32x8",	{ XM, Mymm }, PREFIX_DATA },
     { "vbroadcasti64x4",	{ XM, Mymm }, PREFIX_DATA },
   },
-  /* EVEX_W_0F385C_X86_64 */
+  /* EVEX_W_0F385E_X86_64_L_2_P_0 */
   {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F385C_X86_64_W_0) },
+    { "top4buud",	{ TMM, Ux, Vex }, 0 },
   },
-  /* EVEX_W_0F385E_X86_64 */
+  /* EVEX_W_0F385E_X86_64_L_2_P_1 */
   {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F385E_X86_64_W_0) },
+    { "top4bsud",	{ TMM, Ux, Vex }, 0 },
+  },
+  /* EVEX_W_0F385E_X86_64_L_2_P_2 */
+  {
+    { "top4busd",	{ TMM, Ux, Vex }, 0 },
+  },
+  /* EVEX_W_0F385E_X86_64_L_2_P_3 */
+  {
+    { "top4bssd",	{ TMM, Ux, Vex }, 0 },
   },
   /* EVEX_W_0F386D_X86_64 */
   {
@@ -496,13 +504,10 @@
   {
     { EVEX_LEN_TABLE (EVEX_LEN_0F3A77_X86_64_W_0) },
   },
-  /* EVEX_W_0F3A8D_X86_64 */
+  /* EVEX_W_0F3ADC */
   {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F3A8D_X86_64_W_0) },
-  },
-  /* EVEX_W_0F3A8F_X86_64 */
-  {
-    { EVEX_LEN_TABLE (EVEX_LEN_0F3A8F_X86_64_W_0) },
+    { Bad_Opcode },
+    { "vpmldsabflydq",	{ XM, Vex, EXx, Ib }, PREFIX_DATA },
   },
   /* EVEX_W_MAP4_8F_R_0 */
   {
@@ -521,6 +526,16 @@
   {
     { "push2", { { PUSH2_POP2_Fixup, q_mode}, Eq }, 0 },
     { "push2p", { { PUSH2_POP2_Fixup, q_mode}, Eq }, 0 },
+  },
+  /* EVEX_W_MAP5_16 */
+  {
+    { Bad_Opcode },
+    { PREFIX_TABLE (PREFIX_EVEX_MAP5_16_W_1) },
+  },
+  /* EVEX_W_MAP5_17 */
+  {
+    { Bad_Opcode },
+    { PREFIX_TABLE (PREFIX_EVEX_MAP5_17_W_1) },
   },
   /* EVEX_W_MAP5_37_P_0 */
   {
@@ -588,6 +603,22 @@
   /* EVEX_W_MAP5_7E_P_1 */
   {
     { "vmovw",	{ EXwS, XMScalar }, 0 },
+  },
+  /* EVEX_W_MAP6_60 */
+  {
+    { "vpinterleavelb",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
+  },
+  /* EVEX_W_MAP6_61 */
+  {
+    { "vpinterleavelw",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
+  },
+  /* EVEX_W_MAP6_68 */
+  {
+    { "vpinterleavehb",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
+  },
+  /* EVEX_W_MAP6_69 */
+  {
+    { "vpinterleavehw",	{ XM, Vex, EXEvexXNoBcst }, PREFIX_DATA },
   },
   /* EVEX_W_MAP6_80 */
   {

@@ -1208,6 +1208,10 @@ static const arch_entry cpu_arch[] =
   SUBARCH (waitpkg, WAITPKG, WAITPKG, false),
   SUBARCH (cldemote, CLDEMOTE, CLDEMOTE, false),
   SUBARCH (ace_v1, ACE_V1, ANY_ACE_V1, false),
+  SUBARCH (ace_v2, ACE_V2, ANY_ACE_V2, false),
+  SUBARCH (ace_op_fp16, ACE_OP_FP16, ANY_ACE_OP_FP16, false),
+  SUBARCH (ace_op_fp32, ACE_OP_FP32, ANY_ACE_OP_FP32, false),
+  SUBARCH (ace_op_fp64, ACE_OP_FP64, ANY_ACE_OP_FP64, false),
   SUBARCH (amx_int8, AMX_INT8, ANY_AMX_INT8, false),
   SUBARCH (amx_bf16, AMX_BF16, ANY_AMX_BF16, false),
   SUBARCH (amx_fp16, AMX_FP16, ANY_AMX_FP16, false),
@@ -1260,6 +1264,10 @@ static const arch_entry cpu_arch[] =
   VECARCH (avx10v1aux, AVX10_1_AUX, ANY_AVX10_1_AUX, set),
   VECARCH (avx10.2, AVX10_2, ANY_AVX10_2, set),
   VECARCH (avx10v2aux, AVX10_V2_AUX, ANY_AVX10_V2_AUX, set),
+  VECARCH (avx10.3, AVX10_3, ANY_AVX10_3, set),
+  VECARCH (avx10_bmm, AVX10_BMM, ANY_AVX10_BMM, set),
+  VECARCH (avx10_vpmldsabflydq, VPMLDSABFLYDQ, ANY_VPMLDSABFLYDQ,
+	   reset),
   SUBARCH (user_msr, USER_MSR, USER_MSR, false),
   SUBARCH (apx_f, APX_F, ANY_APX_F, false),
   SUBARCH (apx_nci, APX_NCI, ANY_APX_NCI, false),
@@ -1273,6 +1281,7 @@ static const arch_entry cpu_arch[] =
   SUBARCH (padlockphe2, PADLOCKPHE2, PADLOCKPHE2, false),
   SUBARCH (padlockxmodx, PADLOCKXMODX, PADLOCKXMODX, false),
   SUBARCH (movrs, MOVRS, MOVRS, false),
+  SUBARCH (doitm, DOITM, DOITM, false),
 };
 
 #undef SUBARCH
@@ -11392,11 +11401,11 @@ process_operands (void)
   else if (i.tm.opcode_modifier.immext)
     process_immext ();
 
-  /* TILEZERO and BSRINIT are unusual in that they have a single operand
-     encoded in ModR/M.reg, not ModR/M.rm.  To avoid special casing this in
-     build_modrm_byte(), fake a new destination operand here, while converting
-     the source one to register number 0.  */
-  if (i.tm.mnem_off == MN_tilezero || i.tm.mnem_off == MN_bsrinit)
+  /* TILEZERO is unusual in that it has a single operand encoded in ModR/M.reg,
+     not ModR/M.rm.  To avoid special casing this in build_modrm_byte(), fake a
+     new destination operand here, while converting the source one to register
+     number 0.  */
+  if (i.tm.mnem_off == MN_tilezero)
     {
       copy_operand (1, 0);
       i.op[0].regs -= i.op[0].regs->reg_num;
@@ -11488,9 +11497,10 @@ process_operands (void)
 	{
 	case RegSIMD:
 	  op = 1;
-	  if (i.operands == 2)
+	  if (i.types[i.operands - 1].bitfield.tmmword)
 	    {
-	      /* AMX-TRANSPOSE operand 2: N must be a multiple of 2. */
+	      /* AMX-TRANSPOSE/ACE_OP_FP64 operand 2: N must be a multiple
+		 of 2. */
 	      extra = 1;
 	    }
 	  else
@@ -11512,13 +11522,30 @@ process_operands (void)
 
       first = i.op[op].regs - (register_number (i.op[op].regs) & extra);
       if (i.op[op].regs != first)
-	as_warn (_("operand %u `%s%s' implicitly denotes"
-		   " `%s%s' to `%s%s' group in `%s'"),
-		 intel_syntax ? i.operands - op : op + 1,
-		 register_prefix, i.op[op].regs->reg_name,
-		 register_prefix, first[0].reg_name,
-		 register_prefix, first[extra].reg_name,
-		 insn_name (&i.tm));
+	/* For register pairs under AVX512-{4FMAPS, 4VNNIW},
+	   AVX512-VP2INTERSECT, AMX_TRANSPOSE, improper register
+	   number will be implicitly handled by hardware to its
+	   valid register number.  For all the other register
+	   pairs, hardware will raise #UD.  */
+	{
+	  if (is_cpu (&i.tm, CpuAVX512_4FMAPS)
+	      || is_cpu (&i.tm, CpuAVX512_4VNNIW)
+	      || is_cpu (&i.tm, CpuAVX512_VP2INTERSECT)
+	      || is_cpu (&i.tm, CpuAMX_TRANSPOSE))
+	    as_warn (_("operand %u `%s%s' implicitly denotes"
+		       " `%s%s' to `%s%s' group in `%s'"),
+		     intel_syntax ? i.operands - op : op + 1,
+		     register_prefix, i.op[op].regs->reg_name,
+		     register_prefix, first[0].reg_name,
+		     register_prefix, first[extra].reg_name,
+		     insn_name (&i.tm));
+	  else
+	    as_bad (_("operand %u `%s%s' invalid in `%s',"
+		      " must use even register number"),
+		    intel_syntax ? i.operands - op : op + 1,
+		    register_prefix, i.op[op].regs->reg_name,
+		    insn_name (&i.tm));
+	}
     }
   else if (i.tm.opcode_modifier.operandconstraint == REG_KLUDGE)
     {

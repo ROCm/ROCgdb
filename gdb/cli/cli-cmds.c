@@ -24,7 +24,6 @@
 #include "target.h"
 #include "gdbsupport/gdb_wait.h"
 #include "gdbsupport/gdb_regex.h"
-#include "gdb_vfork.h"
 #include "linespec.h"
 #include "expression.h"
 #include "frame.h"
@@ -61,6 +60,7 @@
 #include "gdbsupport/gdb_tilde_expand.h"
 #include "gdbsupport/eintr.h"
 #include "gdbsupport/scoped_ignore_signal.h"
+#include "diagnostics.h"
 
 #ifdef TUI
 #include "tui/tui.h"
@@ -74,7 +74,7 @@
 
 static void print_sal_location (const symtab_and_line &sal);
 
-static void ambiguous_line_spec (gdb::array_view<const symtab_and_line> sals,
+static void ambiguous_line_spec (gdb::span<const symtab_and_line> sals,
 				 const char *format, ...)
   ATTRIBUTE_PRINTF (2, 3);
 
@@ -912,7 +912,13 @@ run_under_shell (const char *arg, int from_tty)
 #else /* Can fork.  */
   int status, pid;
 
-  if ((pid = vfork ()) == 0)
+  /* On some hosts (like macOS and Solaris) vfork is deprecated, so ignore the
+     corresponding Wdeprecated-declarations.  */
+  DIAGNOSTIC_PUSH
+  DIAGNOSTIC_IGNORE_DEPRECATED_DECLARATIONS
+  pid = vfork ();
+  DIAGNOSTIC_POP
+  if (pid == 0)
     {
       const char *p, *user_shell = get_shell ();
 
@@ -2342,7 +2348,7 @@ print_sal_location (const symtab_and_line &sal)
    ambiguous.  */
 
 static void
-ambiguous_line_spec (gdb::array_view<const symtab_and_line> sals,
+ambiguous_line_spec (gdb::span<const symtab_and_line> sals,
 		     const char *format, ...)
 {
   va_list ap;

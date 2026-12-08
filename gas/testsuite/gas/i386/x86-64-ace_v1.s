@@ -31,7 +31,7 @@ start:
 	bsrmov\p %bsr0, -8192(%rcx)
 	.endr
 
-	bsrinit %bsr0
+	bsrinit
 	bsrmovf %zmm3, %zmm1, %bsr0
 	bsrmovf 8128(%rcx), %zmm1, %bsr0
 

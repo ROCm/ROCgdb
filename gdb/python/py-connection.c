@@ -148,6 +148,17 @@ target_to_connection_object (process_stratum_target *target)
   return conn_obj;
 }
 
+/* See python-internal.h.  */
+
+gdbpy_ref<>
+safe_target_to_connection_object (process_stratum_target *target)
+{
+  gdbpy_ref<> result = target_to_connection_object (target);
+  if (result == nullptr)
+    throw gdb_python_exception ();
+  return result;
+}
+
 /* Return a list of gdb.TargetConnection objects, one for each currently
    active connection.  The returned list is in no particular order.  */
 
@@ -160,11 +171,7 @@ gdbpy_connections ()
     {
       gdb_assert (target != nullptr);
 
-      gdbpy_ref<> conn = target_to_connection_object (target);
-      /* FIXME: Python safety.  target_to_connection_object should
-	 throw on error.  */
-      if (conn == nullptr)
-	return nullptr;
+      gdbpy_ref<> conn = safe_target_to_connection_object (target);
       gdb_assert (conn.get () != Py_None);
 
       gdbpy_list_append (list, conn);
@@ -241,10 +248,7 @@ gdbpy_ref<>
 connection_object::repr ()
 {
   if (target == nullptr)
-    /* FIXME: Python safety.  gdb_py_invalid_object_repr ought to
-       throw on error, and return gdbpy_ref<>, but currently does
-       not.  */
-    return gdbpy_ref<> (gdb_py_invalid_object_repr (this));
+    return gdbpy_safe_invalid_object_repr (this);
 
   return (gdbpy_unicode_from_format
 	  ("<%s num=%d, what=\"%s\">",
@@ -281,7 +285,7 @@ struct py_send_packet_callbacks : public send_remote_packet_callbacks
 
   /* There's nothing to do when the packet is sent.  */
 
-  void sending (gdb::array_view<const char> &buf) override
+  void sending (gdb::span<const char> &buf) override
   { /* Nothing.  */ }
 
   /* When the result is returned create a Python object and assign
@@ -290,7 +294,7 @@ struct py_send_packet_callbacks : public send_remote_packet_callbacks
      the result we got back from the remote is empty then set the
      result to None.  */
 
-  void received (gdb::array_view<const char> &buf) override
+  void received (gdb::span<const char> &buf) override
   {
     if (buf.size () > 0 && buf.data ()[0] != '\0')
       m_result = gdbpy_bytes_from_string_and_size (buf);
@@ -304,7 +308,7 @@ struct py_send_packet_callbacks : public send_remote_packet_callbacks
   /* Return the resulting Python object.  It is invalid to call this
      before sending a packet to the remote and processing the reply.
 
-     The result value is setup in the RECEIVED call above.  */
+     The result value is set up in the RECEIVED call above.  */
 
   gdbpy_ref<> &&result ()
   {
@@ -358,7 +362,7 @@ connection_object::send_packet (gdbpy_borrowed_ref<> args,
   scoped_restore_current_thread restore_thread;
   switch_to_target_no_thread (target);
 
-  gdb::array_view<const char> view (packet_str, packet_len);
+  gdb::span<const char> view (packet_str, packet_len);
   py_send_packet_callbacks callbacks;
   send_remote_packet (view, &callbacks);
   return callbacks.result ();

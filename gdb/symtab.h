@@ -907,10 +907,10 @@ constexpr domain_search_flags SEARCH_ALL_DOMAINS
 #undef SYM_DOMAIN
        );
 
-/* A convenience define for "C-like" name lookups, matching variables,
+/* A convenience value for "C-like" name lookups, matching variables,
    types, and functions.  */
-#define SEARCH_VFT \
-  (SEARCH_VAR_DOMAIN | SEARCH_FUNCTION_DOMAIN | SEARCH_TYPE_DOMAIN)
+constexpr domain_search_flags SEARCH_VFT
+    = (SEARCH_VAR_DOMAIN | SEARCH_FUNCTION_DOMAIN | SEARCH_TYPE_DOMAIN);
 
 /* Return a string representing the given flags.  */
 extern std::string domain_name (domain_search_flags);
@@ -1148,7 +1148,7 @@ struct symbol_block_ops
   /* Return the DWARF block data of function FRAMEFUNC valid for inferior
      context address PC.  Return an empty view if no such location is
      valid for PC.  */
-  gdb::array_view<const gdb_byte> (*find_frame_base_location)
+  gdb::span<const gdb_byte> (*find_frame_base_location)
     (struct symbol *framefunc, CORE_ADDR pc);
 
   /* Return the frame base address.  FRAME is the frame for which we want to
@@ -1216,7 +1216,7 @@ enum symbol_subclass_kind
   SYMBOL_RUST_VTABLE
 };
 
-extern gdb::array_view<const struct symbol_impl> symbol_impls;
+extern gdb::span<const struct symbol_impl> symbol_impls;
 
 /* This structure is space critical.  See space comments at the top.  */
 
@@ -1437,7 +1437,7 @@ struct symbol : public general_symbol_info, public allocate_on_obstack<symbol>
 
   /* Relocate this symbol.  OFFSETS is the relocation offsets to use.  */
 
-  void relocate (gdb::array_view<const CORE_ADDR> offsets);
+  void relocate (gdb::span<const CORE_ADDR> offsets);
 
   /* Data type of value */
 

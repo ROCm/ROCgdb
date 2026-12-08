@@ -1872,7 +1872,7 @@ amdgpu_skip_prologue (struct gdbarch *gdbarch, CORE_ADDR start_pc)
   return start_pc;
 }
 
-static gdb::array_view<const arch_addr_space>
+static gdb::span<const arch_addr_space>
 amdgpu_address_spaces (struct gdbarch *gdbarch)
 {
   amdgpu_gdbarch_tdep *tdep = get_amdgpu_gdbarch_tdep (gdbarch);
@@ -2141,7 +2141,7 @@ amdgpu_info_address_aliases_command (const char *exp, int from_tty)
     = get_amd_dbgapi_wave_id (inferior_thread ()->ptid);
   const amd_dbgapi_lane_id_t lane_id
     = inferior_thread ()->current_simd_lane ();
-  const gdb::array_view<const arch_addr_space> aspaces
+  const gdb::span<const arch_addr_space> aspaces
     = amdgpu_address_spaces (gdbarch);
 
   /* First pass: size the "Address space" column to the longest name.

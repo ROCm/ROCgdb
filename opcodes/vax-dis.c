@@ -66,8 +66,11 @@ static char *entry_mask_bit[] =
   (p += 4, FETCH_DATA (info, p), \
    (COERCE32 (((((((unsigned) p[-1] << 8) + p[-2]) << 8) + p[-3]) << 8) + p[-4])))
 
-/* Maximum length of an instruction.  */
-#define MAXLEN 25
+/* Maximum length of an instruction.  Some one byte opcodes have six
+   args.  An arg consists of a mode byte followed by zero to four bytes.
+   We might be disassembling random data, so nonsense combinations
+   must be handled.  1 + 6 * 5 = 31.  (and add one for good measure)  */
+#define MAXLEN 32
 
 struct private
 {
@@ -339,9 +342,7 @@ print_insn_mode (const char *d,
   return p - p0;
 }
 
-/* Returns number of bytes "eaten" by the operand, or return -1 if an
-   invalid operand was found, or -2 if an opcode tabel error was
-   found. */
+/* Returns number of bytes "eaten" by the operand.  */
 
 static int
 print_insn_arg (const char *d,
@@ -383,7 +384,8 @@ print_insn_arg (const char *d,
 }
 
 /* Print the vax instruction at address MEMADDR in debugged memory,
-   on INFO->STREAM.  Returns length of the instruction, in bytes.  */
+   on INFO->STREAM.  Returns length of the instruction in bytes,
+   or -1 on error.  */
 
 int
 print_insn_vax (bfd_vma memaddr, disassemble_info *info)

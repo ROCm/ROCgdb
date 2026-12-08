@@ -103,17 +103,17 @@ struct frame_object : public PyObject
 
   /* Implementation of gdb.Frame.function (self) -> gdb.Symbol.
      Returns the symbol for the function corresponding to this frame.  */
-  gdbpy_ref<> function ();
+  symbol *function ();
 
   /* Implementation of gdb.Frame.older (self) -> gdb.Frame.
      Returns the frame immediately older (outer) to this frame, or None if
      there isn't one.  */
-  gdbpy_ref<> older ();
+  frame_info_ptr older ();
 
   /* Implementation of gdb.Frame.newer (self) -> gdb.Frame.
      Returns the frame immediately newer (inner) to this frame, or None if
      there isn't one.  */
-  gdbpy_ref<> newer ();
+  frame_info_ptr newer ();
 
   /* Implementation of gdb.Frame.find_sal (self) -> gdb.Symtab_and_line.
      Returns the frame's symtab and line.  */
@@ -173,9 +173,7 @@ frame_object::repr ()
 {
   frame_info_ptr f_info = frame_find_by_id (frame_id);
   if (f_info == nullptr)
-    /* FIXME: Python safety.  gdb_py_invalid_object_repr should
-       throw on error. */
-    return gdbpy_ref<> (gdb_py_invalid_object_repr (this));
+    return gdbpy_safe_invalid_object_repr (this);
 
   return gdbpy_unicode_from_format ("<%s level=%d frame-id=%s>",
 				    gdbpy_py_obj_tp_name (this).c_str (),
@@ -269,7 +267,7 @@ frame_object::block ()
 }
 
 
-gdbpy_ref<>
+symbol *
 frame_object::function ()
 {
   frame_info_ptr frame = require_frame ();
@@ -279,16 +277,11 @@ frame_object::function ()
   gdb::unique_xmalloc_ptr<char> funname
     = find_frame_funname (frame, &funlang, &sym);
 
-  if (sym != nullptr)
-    return symbol_to_symbol_object (sym);
-
-  return py_none ();
+  return sym;
 }
 
 /* Convert a frame_info struct to a Python Frame object.
    Sets a Python exception and returns NULL on error.  */
-/* FIXME: Python safety.  This function should be converted, but the
-   callers aren't ready yet.  */
 
 gdbpy_ref<>
 frame_info_to_frame_object (const frame_info_ptr &frame)
@@ -312,27 +305,26 @@ frame_info_to_frame_object (const frame_info_ptr &frame)
 }
 
 gdbpy_ref<>
+safe_frame_info_to_frame_object (const frame_info_ptr &frame)
+{
+  gdbpy_ref<> result = frame_info_to_frame_object (frame);
+  if (result == nullptr)
+    throw gdb_python_exception ();
+  return result;
+}
+
+frame_info_ptr
 frame_object::older ()
 {
   frame_info_ptr frame = require_frame ();
-  frame_info_ptr prev = get_prev_frame (frame);
-
-  if (prev)
-    return frame_info_to_frame_object (prev);
-
-  return py_none ();
+  return get_prev_frame (frame);
 }
 
-gdbpy_ref<>
+frame_info_ptr
 frame_object::newer ()
 {
   frame_info_ptr frame = require_frame ();
-  frame_info_ptr next = get_next_frame (frame);
-
-  if (next)
-    return frame_info_to_frame_object (next);
-
-  return py_none ();
+  return get_next_frame (frame);
 }
 
 gdbpy_ref<>
@@ -360,13 +352,8 @@ frame_object::read_var (gdbpy_borrowed_ref<> args,
     var = symbol_object_to_symbol (sym_obj);
   else if (gdbpy_is_string (sym_obj))
     {
-      gdb::unique_xmalloc_ptr<char>
-	var_name (python_string_to_target_string (sym_obj));
-
-      /* FIXME: Python safety.  python_string_to_target_string should
-	 throw on error.  */
-      if (var_name == nullptr)
-	throw gdb_python_exception ();
+      gdb::unique_xmalloc_ptr<char> var_name
+	= safe_python_string_to_target_string (sym_obj);
 
       if (block_obj != nullptr)
 	{
@@ -441,29 +428,19 @@ frame_object::static_link ()
 /* Implementation of gdb.newest_frame () -> gdb.Frame.
    Returns the newest frame object.  */
 
-gdbpy_ref<>
+frame_info_ptr
 gdbpy_newest_frame ()
 {
-  /* FIXME: Python safety.  Convert frame_info_to_frame_object.  */
-  gdbpy_ref<> result = frame_info_to_frame_object (get_current_frame ());
-  if (result == nullptr)
-    throw gdb_python_exception ();
-  return result;
+  return get_current_frame ();
 }
 
 /* Implementation of gdb.selected_frame () -> gdb.Frame.
    Returns the selected frame object.  */
 
-gdbpy_ref<>
+frame_info_ptr
 gdbpy_selected_frame ()
 {
-  frame_info_ptr frame
-    = get_selected_frame ("No frame is currently selected.");
-  /* FIXME: Python safety.  Convert frame_info_to_frame_object.  */
-  gdbpy_ref<> result = frame_info_to_frame_object (frame);
-  if (result == nullptr)
-    throw gdb_python_exception ();
-  return result;
+  return get_selected_frame ("No frame is currently selected.");
 }
 
 /* Implementation of gdb.stop_reason_string (Integer) -> String.

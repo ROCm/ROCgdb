@@ -4250,7 +4250,7 @@ info_sources_filter::info_sources_filter (match_on match_type,
   : m_match_type (match_type),
     m_regexp (regexp)
 {
-  /* Setup the compiled regular expression M_C_REGEXP based on M_REGEXP.  */
+  /* Set up the compiled regular expression M_C_REGEXP based on M_REGEXP.  */
   if (m_regexp != nullptr && *m_regexp != '\0')
     {
       gdb_assert (m_regexp != nullptr);
@@ -6522,7 +6522,7 @@ static struct symbol_impl symbol_impl[MAX_SYMBOL_IMPLS];
 /* The globally visible pointer.  This is separate from 'symbol_impl'
    so that it can be const.  */
 
-gdb::array_view<const struct symbol_impl> symbol_impls (symbol_impl);
+gdb::span<const struct symbol_impl> symbol_impls (symbol_impl);
 
 /* Make sure we saved enough room in struct symbol.  */
 
@@ -6678,7 +6678,7 @@ symbol::value_block () const
 /* See symtab.h.  */
 
 void
-symbol::relocate (gdb::array_view<const CORE_ADDR> delta)
+symbol::relocate (gdb::span<const CORE_ADDR> delta)
 {
   if ((loc_class () == LOC_LABEL || loc_class () == LOC_STATIC)
       && section_index () >= 0)

@@ -440,7 +440,7 @@ NEXT_FRAME.
     params=[
         ("const frame_info_ptr &", "next_frame"),
         ("int", "pseudo_reg_num"),
-        ("gdb::array_view<const gdb_byte>", "buf"),
+        ("gdb::span<const gdb_byte>", "buf"),
     ],
     predicate=True,
 )
@@ -881,7 +881,7 @@ Method(
     comment="""
 Return a list of supported address spaces.
 """,
-    type="gdb::array_view<const arch_addr_space>",
+    type="gdb::span<const arch_addr_space>",
     name="address_spaces",
     params=[],
     predicate=True,
@@ -1013,7 +1013,7 @@ method can properly handle variably-sized types.
     ],
     invalid=False,
     # We don't want to accidentally introduce calls to this, as gdb
-    # should only ever call return_value_new (see below).
+    # should only ever call return_value_as_value (see below).
     implement=False,
 )
 

@@ -152,7 +152,7 @@ find_end_options_delimiter (const char *args)
 /* Complete TEXT/WORD on all options in OPTIONS_GROUP.  */
 
 static void
-complete_on_options (gdb::array_view<const option_def_group> options_group,
+complete_on_options (gdb::span<const option_def_group> options_group,
 		     completion_tracker &tracker,
 		     const char *text, const char *word)
 {
@@ -170,7 +170,7 @@ complete_on_options (gdb::array_view<const option_def_group> options_group,
 
 void
 complete_on_all_options (completion_tracker &tracker,
-			 gdb::array_view<const option_def_group> options_group)
+			 gdb::span<const option_def_group> options_group)
 {
   static const char opt[] = "-";
   complete_on_options (options_group, tracker, opt + 1, opt);
@@ -180,7 +180,7 @@ complete_on_all_options (completion_tracker &tracker,
    whole ARGS line included the "--" options-terminator delimiter.  */
 
 static std::optional<option_def_and_value>
-parse_option (gdb::array_view<const option_def_group> options_group,
+parse_option (gdb::span<const option_def_group> options_group,
 	      process_options_mode mode,
 	      bool have_delimiter,
 	      const char **args,
@@ -570,7 +570,7 @@ bool
 complete_options (completion_tracker &tracker,
 		  const char **args,
 		  process_options_mode mode,
-		  gdb::array_view<const option_def_group> options_group)
+		  gdb::span<const option_def_group> options_group)
 {
   const char *text = *args;
 
@@ -734,7 +734,7 @@ save_option_value_in_ctx (std::optional<option_def_and_value> &ov)
 bool
 process_options (const char **args,
 		 process_options_mode mode,
-		 gdb::array_view<const option_def_group> options_group)
+		 gdb::span<const option_def_group> options_group)
 {
   if (*args == nullptr)
     return false;
@@ -863,31 +863,25 @@ append_indented_doc (const char *doc, std::string &help)
 }
 
 /* Fill HELP with an auto-generated "help" string fragment for
-   OPTIONS.  */
+   OPTION.  */
 
 static void
-build_help_option (gdb::array_view<const option_def> options,
-		   std::string &help)
+build_help_option (const option_def &option, std::string &help)
 {
-  std::string buffer;
+  if (option.set_doc == nullptr)
+    return;
 
-  for (const auto &o : options)
+  size_t initial_len = help.length ();
+  help += "  -";
+  help += option.name;
+
+  append_val_type_str (help, option, initial_len);
+  help += "\n";
+  append_indented_doc (option.set_doc, help);
+  if (option.help_doc != nullptr)
     {
-      if (o.set_doc == nullptr)
-	continue;
-
-      size_t initial_len = help.length ();
-      help += "  -";
-      help += o.name;
-
-      append_val_type_str (help, o, initial_len);
       help += "\n";
-      append_indented_doc (o.set_doc, help);
-      if (o.help_doc != nullptr)
-	{
-	  help += "\n";
-	  append_indented_doc (o.help_doc, help);
-	}
+      append_indented_doc (option.help_doc, help);
     }
 }
 
@@ -895,7 +889,7 @@ build_help_option (gdb::array_view<const option_def> options,
 
 std::string
 build_help (const char *help_tmpl,
-	    gdb::array_view<const option_def_group> options_group)
+	    gdb::span<const option_def_group> options_group)
 {
   bool need_newlines = false;
   std::string help_str;
@@ -924,7 +918,7 @@ build_help (const char *help_tmpl,
 void
 add_setshow_cmds_for_options (command_class cmd_class,
 			      void *data,
-			      gdb::array_view<const option_def> options,
+			      gdb::span<const option_def> options,
 			      struct cmd_list_element **set_list,
 			      struct cmd_list_element **show_list)
 {

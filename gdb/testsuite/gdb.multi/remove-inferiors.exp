@@ -46,12 +46,12 @@ proc test_remove_inferiors { } {
     # Test that it is possible to remove a non-active non-current inferior.
     gdb_test_no_output "remove-inferiors 1" "remove non-current inferior"
 
-    # Load binfile and start the inferior.
-    set binfile_re [string_to_regexp ${binfile}]
-    gdb_test "file ${binfile}" \
-	[multi_line "Reading symbols from ${binfile_re}\.\.\.(" \
-	     "Expanding full symbols from ${binfile_re}\.\.\.)?" ] \
-	"load binary"
+    # Load binfile and start the inferior.  Use gdb_load so that the
+    # board sets this inferior up too: the remote exec-file is per
+    # inferior.
+    if {[gdb_load ${binfile}] != 0} {
+	return
+    }
 
     if {![runto_main]} {
 	return

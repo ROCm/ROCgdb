@@ -1383,7 +1383,7 @@ i386_match_insn_block (CORE_ADDR pc, struct i386_insn *insn_patterns)
 
 /* Some special instructions that might be migrated by GCC into the
    part of the prologue that sets up the new stack frame.  Because the
-   stack frame hasn't been setup yet, no registers have been saved
+   stack frame hasn't been set up yet, no registers have been saved
    yet, and only the scratch registers %eax, %ecx and %edx can be
    touched.  */
 
@@ -1933,7 +1933,7 @@ i386_frame_cache_1 (const frame_info_ptr &this_frame,
 	 currently holds the frame pointer for our calling frame.  If
 	 we're at the start of a function, or somewhere half-way its
 	 prologue, the function's frame probably hasn't been fully
-	 setup yet.  Try to reconstruct the base address for the stack
+	 set up yet.  Try to reconstruct the base address for the stack
 	 frame by looking at the stack pointer.  For truly "frameless"
 	 functions this might work too.  */
 
@@ -3348,7 +3348,7 @@ i386_pseudo_register_read_value (gdbarch *gdbarch, const frame_info_ptr &next_fr
 void
 i386_pseudo_register_write (gdbarch *gdbarch, const frame_info_ptr &next_frame,
 			    const int pseudo_reg_num,
-			    gdb::array_view<const gdb_byte> buf)
+			    gdb::span<const gdb_byte> buf)
 {
   if (i386_mmx_regnum_p (gdbarch, pseudo_reg_num))
     {
@@ -3561,7 +3561,7 @@ i386_register_to_value (const frame_info_ptr &frame, int regnum,
       gdb_assert (register_size (gdbarch, regnum) == 4);
 
       auto to_view
-	= gdb::make_array_view (to, register_size (gdbarch, regnum));
+	= gdb::make_span (to, register_size (gdbarch, regnum));
       frame_info_ptr next_frame = get_next_frame_sentinel_okay (frame);
       if (!get_frame_register_bytes (next_frame, regnum, 0, to_view,
 				     optimizedp, unavailablep))
@@ -3600,7 +3600,7 @@ i386_value_to_register (const frame_info_ptr &frame, int regnum,
       gdb_assert (regnum != -1);
       gdb_assert (register_size (get_frame_arch (frame), regnum) == 4);
 
-      auto from_view = gdb::make_array_view (from, 4);
+      auto from_view = gdb::make_span (from, 4);
       put_frame_register (get_next_frame_sentinel_okay (frame), regnum,
 			  from_view);
       regnum = i386_next_regnum (regnum);

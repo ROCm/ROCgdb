@@ -1,0 +1,462 @@
+# This testcase is part of GDB, the GNU debugger.
+#
+# Copyright 2026 Free Software Foundation, Inc.
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test some tracepoint related packets, focusing mostly on error
+# handling within gdbserver.  This does not test every tracepoint
+# related packet.  This test was written while fixing some bugs in
+# various packets and the tests were only added for packets being
+# fixed.
+#
+# Start gdbserver and connect.  Use 'maint packet ...' to send
+# tracepoint related packets to gdbserver.  Some of these packets are
+# valid, others are invalid.
+#
+# This manual packet sending is used in order to be able to send the
+# invalid packets.
+
+load_lib gdbserver-support.exp
+
+require allow_gdbserver_tests
+
+standard_testfile normal.c
+
+if {[build_executable "failed to build" $testfile $srcfile]} {
+    return
+}
+
+# Some global regexp used in the tests below.
+set error_re "\r\nreceived: \"E01\""
+set ok_re "\r\nreceived: \"OK\""
+
+# Start GDB and gdbserver ready for the test.  Return false if
+# anything goes wrong, otherwise, return true.
+proc start_gdbserver_for_test {} {
+    clean_restart $::testfile
+
+    # Make sure we're disconnected, in case we're testing with an
+    # extended-remote board, therefore already connected.
+    gdb_test "disconnect" ".*"
+
+    # Start gdbserver and connect.
+    set res [gdbserver_spawn ""]
+    lassign $res gdbserver_protocol gdbserver_gdbport
+    set res [gdb_target_cmd $gdbserver_protocol $gdbserver_gdbport]
+    if {![gdb_assert {$res == 0} "connect"]} {
+	return false
+    }
+
+    return true
+}
+
+# Disassemble the main function and return a list containing the addresses
+# of each instruction.  The returned addresses have the leading 0x and any
+# leading 0s stripped off.
+proc disassemble_main_for_addresses {} {
+    # Disassemble main and find an address at which we could place a
+    # tracepoint.
+    set addresses {}
+    gdb_test_multiple "disassemble main" "" -lbl {
+	-re "\r\n\\s+0x0*(\[0-9a-f\]+)\\s+\[^\r\n\]+(?=\r\n)" {
+	    set addr $expect_out(1,string)
+	    lappend addresses $addr
+	    exp_continue
+	}
+
+	-re "^\r\n$::gdb_prompt $" {
+	    gdb_assert {[llength $addresses] > 0} \
+		"found instruction addresses"
+	}
+    }
+
+    return $addresses
+}
+
+# Having sent gdbserver a tracepoint related packet that contains a
+# non-hex character in a place where only hex characters are allowed,
+# we currently expect to see gdbserver exit after printing an error
+# about invalid hex digits.  Check for the error message and check
+# gdbserver exits.
+#
+# Before returning, clean up the gdbserver state now that it is no
+# longer running.
+proc ensure_gdbserver_exited_due_to_non_hex {} {
+    # Check the gdbserver exited as we expect.
+    with_spawn_id $::server_spawn_id {
+	set saw_invalid_hex_msg false
+	gdb_test_multiple "" "gdbserver exited" -lbl {
+	    -re "\r\ngdbserver: Invalid hex digit \[^\r\n\]+(?=\r\n)" {
+		set saw_invalid_hex_msg true
+		exp_continue
+	    }
+	    eof {
+		gdb_assert { $saw_invalid_hex_msg } $gdb_test_name
+	    }
+	    timeout {
+		fail $gdb_test_name
+	    }
+	}
+    }
+
+    # Clean up gdbserver state.
+    close_gdbserver
+}
+
+# Test the QTDV packet.
+proc_with_prefix test_qtdv {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    # Try to assign a new trace state variable to number 1.  Number 1
+    # is already in use by the builtin 'trace_timestamp' variable, so
+    # this will be rejected.
+    gdb_test "maint packet QTDV:1:5:1:616263" $::error_re \
+	"QTDV packet rejected for number 1, name changed"
+
+    # Try to assign a new trace state variable to number 1.  This time the
+    # name is correct, but the builtin flag is wrong; we are trying to
+    # create this as a non-builtin.
+    gdb_test "maint packet QTDV:1:5:0:74726163655f74696d657374616d70" \
+	$::error_re "QTDV packet rejected for number 1, builtin flag changed"
+
+    # However, if we echo back the builtin trace_timestamp definition,
+    # then gdbserver will accept this.  The hex-encoded string here is
+    # 'trace_timestamp', the name of the builtin variable.
+    gdb_test \
+	"maint packet QTDV:1:0:1:74726163655f74696d657374616d70" \
+	$::ok_re "QTDV packet accepted for built-in definition"
+
+    # There's no pre-existing variable 2.  Create a new trace state
+    # variable.
+    gdb_test "maint packet QTDV:2:6:0:646566" $::ok_re \
+	"valid QTDV packet accepted for number 2"
+
+    # Immediately replace our variable 2 with a new one.
+    gdb_test "maint packet QTDV:2:7:0:676869" $::ok_re \
+	"valid QTDV packet accepted to replace variable number 2"
+
+    # Tests with missing fields of the packet.
+    gdb_test "maint packet QTDV:2" \
+	$::error_re "missing colon after number"
+
+    gdb_test "maint packet QTDV:2:5" \
+	$::error_re "missing colon after value"
+
+    gdb_test "maint packet QTDV:2:5:0" \
+	$::error_re "missing colon after builtin flag"
+
+    # Send a valid QTDV packet to ensure valid packets are accepted.
+    gdb_test "maint packet QTDV:2:7:0:616263" $::ok_re \
+	"valid QTDV packet is accepted"
+
+    # Send a QTinit packet which frees all the trace state variables.
+    gdb_test "maint packet QTinit" $::ok_re \
+	"valid QTinit packet accepted"
+
+    # Non-hex characters in the variable string name.
+    gdb_test "maint packet QTDV:3:5:0:zz" $::error_re "QTDV name is non-hex"
+
+    ensure_gdbserver_exited_due_to_non_hex
+}
+
+# Test the QTDPsrc packet.
+proc_with_prefix test_qtdpsrc {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    # Disassemble main and find an address at which we could place a
+    # tracepoint.
+    set addresses [disassemble_main_for_addresses]
+
+    # We need at least 2 different addresses in main for this test.
+    if {[llength $addresses] < 2} {
+	unsupported "not enough instruction addresses in main"
+	gdbserver_exit false
+	return
+    }
+
+    # Record the address we'll use in this test.
+    set addr [lindex $addresses 0]
+    set other_addr [lindex $addresses 1]
+
+    # Create a tracepoint at ADDR.  Do this manually as the rest of this
+    # test also does manual packet manipulation.
+    gdb_test_multiple "maint packet QTDP:1:$addr:D:1:1" "create tracepoint" {
+	-re -wrap "\r\nreceived: \"OK\"" {
+	    pass $gdb_test_name
+	}
+
+	-re -wrap "" {
+	    unsupported $gdb_test_name
+	    gdbserver_exit false
+	    return
+	}
+    }
+
+    # Now send invalid QTDPsrc packets at gdbserver and check they are all
+    # rejected.
+    set prefix "QTDPsrc:1:$addr:cond:0"
+
+    # Undersized strings.  The packet declares that it has a string
+    # containing 2 bytes, but COUNT is the actual number of nibbles
+    # supplied.
+    foreach count {0 1 2 3} {
+	gdb_test "maint packet ${prefix}:2:[string repeat 1 $count]" \
+	    $::error_re "string of $count nibbles and declared length 2 bytes"
+    }
+
+    # Packets with oversized strings of various sizes.  The packet
+    # declares that it has a string containing 1 byte, but COUNT is the
+    # actual number of nibbles supplied.
+    foreach count {3 100 500 1000 2000 4000} {
+	gdb_test "maint packet ${prefix}:1:[string repeat 1 $count]" \
+	    $::error_re "string of $count nibbles and declared length 1 byte"
+    }
+
+    # Tests with missing fields of the packet.
+    gdb_test "maint packet QTDPsrc:1234" \
+	$::error_re "missing colon after number"
+
+    gdb_test "maint packet QTDPsrc:1:$addr" \
+	$::error_re "missing colon after address"
+
+    gdb_test "maint packet QTDPsrc:1:$addr:cond" \
+	$::error_re "missing colon after type"
+
+    gdb_test "maint packet QTDPsrc:1:$addr:cond:0" \
+	$::error_re "missing colon after start"
+
+    gdb_test "maint packet QTDPsrc:1:$addr:cond:0:1" \
+	$::error_re "missing colon after length"
+
+    # Test with an invalid tracepoint number.
+    gdb_test "maint packet QTDPsrc:2:$addr:cond:0:1:41" \
+	$::error_re "invalid tracepoint number"
+
+    # Test with a valid tracepoint number, but the wrong address.
+    gdb_test "maint packet QTDPsrc:1:$other_addr:cond:0:1:41" \
+	$::error_re "invalid tracepoint address"
+
+    # Test some valid packets.
+    gdb_test "maint packet ${prefix}:1:41" $::ok_re "valid string accepted"
+    gdb_test "maint packet ${prefix}:3:414243" $::ok_re \
+	"valid multi-byte string accepted"
+    gdb_test "maint packet ${prefix}:0:" $::ok_re "empty string accepted"
+
+    # Test a packet containing a string encoding with non-hex characters.
+    # Currently this will cause gdbserver to exit as we start with --once.
+    # This behaviour could probably be changed in the future as exiting
+    # gdbserver is a pretty extreme reaction to bad packet data.  But for
+    # now this test ensures that the packet is handled as we expect.
+    gdb_test "maint packet ${prefix}:1:zz" \
+	$::error_re "string encoding is non-hex"
+
+    ensure_gdbserver_exited_due_to_non_hex
+}
+
+# Test QTDP packet.
+proc_with_prefix test_qtdp {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    set addresses [disassemble_main_for_addresses]
+    if {[llength $addresses] < 1} {
+	unsupported "not enough instruction addresses in main"
+	gdbserver_exit false
+	return
+    }
+
+    set addr [lindex $addresses 0]
+
+    # Send a valid packet to ensure valid packets are accepted.
+    gdb_test "maint packet QTDP:1:$addr:D:1:1" $::ok_re "create tracepoint"
+
+    # Send QTDP with a duplicate tracepoint number.
+    gdb_test "maint packet QTDP:1:$addr:D:1:1" $::error_re \
+	"tracepoint with duplicate number rejected"
+
+    # Send packets with missing fields.
+    gdb_test "maint packet QTDP:2" $::error_re "missing colon after number"
+    gdb_test "maint packet QTDP:3:$addr" $::error_re \
+	"missing colon after address"
+    gdb_test "maint packet QTDP:4:$addr:D" $::error_re \
+	"missing colon after enable/disable field"
+    gdb_test "maint packet QTDP:5:$addr:D:1" $::error_re \
+	"missing colon after step count"
+
+    # Packets with invalid enable/disable field.
+    gdb_test "maint packet QTDP:6:$addr:X:1:1" $::error_re \
+	"invalid enable/disable field"
+
+    gdbserver_exit false
+}
+
+# Test QTEnable and QTDisable packets.
+proc_with_prefix test_qtenable_qtdisable {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    set addresses [disassemble_main_for_addresses]
+    if {[llength $addresses] < 1} {
+	unsupported "not enough instruction addresses in main"
+	gdbserver_exit false
+	return
+    }
+    set addr [lindex $addresses 0]
+
+    # Create a tracepoint.
+    gdb_test "maint packet QTDP:2:$addr:D:1:1" $::ok_re "create tracepoint"
+
+    # Send enable/disable packets with fields missing.
+    gdb_test "maint packet QTEnable:2" $::error_re \
+	"missing colon after number for enable"
+    gdb_test "maint packet QTDisable:2" $::error_re \
+	"missing colon after number for disable"
+
+    # Send a valid packet to ensure these work.
+    gdb_test "maint packet QTEnable:2:$addr" $::ok_re \
+	"enable tracepoint"
+    gdb_test "maint packet QTDisable:2:$addr" $::ok_re \
+	"disable tracepoint"
+
+    gdbserver_exit false
+}
+
+# Test QTro packet.
+proc_with_prefix test_qtro {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    set addresses [disassemble_main_for_addresses]
+    if {[llength $addresses] < 2} {
+	unsupported "not enough instruction addresses in main"
+	gdbserver_exit false
+	return
+    }
+
+    set start [lindex $addresses 0]
+    set end [lindex $addresses 1]
+
+    # Send packets with missing fields.
+    gdb_test "maint packet QTro:$start" $::error_re \
+	"missing comma after start"
+    gdb_test "maint packet QTro:$start,$end:$start" $::error_re \
+	"missing comma after second start"
+
+    # Send a valid packet to ensure valid packets are accepted.
+    gdb_test "maint packet QTro:$start,$end" $::ok_re \
+	"valid packet, single range"
+    gdb_test "maint packet QTro:$start,$end:$start,$end" $::ok_re \
+	"valid packet, two ranges"
+
+    gdbserver_exit false
+}
+
+# Test qTP packet.
+proc_with_prefix test_qtp {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    set addresses [disassemble_main_for_addresses]
+    if {[llength $addresses] < 1} {
+	unsupported "not enough instruction addresses in main"
+	gdbserver_exit false
+	return
+    }
+    set addr [lindex $addresses 0]
+
+    # Create a tracepoint.
+    gdb_test "maint packet QTDP:2:$addr:D:1:1" $::ok_re "create tracepoint"
+
+    # Send qTP packet with fields missing.
+    gdb_test "maint packet qTP:2" $::error_re "missing colon after number"
+
+    # Send a valid packet to check this can work.
+    gdb_test "maint packet qTP:2:$addr" \
+	"\r\nreceived: \"V${::decimal}:${::decimal}\"" \
+	"valid packet"
+
+    gdbserver_exit false
+}
+
+# Test QTBuffer packet.
+proc_with_prefix test_qtbuffer {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    # Send qTBuffer packets with missing fields.
+    gdb_test "maint packet qTBuffer:2" $::error_re \
+	"missing comma after offset"
+
+    # Send a valid qTBuffer packet.  Request content at offset 0.  As
+    # we have not collected any trace data by this point we should get
+    # back an 'l' indicating that we are at the end of the trace buffer.
+    gdb_test "maint packet qTBuffer:0,10" \
+	"\r\nreceived: \"l\"" \
+	"valid qTBuffer"
+
+    gdbserver_exit false
+}
+
+# Test the QTNotes packet.
+proc_with_prefix test_qtnotes {} {
+    if {![start_gdbserver_for_test]} {
+	return
+    }
+
+    # Test the valid QTNotes packet case.
+    gdb_test "maint packet QTNotes:user:414243;notes:444546;tstop:47;" \
+	$::ok_re "valid QTNotes packet accepted"
+
+    # A second packet replaces the existing notes.
+    gdb_test "maint packet QTNotes:user:484950;notes:515253;tstop:54;" \
+	$::ok_re "second valid QTNotes packet accepted"
+
+    # Packets with missing field separators.
+    gdb_test "maint packet QTNotes:user:4142" $::error_re \
+	"missing semicolon after user field"
+    gdb_test "maint packet QTNotes:notes:4243" $::error_re \
+	"missing semicolon after notes field"
+    gdb_test "maint packet QTNotes:tstop:44" $::error_re \
+	"missing semicolon after tstop field"
+
+    # The invalid packets should not have updated the stored data.
+    gdb_test "maint packet qTStatus"\
+	"received: \"\[^\r\n\]*username:484950;notes:515253\[^\r\n\]*\"" \
+	"check notes with qTStatus packet"
+
+    # Non-hex characters in the packet.
+    gdb_test "maint packet QTNotes:user:zz;" $::error_re \
+	"QTNotes user field is non-hex"
+
+    ensure_gdbserver_exited_due_to_non_hex
+}
+
+test_qtdv
+test_qtdpsrc
+test_qtdp
+test_qtenable_qtdisable
+test_qtro
+test_qtp
+test_qtbuffer
+test_qtnotes

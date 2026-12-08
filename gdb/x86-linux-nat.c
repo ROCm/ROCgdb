@@ -259,7 +259,7 @@ x86_linux_store_ssp (const regcache *regcache, const int tid)
 
 static void
 i386_supply_tls_regs (regcache *regcache, int regnum,
-		      gdb::array_view<user_desc> buffer)
+		      gdb::span<user_desc> buffer)
 {
   gdb_assert (buffer.size () == 3);
 
@@ -267,7 +267,7 @@ i386_supply_tls_regs (regcache *regcache, int regnum,
     {
       if (regnum == -1 || regnum == I386_LINUX_TLS_GDT_0 + i)
 	regcache->raw_supply (I386_LINUX_TLS_GDT_0 + i,
-			      buffer.slice (i, 1).data ());
+			      buffer.subspan (i, 1).data ());
     }
 }
 
@@ -276,7 +276,7 @@ i386_supply_tls_regs (regcache *regcache, int regnum,
 
 static void
 i386_collect_tls_regs (regcache *regcache, int regnum,
-			gdb::array_view<user_desc> buffer)
+			gdb::span<user_desc> buffer)
 {
   gdb_assert (buffer.size () == 3);
 
@@ -284,7 +284,7 @@ i386_collect_tls_regs (regcache *regcache, int regnum,
     {
       if (regnum == -1 || regnum == I386_LINUX_TLS_GDT_0 + i)
 	regcache->raw_collect (I386_LINUX_TLS_GDT_0 + i,
-			       buffer.slice (i, 1).data ());
+			       buffer.subspan (i, 1).data ());
     }
 }
 

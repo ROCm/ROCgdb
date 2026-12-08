@@ -72,11 +72,14 @@ show_debug_gnu_ifunc (struct ui_file *file, int from_tty,
    It's local to elf_symfile_read.  */
 
 struct elfinfo
-  {
-    asection *stabsect;		/* Section pointer for .stab section */
-    asection *mdebugsect;	/* Section pointer for .mdebug section */
-    asection *ctfsect;		/* Section pointer for .ctf section */
-  };
+{
+  /* Section pointer for .stab section */
+  asection *stabsect = nullptr;
+  /* Section pointer for .mdebug section */
+  asection *mdebugsect = nullptr;
+  /* Section pointer for .ctf section */
+  asection *ctfsect = nullptr;
+};
 
 /* Type for per-BFD data.  */
 
@@ -180,31 +183,17 @@ elf_symfile_segments (bfd *abfd)
    line number sections from matching their section names.  The
    ELF definition is no real help here since it has no direct
    knowledge of DWARF (by design, so any debugging format can be
-   used).
-
-   We also recognize the ".stab" sections used by the Sun compilers
-   released with Solaris 2.
-
-   FIXME: The section names should not be hardwired strings (what
-   should they be?  I don't think most object file formats have enough
-   section flags to specify what kind of debug section it is.
-   -kingdon).  */
+   used).  */
 
 static void
 elf_locate_sections (asection *sectp, struct elfinfo *ei)
 {
   if (streq (sectp->name, ".stab"))
-    {
-      ei->stabsect = sectp;
-    }
+    ei->stabsect = sectp;
   else if (streq (sectp->name, ".mdebug"))
-    {
-      ei->mdebugsect = sectp;
-    }
+    ei->mdebugsect = sectp;
   else if (streq (sectp->name, ".ctf"))
-    {
-      ei->ctfsect = sectp;
-    }
+    ei->ctfsect = sectp;
 }
 
 static struct minimal_symbol *
@@ -224,7 +213,7 @@ record_minimal_symbol (minimal_symbol_reader &reader,
 
   name = gdb_hip_test_mode_frob_names (objfile, name);
 
-  /* We only setup section information for allocatable sections.  Usually
+  /* We only set up section information for allocatable sections.  Usually
      we'd only expect to find msymbols for allocatable sections, but if the
      ELF is malformed then this might not be the case.  In that case don't
      create an msymbol that references an uninitialised section object.  */
@@ -240,13 +229,7 @@ record_minimal_symbol (minimal_symbol_reader &reader,
 
    Given an objfile, a symbol table, and a flag indicating whether the
    symbol table contains regular, dynamic, or synthetic symbols, add all
-   the global function and data symbols to the minimal symbol table.
-
-   In stabs-in-ELF, as implemented by Sun, there are some local symbols
-   defined in the ELF symbol table, which can be used to locate
-   the beginnings of sections from each ".o" file that was linked to
-   form the executable objfile.  We gather any such info and record it
-   in data structures hung off the objfile's private data.  */
+   the global function and data symbols to the minimal symbol table.   */
 
 #define ST_REGULAR 0
 #define ST_DYNAMIC 1
@@ -255,12 +238,10 @@ record_minimal_symbol (minimal_symbol_reader &reader,
 static void
 elf_symtab_read (minimal_symbol_reader &reader,
 		 struct objfile *objfile, int type,
-		 long number_of_symbols, asymbol **symbol_table,
+		 gdb::span<asymbol *> symbol_table,
 		 bool copy_names)
 {
   struct gdbarch *gdbarch = objfile->arch ();
-  asymbol *sym;
-  long i;
   CORE_ADDR symaddr;
   enum minimal_symbol_type ms_type;
   /* Name of the last file symbol.  This is either a constant string or is
@@ -270,9 +251,8 @@ elf_symtab_read (minimal_symbol_reader &reader,
   int elf_make_msymbol_special_p
     = gdbarch_elf_make_msymbol_special_p (gdbarch);
 
-  for (i = 0; i < number_of_symbols; i++)
+  for (asymbol *sym : symbol_table)
     {
-      sym = symbol_table[i];
       if (sym->name == NULL || *sym->name == '\0')
 	{
 	  /* Skip names that don't exist (shouldn't happen), or names
@@ -939,7 +919,8 @@ elf_gnu_ifunc_resolve_addr (struct gdbarch *gdbarch, CORE_ADDR pc)
   target_auxv_search (AT_HWCAP, &hwcap);
   hwcap_val = value_from_longest (builtin_type (gdbarch)
 				  ->builtin_unsigned_long, hwcap);
-  address_val = call_function_by_hand (function, NULL, hwcap_val);
+  address_val = call_function_by_hand (function, nullptr,
+				       gdb::make_span (&hwcap_val, 1));
   address = value_as_address (address_val);
   address = gdbarch_convert_from_func_ptr_addr
     (gdbarch, address, current_inferior ()->top_target ());
@@ -1072,17 +1053,16 @@ elf_gnu_ifunc_resolver_return_stop (code_breakpoint *b)
   elf_gnu_ifunc_record_cache (b->locspec->to_string (), resolved_pc);
 
   b->type = bp_breakpoint;
+  symtab_and_line sal = find_function_start_sal (resolved_pc, nullptr, true);
   update_breakpoint_locations (b, current_program_space,
-			       find_function_start_sal (resolved_pc, nullptr, true),
-			       {});
+			       gdb::make_span (&sal, 1), {});
 }
 
 /* A helper function for elf_symfile_read that reads the minimal
    symbols.  */
 
 static void
-elf_read_minimal_symbols (struct objfile *objfile, int symfile_flags,
-			  const struct elfinfo *ei)
+elf_read_minimal_symbols (struct objfile *objfile, int symfile_flags)
 {
   bfd *synth_abfd, *abfd = objfile->obfd.get ();
   long dynsymcount = 0, synthcount;
@@ -1092,15 +1072,8 @@ elf_read_minimal_symbols (struct objfile *objfile, int symfile_flags,
   symtab_create_debug_printf ("reading minimal symbols of objfile %s",
 			      objfile_name (objfile));
 
-  /* If we already have minsyms, then we can skip some work here.
-     However, if there were stabs or mdebug sections, we go ahead and
-     redo all the work anyway, because the psym readers for those
-     kinds of debuginfo need extra information found here.  This can
-     go away once all types of symbols are in the per-BFD object.  */
-  if (objfile->per_bfd->minsyms_read
-      && ei->stabsect == NULL
-      && ei->mdebugsect == NULL
-      && ei->ctfsect == NULL)
+  /* If we already have minsyms, then we can skip some work here.  */
+  if (objfile->per_bfd->minsyms_read)
     {
       symtab_create_debug_printf ("minimal symbols were previously read");
       return;
@@ -1110,11 +1083,10 @@ elf_read_minimal_symbols (struct objfile *objfile, int symfile_flags,
 
   /* Process the normal ELF symbol table first.  */
 
-  gdb::array_view<asymbol *> symbol_table
+  gdb::span<asymbol *> symbol_table
     = gdb_bfd_canonicalize_symtab (objfile->obfd.get ());
 
-  elf_symtab_read (reader, objfile, ST_REGULAR, symbol_table.size (),
-		   symbol_table.data (), false);
+  elf_symtab_read (reader, objfile, ST_REGULAR, symbol_table, false);
 
   /* Add the dynamic symbols.  */
 
@@ -1139,8 +1111,9 @@ elf_read_minimal_symbols (struct objfile *objfile, int symfile_flags,
 	       bfd_get_filename (objfile->obfd.get ()),
 	       bfd_errmsg (bfd_get_error ()));
 
-      elf_symtab_read (reader, objfile, ST_DYNAMIC, dynsymcount,
-		       dyn_symbol_table, false);
+      elf_symtab_read (reader, objfile, ST_DYNAMIC,
+		       gdb::make_span (dyn_symbol_table, dynsymcount),
+		       false);
 
       elf_rel_plt_read (reader, objfile, dyn_symbol_table);
     }
@@ -1170,24 +1143,18 @@ elf_read_minimal_symbols (struct objfile *objfile, int symfile_flags,
 					 &synthsyms);
   if (synthcount > 0)
     {
-      long i;
-
-      std::unique_ptr<asymbol *[]>
-	synth_symbol_table (new asymbol *[synthcount]);
-      for (i = 0; i < synthcount; i++)
+      gdb::def_vector<asymbol *> synth_symbol_table (synthcount);
+      for (long i = 0; i < synthcount; i++)
 	synth_symbol_table[i] = synthsyms + i;
-      elf_symtab_read (reader, objfile, ST_SYNTHETIC, synthcount,
-		       synth_symbol_table.get (), true);
+      elf_symtab_read (reader, objfile, ST_SYNTHETIC, synth_symbol_table,
+		       true);
 
       xfree (synthsyms);
       synthsyms = NULL;
     }
 
   /* Install any minimal symbols that have been collected as the current
-     minimal symbols for this objfile.  The debug readers below this point
-     should not generate new minimal symbols; if they do it's their
-     responsibility to install them.  "mdebug" appears to be the only one
-     which will do this.  */
+     minimal symbols for this objfile.  */
 
   reader.install ();
 
@@ -1261,14 +1228,13 @@ elf_symfile_read (struct objfile *objfile, symfile_add_flags symfile_flags)
   bfd *abfd = objfile->obfd.get ();
   struct elfinfo ei;
 
-  memset ((char *) &ei, 0, sizeof (ei));
   if (!(objfile->flags & OBJF_READNEVER))
     {
       for (asection *sect : gdb_bfd_sections (abfd))
 	elf_locate_sections (sect, &ei);
     }
 
-  elf_read_minimal_symbols (objfile, symfile_flags, &ei);
+  elf_read_minimal_symbols (objfile, symfile_flags);
 
   /* ELF debugging information is inserted into the psymtab in the
      order of least informative first - most informative last.  Since
@@ -1282,20 +1248,20 @@ elf_symfile_read (struct objfile *objfile, symfile_add_flags symfile_flags)
      we don't do this then the XCOFF info is found first - for code in
      an included file XCOFF info is useless.  */
 
-  if (ei.mdebugsect)
+  if (ei.mdebugsect != nullptr)
     warning (_("mdebug debug information is not supported."));
 
-  if (ei.stabsect)
+  if (ei.stabsect != nullptr)
     warning (_("stabs debug information is not supported."));
 
   /* Read the CTF section only if there is no DWARF info.  */
-  if (always_read_ctf && ei.ctfsect)
+  if (always_read_ctf && ei.ctfsect != nullptr)
     elfctf_build_symtabs (objfile);
 
   bool has_dwarf2 = elf_symfile_read_dwarf2 (objfile, symfile_flags);
 
   /* Read the CTF section only if there is no DWARF info.  */
-  if (!always_read_ctf && !has_dwarf2 && ei.ctfsect)
+  if (!always_read_ctf && !has_dwarf2 && ei.ctfsect != nullptr)
     elfctf_build_symtabs (objfile);
 
   /* Copy relocations are used by some ABIs using the ELF format, so
@@ -1343,7 +1309,7 @@ static const struct sym_probe_fns elf_probe_fns =
 
 static const struct sym_fns elf_sym_fns =
 {
-  elf_symfile_init,		/* read initial info, setup for sym_read() */
+  elf_symfile_init,		/* read initial info, set up for sym_read () */
   elf_symfile_read,		/* read a symbol file into symtab */
   default_symfile_offsets,	/* Translate ext. to int. relocation */
   elf_symfile_segments,		/* Get segment information from a file.  */

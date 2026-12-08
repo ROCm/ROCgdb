@@ -2049,6 +2049,9 @@ _bfd_elf_x86_size_relative_relocs (struct bfd_link_info *info,
 	  /* Remove the empty .relr.dyn sections now.  */
 	  if (!bfd_is_abs_section (htab->elf.srelrdyn->output_section))
 	    {
+	      /* Exclude it too, so that elf_modify_segment_map drops it
+		 from a segment map set up by PHDRS in a linker script.  */
+	      htab->elf.srelrdyn->output_section->flags |= SEC_EXCLUDE;
 	      bfd_section_list_remove
 		(info->output_bfd, htab->elf.srelrdyn->output_section);
 	      info->output_bfd->section_count--;
@@ -4833,7 +4836,7 @@ _bfd_x86_elf_link_setup_gnu_properties
 	 bed->dynamic_sec_flags | SEC_READONLY);
       if (sec == NULL
 	  || !bfd_set_section_alignment (sec, bed->s->log_file_align))
-	return false;
+	info->callbacks->fatal (_("%P: failed to create TLS relocation section\n"));
       htab->rel_tls_desc = sec;
 
       if (!info->no_ld_generated_unwind_info)
@@ -5027,7 +5030,10 @@ _bfd_elf_x86_copy_special_section_fields
 {
   /* Return false for Solaris binary to properly set the sh_info and
      sh_link fields of Solaris specific sections.  */
-  return elf_elfheader (ibfd)->e_ident[EI_OSABI] != ELFOSABI_SOLARIS;
+  if (elf_elfheader (ibfd)->e_ident[EI_OSABI] == ELFOSABI_SOLARIS)
+    return false;
+
+  return _bfd_elf_copy_special_section_fields (ibfd, obfd, isection, osection);
 }
 
 void

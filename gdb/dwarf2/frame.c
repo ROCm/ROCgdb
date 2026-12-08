@@ -238,7 +238,7 @@ register %s (#%d) at %s"),
 }
 
 static value *
-execute_stack_op (gdb::array_view<const gdb_byte> expr, int addr_size,
+execute_stack_op (gdb::span<const gdb_byte> expr, int addr_size,
 		  const frame_info_ptr &this_frame, CORE_ADDR initial,
 		  int initial_in_stack_memory, dwarf2_per_objfile *per_objfile,
 		  struct type* type = nullptr, bool as_lval = true)
@@ -432,7 +432,7 @@ bad CFI data; mismatched DW_CFA_restore_state at %s"),
 
 	    case DW_CFA_def_cfa_expression:
 	      insn_ptr = safe_read_uleb128 (insn_ptr, insn_end, &utmp);
-	      fs->regs.cfa_exp = gdb::make_array_view (insn_ptr, utmp);
+	      fs->regs.cfa_exp = gdb::make_span (insn_ptr, utmp);
 	      fs->regs.cfa_how = CFA_EXP;
 	      insn_ptr += utmp;
 	      break;
@@ -799,7 +799,7 @@ bool
 dwarf2_fetch_cfa_info (struct gdbarch *gdbarch, CORE_ADDR pc,
 		       dwarf2_per_cu *data, int *regnum_out,
 		       LONGEST *offset_out, CORE_ADDR *text_offset_out,
-		       gdb::array_view<const gdb_byte> &cfa_expr_out)
+		       gdb::span<const gdb_byte> &cfa_expr_out)
 {
   struct dwarf2_fde *fde;
   dwarf2_per_objfile *per_objfile;

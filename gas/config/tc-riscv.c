@@ -149,15 +149,9 @@ struct riscv_ip_error
 #define DEFAULT_RISCV_ARCH_WITH_EXT NULL
 #endif
 
-/* Need to sync the version with RISC-V compiler.  */
-#ifndef DEFAULT_RISCV_ISA_SPEC
-#define DEFAULT_RISCV_ISA_SPEC "20191213"
-#endif
-
 static const char default_arch[] = DEFAULT_ARCH;
 static const char *default_arch_with_ext = DEFAULT_RISCV_ARCH_WITH_EXT;
 static const char *file_arch_str = NULL;
-static enum riscv_spec_class default_isa_spec = ISA_SPEC_CLASS_NONE;
 
 static unsigned xlen = 0; /* The width of an x-register.  */
 static unsigned abi_xlen = 0; /* The width of a pointer in the ABI.  */
@@ -182,23 +176,25 @@ static bool start_assemble = false;
 
 static bool probing_insn_operands;
 
-/* Set the default_isa_spec.  Return 0 if the spec isn't supported.
-   Otherwise, return 1.  */
+/* -misa-spec is deprecated, the default extension versions no longer
+   depend on it.  GCC passes -misa-spec=20191213 by default, so only warn
+   for the older specs.  Return 0 if the spec isn't known.  Otherwise,
+   return 1.  */
 
 static int
-riscv_set_default_isa_spec (const char *s)
+riscv_check_deprecated_isa_spec (const char *s)
 {
-  enum riscv_spec_class class = ISA_SPEC_CLASS_NONE;
-  RISCV_GET_ISA_SPEC_CLASS (s, class);
-  if (class == ISA_SPEC_CLASS_NONE)
+  if (strcmp (s, "20191213") == 0)
+    return 1;
+  if (strcmp (s, "2.2") == 0 || strcmp (s, "20190608") == 0)
     {
-      as_bad ("unknown default ISA spec `%s' set by "
-	      "-misa-spec or --with-isa-spec", s);
-      return 0;
+      as_warn (_("-misa-spec=%s is deprecated and has no effect, the "
+		 "extension versions follow the 20191213 ISA spec; use "
+		 "binutils 2.47 or earlier to select another version"), s);
+      return 1;
     }
-  else
-    default_isa_spec = class;
-  return 1;
+  as_bad (_("unknown default ISA spec `%s' set by -misa-spec"), s);
+  return 0;
 }
 
 /* This is the set of options which the .option pseudo-op may modify.  */
@@ -262,7 +258,7 @@ static riscv_parse_subset_t riscv_rps_as =
 			   riscv_opts_stack is created or updated.  */
   as_bad,		/* error_handler.  */
   &xlen,		/* xlen.  */
-  &default_isa_spec,	/* isa_spec.  */
+  true,			/* use_default_version.  */
   true,			/* check_unknown_prefixed_ext.  */
 };
 
@@ -296,7 +292,7 @@ riscv_set_arch (const char *s)
     .subset_list = XCNEW (riscv_subset_list_t),
     .error_handler = as_bad,
     .xlen = &newxlen,
-    .isa_spec = &default_isa_spec,
+    .use_default_version = true,
     .check_unknown_prefixed_ext = true,
   };
 
@@ -1421,6 +1417,7 @@ validate_riscv_insn (const struct riscv_opcode *opc, int length)
 	    case 't': USE_BITS (OP_MASK_CRS2S, OP_SH_CRS2S); break;
 	    case 'x': break; /* CRS2S, constrained to equal RD.  */
 	    case 'z': break; /* CRS2S, constrained to be x0.  */
+	    case 'r': break; /* Register constrained to be ra.  */
 	    case '>': /* CITYPE immediate, compressed shift.  */
 	    case 'u': /* CITYPE immediate, compressed lui.  */
 	    case 'v': /* CITYPE immediate, li to compressed lui.  */
@@ -1552,6 +1549,16 @@ validate_riscv_insn (const struct riscv_opcode *opc, int length)
 	      switch (*++oparg)
 		{
 		case 'f': used_bits |= ENCODE_STYPE_IMM (-1U); break;
+		default:
+		  goto unknown_validate_operand;
+		}
+	      break;
+	    case 'b':
+	      switch (*++oparg)
+		{
+		case 'i':
+		  USE_BITS (OP_MASK_RS2, OP_SH_RS2);
+		  break;
 		default:
 		  goto unknown_validate_operand;
 		}
@@ -1972,6 +1979,9 @@ append_insn (struct riscv_cl_insn *ip, expressionS *address_expr,
 				  address_expr, false, reloc_type);
 
 	  ip->fixp->fx_tcbit = riscv_opts.relax;
+	  /* The linker may now change the size of this section.  */
+	  if (riscv_opts.relax)
+	    seg_info (now_seg)->tc_segment_info_data.last_relax = true;
 	  ip->fixp->tc_fix_data.source_macro = source_macro;
 	}
     }
@@ -2995,6 +3005,11 @@ riscv_ip (char *str, struct riscv_cl_insn *ip, expressionS *imm_expr,
 		      || regno != 0)
 		    break;
 		  continue;
+		case 'r': /* Register constrained to equal ra.  */
+		  if (!reg_lookup (&asarg, RCLASS_GPR, &regno)
+		      || regno != X_RA)
+		    break;
+		  continue;
 		case '>': /* Shift amount, 0 - (XLEN-1).  */
 		  if (my_getSmallExpression (imm_expr, imm_reloc, asarg, p)
 		      || imm_expr->X_op != O_constant
@@ -3848,7 +3863,28 @@ riscv_ip (char *str, struct riscv_cl_insn *ip, expressionS *imm_expr,
 		      goto unknown_riscv_ip_operand;
 		    }
 		  break;
-
+		case 'b':
+		  switch (*++oparg)
+		    {
+		    case 'i':
+		      my_getExpression (imm_expr, asarg, false);
+		      check_absolute_expr (ip, imm_expr, false);
+		      if (imm_expr->X_add_number > 31
+			  || imm_expr->X_add_number == 0
+			  || imm_expr->X_add_number < -1)
+			as_bad (_ ("improper beqi/bnei immediate value (%ld)"),
+				(long) imm_expr->X_add_number);
+		      unsigned encoded_value = imm_expr->X_add_number == -1
+						   ? 0
+						   : imm_expr->X_add_number;
+		      INSERT_OPERAND (RS2, *ip, encoded_value);
+		      imm_expr->X_op = O_absent;
+		      asarg = expr_parse_end;
+		      continue;
+		    default:
+		      goto unknown_riscv_ip_operand;
+		    }
+		  break;
 		case 'f':
 		  switch (*++oparg)
 		    {
@@ -4696,7 +4732,7 @@ md_parse_option (int c, const char *arg)
       break;
 
     case OPTION_MISA_SPEC:
-      return riscv_set_default_isa_spec (arg);
+      return riscv_check_deprecated_isa_spec (arg);
 
     case OPTION_MPRIV_SPEC:
       as_warn (_("-mpriv-spec is deprecated and has no effect, the "
@@ -4733,10 +4769,6 @@ riscv_after_parse_args (void)
       else
 	as_bad ("unknown default architecture `%s'", default_arch);
     }
-
-  /* Set default specs.  */
-  if (default_isa_spec == ISA_SPEC_CLASS_NONE)
-    riscv_set_default_isa_spec (DEFAULT_RISCV_ISA_SPEC);
 
   riscv_set_arch (default_arch_with_ext);
 
@@ -4992,7 +5024,9 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg)
 	  bfd_vma target = S_GET_VALUE (fixP->fx_addsy) + *valP;
 	  bfd_vma delta = target - md_pcrel_from (fixP);
 	  bfd_putl32 (bfd_getl32 (buf) | ENCODE_JTYPE_IMM (delta), buf);
-	  if (!riscv_opts.relax && S_IS_LOCAL (fixP->fx_addsy))
+	  if (!riscv_opts.relax
+	      && S_IS_LOCAL (fixP->fx_addsy)
+	      && S_GET_SEGMENT (fixP->fx_addsy) == seg)
 	    {
 	      if (!VALID_JTYPE_IMM (delta))
 		as_bad_where (fixP->fx_file, fixP->fx_line,
@@ -5010,7 +5044,9 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg)
 	  bfd_vma target = S_GET_VALUE (fixP->fx_addsy) + *valP;
 	  bfd_vma delta = target - md_pcrel_from (fixP);
 	  bfd_putl32 (bfd_getl32 (buf) | ENCODE_BTYPE_IMM (delta), buf);
-	  if (!riscv_opts.relax && S_IS_LOCAL (fixP->fx_addsy))
+	  if (!riscv_opts.relax
+	      && S_IS_LOCAL (fixP->fx_addsy)
+	      && S_GET_SEGMENT (fixP->fx_addsy) == seg)
 	    {
 	      if (!VALID_BTYPE_IMM (delta))
 		as_bad_where (fixP->fx_file, fixP->fx_line,
@@ -5028,7 +5064,9 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg)
 	  bfd_vma target = S_GET_VALUE (fixP->fx_addsy) + *valP;
 	  bfd_vma delta = target - md_pcrel_from (fixP);
 	  bfd_putl16 (bfd_getl16 (buf) | ENCODE_CBTYPE_IMM (delta), buf);
-	  if (!riscv_opts.relax && S_IS_LOCAL (fixP->fx_addsy))
+	  if (!riscv_opts.relax
+	      && S_IS_LOCAL (fixP->fx_addsy)
+	      && S_GET_SEGMENT (fixP->fx_addsy) == seg)
 	    {
 	      if (!VALID_CBTYPE_IMM (delta))
 		as_bad_where (fixP->fx_file, fixP->fx_line,
@@ -5046,7 +5084,9 @@ md_apply_fix (fixS *fixP, valueT *valP, segT seg)
 	  bfd_vma target = S_GET_VALUE (fixP->fx_addsy) + *valP;
 	  bfd_vma delta = target - md_pcrel_from (fixP);
 	  bfd_putl16 (bfd_getl16 (buf) | ENCODE_CJTYPE_IMM (delta), buf);
-	  if (!riscv_opts.relax && S_IS_LOCAL (fixP->fx_addsy))
+	  if (!riscv_opts.relax
+	      && S_IS_LOCAL (fixP->fx_addsy)
+	      && S_GET_SEGMENT (fixP->fx_addsy) == seg)
 	    {
 	      if (!VALID_CJTYPE_IMM (delta))
 		as_bad_where (fixP->fx_file, fixP->fx_line,
@@ -5360,7 +5400,12 @@ bool
 riscv_frag_align_code (int n)
 {
   bfd_vma bytes = (bfd_vma) 1 << n;
-  bfd_vma insn_alignment = riscv_opts.rvc ? 2 : 4;
+  struct riscv_segment_info_type *info
+    = &seg_info (now_seg)->tc_segment_info_data;
+  /* Relaxing RVC code anywhere before this point can move it by 2 bytes,
+     even if RVC is off here, so use the 2-byte worst case then.  */
+  bfd_vma insn_alignment
+    = (riscv_opts.rvc || (elf_flags & EF_RISCV_RVC)) ? 2 : 4;
   bfd_vma worst_case_bytes = bytes - insn_alignment;
   char *nops;
   expressionS ex;
@@ -5370,21 +5415,22 @@ riscv_frag_align_code (int n)
   if (bytes <= insn_alignment)
     {
       if (bytes == insn_alignment)
-	seg_info (now_seg)->tc_segment_info_data.last_insn16 = false;
+	info->last_insn16 = false;
       return false;
     }
 
-  /* When not relaxing, riscv_handle_align handles code alignment.  */
-  if (!riscv_opts.relax)
+  /* When not relaxing, riscv_handle_align handles code alignment.  But
+     if relaxable code came before in this section, the linker may still
+     move this point, so emit R_RISCV_ALIGN anyway.  */
+  if (!riscv_opts.relax && !info->last_relax)
     return false;
 
   /* If the last item emitted was not an ordinary insn, first align back to
      insn granularity.  Don't do this unconditionally, to avoid altering frags
      when that's not actually needed.  */
-  if (seg_info (now_seg)->tc_segment_info_data.map_state != MAP_INSN
-      || seg_info (now_seg)->tc_segment_info_data.last_insn16)
+  if (info->map_state != MAP_INSN || info->last_insn16)
     frag_align_code (riscv_opts.rvc ? 1 : 2, 0);
-  seg_info (now_seg)->tc_segment_info_data.last_insn16 = false;
+  info->last_insn16 = false;
 
   /* Maybe we should use frag_var to create a new rs_align_code fragment,
      rather than just use frag_more to handle an alignment here?  So that we
@@ -5399,6 +5445,8 @@ riscv_frag_align_code (int n)
 
   fix_new_exp (frag_now, nops - frag_now->fr_literal, 0,
 	       &ex, false, BFD_RELOC_RISCV_ALIGN);
+  /* The linker may now change the size of this section.  */
+  info->last_relax = true;
 
   riscv_mapping_state (MAP_INSN, worst_case_bytes, true/* fr_align_code */);
 
@@ -5659,7 +5707,7 @@ RISC-V options:\n\
   -fpic or -fPIC              generate position-independent code\n\
   -fno-pic                    don't generate position-independent code (default)\n\
   -march=ISA                  set the RISC-V architecture\n\
-  -misa-spec=ISAspec          set the RISC-V ISA spec (2.2, 20190608, 20191213)\n\
+  -misa-spec=ISAspec          deprecated and ignored (always 20191213)\n\
   -mpriv-spec=PRIVspec        deprecated and ignored (always 1.13)\n\
   -mabi=ABI                   set the RISC-V ABI\n\
   -mrelax                     enable relax (default)\n\
@@ -5917,6 +5965,7 @@ riscv_convert_symbolic_attribute (const char *name)
     T(priv_spec_revision),
     T(unaligned_access),
     T(stack_align),
+    T(atomic_abi),
 #undef T
   };
 

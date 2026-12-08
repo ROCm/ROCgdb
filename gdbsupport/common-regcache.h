@@ -77,18 +77,32 @@ struct reg_buffer_common
   virtual int register_size (int regnum) const = 0;
 
   /* Supply register REGNUM, whose contents are stored in SRC, to this register
-     buffer.  */
-  virtual void raw_supply (int regnum, gdb::array_view<const gdb_byte> src)
+     buffer.  If SRC.data() == nullptr then the register is marked unavailable.  */
+  virtual void raw_supply (int regnum, gdb::span<const gdb_byte> src)
     = 0;
 
+  /* Supply register REGNUM, whose contents are *SRC.  If SRC == nullptr then the
+     register is marked unavailable.  */
   void raw_supply (int regnum, const uint64_t *src)
   {
+    /* Creating a std::span with nullptr data and non-zero length is undefined.  */
     raw_supply (regnum,
-		gdb::make_array_view ((const gdb_byte *) src, sizeof (*src)));
+		(src == nullptr
+		 ? gdb::span<const gdb_byte> {}
+		 : gdb::make_span ((const gdb_byte *) src, sizeof (*src))));
   }
 
+  /* Supply register REGNUM, whose contents are *SRC.  There must be at least
+     register_size(REGNUM) bytes available at SRC.  If SRC == nullptr then the
+     register is marked unavailable.  */
   void raw_supply (int regnum, const gdb_byte *src)
-  { raw_supply (regnum, gdb::make_array_view (src, register_size (regnum))); }
+  {
+    /* Creating a std::span with nullptr data and non-zero length is undefined.  */
+    raw_supply (regnum,
+		(src == nullptr
+		 ? gdb::span<const gdb_byte> {}
+		 : gdb::make_span (src, register_size (regnum))));
+  }
 
   /* Supply part of register REGNUM with zeroed value.  Start at OFFSET in
      the register, with size SIZE.  The rest of the register is left
@@ -98,17 +112,17 @@ struct reg_buffer_common
 
   /* Collect register REGNUM from this register buffer and store its contents in
      DST.  */
-  virtual void raw_collect (int regnum, gdb::array_view<gdb_byte> dst) const
+  virtual void raw_collect (int regnum, gdb::span<gdb_byte> dst) const
     = 0;
 
   void raw_collect (int regnum, uint64_t *dst) const
   {
     raw_collect (regnum,
-		 gdb::make_array_view ((gdb_byte *) dst, sizeof (*dst)));
+		 gdb::make_span ((gdb_byte *) dst, sizeof (*dst)));
   };
 
   void raw_collect (int regnum, gdb_byte *dst)
-  { raw_collect (regnum, gdb::make_array_view (dst, register_size (regnum))); }
+  { raw_collect (regnum, gdb::make_span (dst, register_size (regnum))); }
 
   /* Compare the contents of the register stored in the regcache (ignoring the
      first OFFSET bytes) to the contents of BUF (without any offset).  Returns

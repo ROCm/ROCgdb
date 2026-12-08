@@ -425,9 +425,14 @@ _bfd_xcoff64_swap_aux_in (bfd *abfd, void *ext1, int type ATTRIBUTE_UNUSED,
 	}
       else
 	{
-	  /* It can also be a _AUX_EXCEPT entry. But it's not supported
-	     for now. */
 	  auxtype = H_GET_8 (abfd, ext->x_fcn.x_auxtype);
+	  if (auxtype == _AUX_EXCEPT)
+	    {
+	      /* Exception-info auxiliary entry: skip it silently.  XLC
+		 emits these for functions that have exception tables; BFD
+		 does not need to interpret the payload.  */
+	      break;
+	    }
 	  if (auxtype != _AUX_FCN)
 	    goto error;
 

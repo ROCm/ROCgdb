@@ -110,4 +110,10 @@ foreach f {foo bar foo2} {
 
     # Call the function, casting the function result to the correct type.
     gdb_test "p (int) $f ()" " = 0"
+
+    # Print the type of the call expression, cast to the correct type.
+    # Printing the type causes the call expression to be evaluated without
+    # side-effects, which triggers another path than the tests above.
+    # Regression test for PR exp/35062.  Used to result in "Invalid cast".
+    gdb_test "ptype (int) $f ()" "type = int"
 }

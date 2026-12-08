@@ -120,7 +120,9 @@ enum insn_return_kind {
 #define M68HC11_REG_SIZE    (2)
 
 #define M68HC12_NUM_REGS        (9)
-#define M68HC12_NUM_PSEUDO_REGS ((M68HC11_MAX_SOFT_REGS+5)+1-1)
+/* One extra pseudo register for the 32-bit virtual PC
+   (M68HC12_HARD_PC_REGNUM).  */
+#define M68HC12_NUM_PSEUDO_REGS (M68HC11_NUM_PSEUDO_REGS + 1)
 #define M68HC12_HARD_PC_REGNUM  (SOFT_D32_REGNUM+1)
 
 struct insn_sequence;
@@ -154,7 +156,7 @@ static int
 use_page_register (gdbarch *arch)
 {
   m68gc11_gdbarch_tdep *tdep = gdbarch_tdep<m68gc11_gdbarch_tdep> (arch);
-  return tdep->stack_correction;
+  return tdep->use_page_register;
 }
 
 struct m68hc11_unwind_cache
@@ -444,7 +446,7 @@ enum m6811_seq_type
 {
   P_LAST = 0,
   P_SAVE_REG,  /* Save a register on the stack.  */
-  P_SET_FRAME, /* Setup the frame pointer.  */
+  P_SET_FRAME, /* Set up the frame pointer.  */
   P_LOCAL_1,   /* Allocate 1 byte for locals.  */
   P_LOCAL_2,   /* Allocate 2 bytes for locals.  */
   P_LOCAL_N    /* Allocate N bytes for locals.  */

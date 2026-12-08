@@ -4690,6 +4690,9 @@ decode_MIPS_machine_flags (char *out, unsigned int e_flags)
     case EF_MIPS_MACH_4650:
       out = stpcpy (out, ", 4650");
       break;
+    case EF_MIPS_MACH_TX49:
+      out = stpcpy (out, ", tx49");
+      break;
     case EF_MIPS_MACH_5400:
       out = stpcpy (out, ", 5400");
       break;
@@ -16636,7 +16639,7 @@ uncompress_section_contents (bool              is_zstd,
 #ifdef HAVE_ZSTD
       size_t ret = ZSTD_decompress (uncompressed_buffer, uncompressed_size,
 				    compressed_buffer, compressed_size);
-      if (ZSTD_isError (ret))
+      if (ZSTD_isError (ret) || ret != uncompressed_size)
 	goto fail;
 #endif
     }
@@ -19252,6 +19255,7 @@ static struct riscv_attr_tag_t riscv_attr_tag[] =
   T(priv_spec_revision),
   T(unaligned_access),
   T(stack_align),
+  T(atomic_abi),
 #undef T
 };
 
@@ -19304,6 +19308,27 @@ display_riscv_attribute (const unsigned char *p,
     case Tag_RISCV_stack_align:
       READ_ULEB (val, p, end);
       printf (_("%" PRIu64 "-bytes\n"), val);
+      break;
+    case Tag_RISCV_atomic_abi:
+      READ_ULEB (val, p, end);
+      switch (val)
+	{
+	case RISCV_ATOMIC_ABI_UNKNOWN:
+	  puts ("UNKNOWN");
+	  break;
+	case RISCV_ATOMIC_ABI_A6C:
+	  puts ("A6C");
+	  break;
+	case RISCV_ATOMIC_ABI_A6S:
+	  puts ("A6S");
+	  break;
+	case RISCV_ATOMIC_ABI_A7:
+	  puts ("A7");
+	  break;
+	default:
+	  printf ("%" PRIu64 "\n", val);
+	  break;
+	}
       break;
     case Tag_RISCV_arch:
       p = display_tag_value (-1, p, end);
@@ -20133,6 +20158,9 @@ print_mips_isa_ext (unsigned int isa_ext)
       break;
     case AFL_EXT_ALLEGREX:
       fputs ("Sony PSP Allegrex", stdout);
+      break;
+    case AFL_EXT_TX49:
+      fputs ("Toshiba TX49", stdout);
       break;
     default:
       fprintf (stdout, "%s (%d)", _("Unknown"), isa_ext);

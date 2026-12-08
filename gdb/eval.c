@@ -583,7 +583,7 @@ evaluate_var_msym_value (enum noside noside,
 value *
 evaluate_subexp_do_call (expression *exp, enum noside noside,
 			 value *callee,
-			 gdb::array_view<value *> argvec,
+			 gdb::span<value *> argvec,
 			 const char *function_name,
 			 type *default_return_type)
 {
@@ -647,7 +647,7 @@ evaluate_subexp_do_call (expression *exp, enum noside noside,
 
 	  type *return_type = ftype->target_type ();
 
-	  if (return_type == NULL)
+	  if (return_type == nullptr || return_type->is_stub ())
 	    return_type = default_return_type;
 
 	  if (return_type == NULL)
@@ -772,7 +772,7 @@ scope_operation::evaluate_funcall (struct type *expect_type,
 
   for (int i = 0; i < args.size (); ++i)
     argvec[i + 1] = args[i]->evaluate_with_coercion (exp, noside);
-  gdb::array_view<value *> arg_view = argvec;
+  gdb::span<value *> arg_view = argvec;
 
   value *callee = nullptr;
   if (function_name != nullptr)
@@ -791,12 +791,12 @@ scope_operation::evaluate_funcall (struct type *expect_type,
 				function_name));
 	}
 
-      arg_view = arg_view.slice (1);
+      arg_view = arg_view.subspan (1);
     }
   else
     {
       symbol *symp;
-      arg_view = arg_view.slice (1);
+      arg_view = arg_view.subspan (1);
       find_overload_match (arg_view, nullptr,
 			   NON_METHOD, nullptr, function,
 			   nullptr, &symp, nullptr, 1, noside);
@@ -821,7 +821,7 @@ structop_member_base::evaluate_funcall (struct type *expect_type,
     lhs = std::get<0> (m_storage)->evaluate (nullptr, exp, noside);
 
   std::vector<value *> vals (args.size () + 1);
-  gdb::array_view<value *> val_view = vals;
+  gdb::span<value *> val_view = vals;
   /* If the function is a virtual function, then the aggregate
      value (providing the structure) plays its part by providing
      the vtable.  Otherwise, it is just along for the ride: call
@@ -855,7 +855,7 @@ structop_member_base::evaluate_funcall (struct type *expect_type,
 				   value_as_long (lhs) + mem_offset);
       callee = value_ind (callee);
 
-      val_view = val_view.slice (1);
+      val_view = val_view.subspan (1);
     }
   else
     error (_("Non-pointer-to-member value used in pointer-to-member "
@@ -927,8 +927,8 @@ structop_base_operation::evaluate_funcall
   for (int i = 0; i < args.size (); ++i)
     vals[i + 1] = args[i]->evaluate_with_coercion (exp, noside);
 
-  /* The array view includes the `this' pointer.  */
-  gdb::array_view<value *> arg_view (vals);
+  /* The span includes the `this' pointer.  */
+  gdb::span<value *> arg_view (vals);
 
   int static_memfuncp;
   value *callee;
@@ -963,7 +963,7 @@ structop_base_operation::evaluate_funcall
 
   /* Take out `this' if needed.  */
   if (static_memfuncp)
-    arg_view = arg_view.slice (1);
+    arg_view = arg_view.subspan (1);
 
   return evaluate_subexp_do_call (exp, noside, callee, arg_view,
 				  nullptr, expect_type);
@@ -1915,7 +1915,7 @@ eval_binop_assign_modify (struct type *expect_type, struct expression *exp,
 static struct value *
 eval_multi_subscript (struct type *expect_type, struct expression *exp,
 		      enum noside noside, value *arg1,
-		      gdb::array_view<value *> args)
+		      gdb::span<value *> args)
 {
   for (value *arg2 : args)
     {
@@ -2251,7 +2251,7 @@ multi_subscript_operation::evaluate (struct type *expect_type,
   for (int ix = 0; ix < values.size (); ++ix)
     argvec[ix] = values[ix]->evaluate_with_coercion (exp, noside);
   return eval_multi_subscript (expect_type, exp, noside, arg1,
-			       gdb::make_array_view (argvec, values.size ()));
+			       gdb::make_span (argvec, values.size ()));
 }
 
 value *

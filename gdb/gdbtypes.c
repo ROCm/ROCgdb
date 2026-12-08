@@ -1397,7 +1397,7 @@ smash_to_methodptr_type (struct type *type, struct type *to_type)
 
 void
 smash_to_method_type (struct type *type, struct type *self_type,
-		      struct type *to_type, gdb::array_view<struct field> args,
+		      struct type *to_type, gdb::span<struct field> args,
 		      int varargs)
 {
   smash_type (type);
@@ -2027,11 +2027,13 @@ resolve_dynamic_range (struct type *dyn_range_type,
   gdb_assert (dyn_range_type->code () == TYPE_CODE_RANGE);
   gdb_assert (rank >= 0);
 
+  CORE_ADDR core_rank = rank;
+
   const struct dynamic_prop *prop = &dyn_range_type->bounds ()->low;
   if (resolve_p)
     {
       if (dwarf2_evaluate_property (prop, frame, addr_stack, &value,
-				    { (CORE_ADDR) rank }))
+				    gdb::make_span (&core_rank, 1)))
 	low_bound.set_const_val (value);
       else if (prop->kind () == PROP_UNDEFINED)
 	low_bound.set_undefined ();
@@ -2045,7 +2047,7 @@ resolve_dynamic_range (struct type *dyn_range_type,
   if (resolve_p)
     {
       if (dwarf2_evaluate_property (prop, frame, addr_stack, &value,
-				    { (CORE_ADDR) rank }))
+				    gdb::make_span (&core_rank, 1)))
 	{
 	  high_bound.set_const_val (value);
 
@@ -2064,7 +2066,7 @@ resolve_dynamic_range (struct type *dyn_range_type,
   bool byte_stride_p = dyn_range_type->bounds ()->flag_is_byte_stride;
   prop = &dyn_range_type->bounds ()->stride;
   if (resolve_p && dwarf2_evaluate_property (prop, frame, addr_stack, &value,
-					     { (CORE_ADDR) rank }))
+					     gdb::make_span (&core_rank, 1)))
     {
       stride.set_const_val (value);
 
@@ -2511,7 +2513,7 @@ static void
 compute_variant_fields (struct type *type,
 			struct type *resolved_type,
 			const property_addr_info *addr_stack,
-			const gdb::array_view<variant_part> &parts)
+			const gdb::span<variant_part> &parts)
 {
   /* Assume all fields are included by default.  */
   std::vector<bool> flags (resolved_type->num_fields (), true);
@@ -2632,7 +2634,7 @@ resolve_dynamic_field (struct field &field,
   size_t offset = field.loc_bitpos () / TARGET_CHAR_BIT;
   pinfo.valaddr = addr_stack->valaddr;
   if (!pinfo.valaddr.empty ())
-    pinfo.valaddr = pinfo.valaddr.slice (offset);
+    pinfo.valaddr = pinfo.valaddr.subspan (offset);
   pinfo.addr = addr_stack->addr + offset;
   pinfo.next = addr_stack;
 
@@ -2847,7 +2849,7 @@ resolve_dynamic_type_internal (struct type *type,
 
 struct type *
 resolve_dynamic_type (struct type *type,
-		      gdb::array_view<const gdb_byte> valaddr,
+		      gdb::span<const gdb_byte> valaddr,
 		      CORE_ADDR addr,
 		      const frame_info_ptr *in_frame)
 {
@@ -3865,8 +3867,8 @@ compare_badness (const badness_vector &a, const badness_vector &b)
    has ARGS.size() + 1 entries.  */
 
 badness_vector
-rank_function (gdb::array_view<type *> parms,
-	       gdb::array_view<value *> args,
+rank_function (gdb::span<type *> parms,
+	       gdb::span<value *> args,
 	       bool varargs)
 {
   /* add 1 for the length-match rank.  */
@@ -4733,7 +4735,7 @@ rank_one_type (struct type *parm, struct type *arg, struct value *value)
    situation.  */
 
 static void
-print_args (gdb::array_view<struct field> args, int spaces)
+print_args (gdb::span<struct field> args, int spaces)
 {
   for (auto [i, arg] : gdb::ranges::views::enumerate (args))
     {
@@ -5408,9 +5410,11 @@ append_composite_type_field_raw (struct type *t, const char *name,
 {
   struct field *f;
 
-  t->set_num_fields (t->num_fields () + 1);
+  /* Reallocate the array before updating the number of fields, so that
+     fields () never covers more elements than are allocated.  */
   t->set_fields (XRESIZEVEC (struct field, t->fields ().data (),
-			     t->num_fields ()));
+			     t->num_fields () + 1));
+  t->set_num_fields (t->num_fields () + 1);
   f = &t->field (t->num_fields () - 1);
   memset (f, 0, sizeof f[0]);
   f[0].set_type (field);

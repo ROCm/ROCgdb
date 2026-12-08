@@ -21,7 +21,7 @@
 #ifndef GDB_DISPLACED_STEPPING_H
 #define GDB_DISPLACED_STEPPING_H
 
-#include "gdbsupport/array-view.h"
+#include "gdbsupport/span.h"
 #include "gdbsupport/byte-vector.h"
 
 struct gdbarch;
@@ -195,7 +195,7 @@ private:
 
 struct displaced_step_buffers
 {
-  explicit displaced_step_buffers (gdb::array_view<CORE_ADDR> buffer_addrs)
+  explicit displaced_step_buffers (gdb::span<CORE_ADDR> buffer_addrs)
   {
     gdb_assert (buffer_addrs.size () > 0);
 
@@ -203,6 +203,11 @@ struct displaced_step_buffers
 
     for (CORE_ADDR buffer_addr : buffer_addrs)
       m_buffers.emplace_back (buffer_addr);
+  }
+
+  explicit displaced_step_buffers (CORE_ADDR addr)
+  {
+    m_buffers.emplace_back (addr);
   }
 
   displaced_step_prepare_status prepare (thread_info *thread,

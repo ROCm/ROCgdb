@@ -742,7 +742,7 @@ pdc_dealloc (pthdb_user_t user_current_pid, void *buf)
 
 /* Return a printable representation of pthread STATE.  */
 
-static char *
+static const char *
 state2str (pthdb_state_t state)
 {
   switch (state)
@@ -929,9 +929,9 @@ pd_update (pid_t pid)
 
   tid = get_signaled_thread (pid);
   if (tid != 0)
-    thread = find_thread ([&] (thread_info *thread)
+    thread = find_thread ([&] (thread_info *tp)
       {
-	return thread->ptid.lwp () == tid;
+	return tp->ptid.lwp () == tid;
       });
   if (!thread)
     ptid = ptid_t (pid);
@@ -1104,8 +1104,6 @@ aix_thread_target::resume (ptid_t ptid, int step, enum gdb_signal sig)
       if (!thread)
 	error (_("aix-thread resume: unknown pthread %ld"),
 	       ptid.lwp ());
-
-      aix_thread_info *priv = get_aix_thread_info (thread);
 
       tid[0] = ptid.lwp ();
       if (tid[0] == PTHDB_INVALID_TID)
@@ -1703,10 +1701,11 @@ store_regs_user_thread (const struct regcache *regcache, pthdb_pthread_t pdtid)
 				   &(vmx.__vr[i]));
 	    ctx.vmx.__vr[i] = vmx.__vr[i];
 	  }
-	if (REG_VALID == regcache->get_register_status (tdep->ppc_vrsave_regnum))
-	  ctx.vmx.__vrsave = vmx.__vrsave;
-	if (REG_VALID == regcache->get_register_status (tdep->ppc_vrsave_regnum - 1))
-	  ctx.vmx.__vscr = vmx.__vscr;
+      if (REG_VALID == regcache->get_register_status (tdep->ppc_vrsave_regnum))
+	ctx.vmx.__vrsave = vmx.__vrsave;
+      if (REG_VALID
+	  == regcache->get_register_status (tdep->ppc_vrsave_regnum - 1))
+	ctx.vmx.__vscr = vmx.__vscr;
     }
 
   /* Fill vsx registers. */
@@ -2025,12 +2024,8 @@ aix_thread_target::pid_to_str (ptid_t ptid)
   thread_info *thread_info = current_inferior ()->find_thread (ptid);
 
   if (thread_info != NULL && thread_info->priv != NULL)
-    {
-      aix_thread_info *priv = get_aix_thread_info (thread_info);
-
-      return string_printf (_("Thread %s (tid %s)"), pulongest (ptid.tid ()),
-			    pulongest (ptid.lwp ()));
-    }
+    return string_printf (_("Thread %s (tid %s)"), pulongest (ptid.tid ()),
+			  pulongest (ptid.lwp ()));
 
   return beneath ()->pid_to_str (ptid);
 }

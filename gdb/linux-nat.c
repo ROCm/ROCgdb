@@ -64,6 +64,7 @@
 #include "gdbsupport/gdb-sigmask.h"
 #include "gdbsupport/common-debug.h"
 #include "cli/cli-style.h"
+#include <utility>
 
 /* This comment documents high-level logic of this file.
 
@@ -637,7 +638,7 @@ linux_nat_target::remove_exec_catchpoint (int pid)
 
 int
 linux_nat_target::set_syscall_catchpoint (int pid, bool needed, int any_count,
-					  gdb::array_view<const int> syscall_counts)
+					  gdb::span<const int> syscall_counts)
 {
   /* On GNU/Linux, we ignore the arguments.  It means that we only
      enable the syscall catchpoints, but do not disable them.
@@ -778,7 +779,7 @@ static sigset_t pass_mask;
 /* Update signals to pass to the inferior.  */
 void
 linux_nat_target::pass_signals
-  (gdb::array_view<const unsigned char> pass_signals)
+  (gdb::span<const unsigned char> pass_signals)
 {
   int signo;
 
@@ -3415,8 +3416,7 @@ linux_nat_wait_1 (ptid_t ptid, struct target_waitstatus *ourstatus,
   gdb_assert (lp);
   gdb_assert (lp->stopped);
 
-  status = lp->status;
-  lp->status = 0;
+  status = std::exchange (lp->status, 0);
 
   if (!target_is_non_stop_p ())
     {
@@ -4682,7 +4682,7 @@ maintenance_info_lwps (const char *arg, int from_tty)
   for (lwp_info &lp : all_lwps ())
     ptid_width = std::max (ptid_width, lp.ptid.to_string ().size ());
 
-  /* Setup the table headers.  */
+  /* Set up the table headers.  */
   struct ui_out *uiout = current_uiout;
   ui_out_emit_table table_emitter (uiout, 2, -1, "linux-lwps");
   uiout->table_header (ptid_width, ui_left, "lwp-ptid", _("LWP Ptid"));

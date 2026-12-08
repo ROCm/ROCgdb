@@ -951,8 +951,8 @@ mips_register_to_value (const frame_info_ptr &frame, int regnum,
 
   if (mips_convert_register_float_case_p (gdbarch, regnum, type))
     {
-      gdb::array_view<gdb_byte> first_half = gdb::make_array_view (to, 4);
-      gdb::array_view<gdb_byte> second_half = gdb::make_array_view (to + 4, 4);
+      gdb::span<gdb_byte> first_half = gdb::make_span (to, 4);
+      gdb::span<gdb_byte> second_half = gdb::make_span (to + 4, 4);
 
       get_frame_register (frame, regnum + 0, second_half);
       get_frame_register (frame, regnum + 1, first_half);
@@ -994,10 +994,10 @@ mips_value_to_register (const frame_info_ptr &frame, int regnum,
 
   if (mips_convert_register_float_case_p (gdbarch, regnum, type))
     {
-      auto from_view = gdb::make_array_view (from, 8);
+      auto from_view = gdb::make_span (from, 8);
       frame_info_ptr next_frame = get_next_frame_sentinel_okay (frame);
-      put_frame_register (next_frame, regnum, from_view.slice (4));
-      put_frame_register (next_frame, regnum + 1, from_view.slice (0, 4));
+      put_frame_register (next_frame, regnum, from_view.subspan (4));
+      put_frame_register (next_frame, regnum + 1, from_view.subspan (0, 4));
     }
   else if (mips_convert_register_gpreg_case_p (gdbarch, regnum, type))
     {
@@ -6250,7 +6250,7 @@ mips_o64_return_value (struct gdbarch *gdbarch, struct value *function,
 
 static void
 mips_read_fp_register_single (const frame_info_ptr &frame, int regno,
-			      gdb::array_view<gdb_byte> rare_buffer)
+			      gdb::span<gdb_byte> rare_buffer)
 {
   struct gdbarch *gdbarch = get_frame_arch (frame);
   int raw_size = register_size (gdbarch, regno);
@@ -6284,7 +6284,7 @@ mips_read_fp_register_single (const frame_info_ptr &frame, int regno,
 
 static void
 mips_read_fp_register_double (const frame_info_ptr &frame, int regno,
-			      gdb::array_view<gdb_byte> rare_buffer)
+			      gdb::span<gdb_byte> rare_buffer)
 {
   struct gdbarch *gdbarch = get_frame_arch (frame);
   int raw_size = register_size (gdbarch, regno);
@@ -6309,14 +6309,14 @@ mips_read_fp_register_double (const frame_info_ptr &frame, int regno,
 	 each register.  */
       if (gdbarch_byte_order (gdbarch) == BFD_ENDIAN_BIG)
 	{
-	  mips_read_fp_register_single (frame, regno, rare_buffer.slice (4));
+	  mips_read_fp_register_single (frame, regno, rare_buffer.subspan (4));
 	  mips_read_fp_register_single (frame, regno + 1, rare_buffer);
 	}
       else
 	{
 	  mips_read_fp_register_single (frame, regno, rare_buffer);
 	  mips_read_fp_register_single (frame, regno + 1,
-					rare_buffer.slice (4));
+					rare_buffer.subspan (4));
 	}
     }
 }

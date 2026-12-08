@@ -211,8 +211,8 @@ void set_gdbarch_pseudo_register_read_value (struct gdbarch *gdbarch, gdbarch_ps
 
 bool gdbarch_pseudo_register_write_p (struct gdbarch *gdbarch);
 
-using gdbarch_pseudo_register_write_ftype = void (struct gdbarch *gdbarch, const frame_info_ptr &next_frame, int pseudo_reg_num, gdb::array_view<const gdb_byte> buf);
-void gdbarch_pseudo_register_write (struct gdbarch *gdbarch, const frame_info_ptr &next_frame, int pseudo_reg_num, gdb::array_view<const gdb_byte> buf);
+using gdbarch_pseudo_register_write_ftype = void (struct gdbarch *gdbarch, const frame_info_ptr &next_frame, int pseudo_reg_num, gdb::span<const gdb_byte> buf);
+void gdbarch_pseudo_register_write (struct gdbarch *gdbarch, const frame_info_ptr &next_frame, int pseudo_reg_num, gdb::span<const gdb_byte> buf);
 void set_gdbarch_pseudo_register_write (struct gdbarch *gdbarch, gdbarch_pseudo_register_write_ftype *pseudo_register_write);
 
 /* Write bytes to a pseudo register.
@@ -462,8 +462,8 @@ void set_gdbarch_integer_to_address (struct gdbarch *gdbarch, gdbarch_integer_to
 
 bool gdbarch_address_spaces_p (struct gdbarch *gdbarch);
 
-using gdbarch_address_spaces_ftype = gdb::array_view<const arch_addr_space> (struct gdbarch *gdbarch);
-gdb::array_view<const arch_addr_space> gdbarch_address_spaces (struct gdbarch *gdbarch);
+using gdbarch_address_spaces_ftype = gdb::span<const arch_addr_space> (struct gdbarch *gdbarch);
+gdb::span<const arch_addr_space> gdbarch_address_spaces (struct gdbarch *gdbarch);
 void set_gdbarch_address_spaces (struct gdbarch *gdbarch, gdbarch_address_spaces_ftype *address_spaces);
 
 /* Extracts address space from core address.

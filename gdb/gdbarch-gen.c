@@ -1977,7 +1977,7 @@ gdbarch_pseudo_register_write_p (struct gdbarch *gdbarch)
 }
 
 void
-gdbarch_pseudo_register_write (struct gdbarch *gdbarch, const frame_info_ptr &next_frame, int pseudo_reg_num, gdb::array_view<const gdb_byte> buf)
+gdbarch_pseudo_register_write (struct gdbarch *gdbarch, const frame_info_ptr &next_frame, int pseudo_reg_num, gdb::span<const gdb_byte> buf)
 {
   gdb_assert (gdbarch != nullptr);
   gdb_assert (gdbarch->pseudo_register_write != nullptr);
@@ -2697,7 +2697,7 @@ gdbarch_address_spaces_p (struct gdbarch *gdbarch)
   return gdbarch->address_spaces != nullptr;
 }
 
-gdb::array_view<const arch_addr_space>
+gdb::span<const arch_addr_space>
 gdbarch_address_spaces (struct gdbarch *gdbarch)
 {
   gdb_assert (gdbarch != nullptr);

@@ -45,6 +45,7 @@
 #include "valprint.h"
 #include "cli/cli-option.h"
 #include "dwarf2/loc.h"
+#include <utility>
 
 /* Number of calls to reinit_frame_cache.  */
 static unsigned int frame_cache_generation = 0;
@@ -281,16 +282,14 @@ struct frame_info_stash_entry
   DISABLE_COPY_AND_ASSIGN (frame_info_stash_entry);
 
   frame_info_stash_entry (frame_info_stash_entry &&other)
-    : frame (other.frame)
+    : frame (std::exchange (other.frame, nullptr))
   {
-    other.frame = nullptr;
   }
 
   frame_info_stash_entry &operator= (frame_info_stash_entry &&other)
   {
     destroy ();
-    frame = other.frame;
-    other.frame = nullptr;
+    frame = std::exchange (other.frame, nullptr);
     return *this;
   }
 
@@ -1185,7 +1184,7 @@ get_frame_func (const frame_info_ptr &this_frame)
 std::unique_ptr<readonly_detached_regcache>
 frame_save_as_regcache (const frame_info_ptr &this_frame)
 {
-  auto cooked_read = [this_frame] (int regnum, gdb::array_view<gdb_byte> buf)
+  auto cooked_read = [this_frame] (int regnum, gdb::span<gdb_byte> buf)
     {
       if (!deprecated_frame_register_read (this_frame, regnum, buf))
 	return REG_UNAVAILABLE;
@@ -1253,7 +1252,7 @@ frame_register_unwind (const frame_info_ptr &next_frame, int regnum,
 		       bool *optimizedp, bool *unavailablep,
 		       enum lval_type *lvalp, CORE_ADDR *addrp,
 		       int *realnump,
-		       gdb::array_view<gdb_byte> buffer)
+		       gdb::span<gdb_byte> buffer)
 {
   struct value *value;
 
@@ -1295,7 +1294,7 @@ frame_register_unwind (const frame_info_ptr &next_frame, int regnum,
 
 void
 frame_unwind_register (const frame_info_ptr &next_frame, int regnum,
-		       gdb::array_view<gdb_byte> buf)
+		       gdb::span<gdb_byte> buf)
 {
   bool optimized;
   bool unavailable;
@@ -1316,7 +1315,7 @@ frame_unwind_register (const frame_info_ptr &next_frame, int regnum,
 
 void
 get_frame_register (const frame_info_ptr &frame,
-		    int regnum, gdb::array_view<gdb_byte> buf)
+		    int regnum, gdb::span<gdb_byte> buf)
 {
   frame_unwind_register (frame_info_ptr (frame->next), regnum, buf);
 }
@@ -1397,7 +1396,7 @@ frame_unwind_register_value (const frame_info_ptr &next_frame, int regnum)
 	  else if (value->entirely_available ())
 	    {
 	      int i;
-	      gdb::array_view<const gdb_byte> buf = value->contents ();
+	      gdb::span<const gdb_byte> buf = value->contents ();
 
 	      gdb_printf (&debug_file, " bytes=");
 	      gdb_printf (&debug_file, "[");
@@ -1512,7 +1511,7 @@ read_frame_register_unsigned (const frame_info_ptr &frame, int regnum,
 
 void
 put_frame_register (const frame_info_ptr &next_frame, int regnum,
-		    gdb::array_view<const gdb_byte> src, LONGEST offset)
+		    gdb::span<const gdb_byte> src, LONGEST offset)
 {
   gdbarch *gdbarch = frame_unwind_arch (next_frame);
   int realnum;
@@ -1544,9 +1543,9 @@ put_frame_register (const frame_info_ptr &next_frame, int regnum,
 	    /* This is a partial write, do a read-modify-write.  */
 	    tmp_buf.resize (reg_size);
 	    regcache->cooked_read (realnum, tmp_buf);
-	    auto dst = gdb::array_view<gdb_byte> (tmp_buf).slice (offset,
-								  src.size ());
-	    copy (src, dst);
+	    auto dst = gdb::span<gdb_byte> (tmp_buf).subspan (offset,
+							      src.size ());
+	    gdb::copy (src, dst);
 	    src = tmp_buf;
 	  }
 
@@ -1573,7 +1572,7 @@ put_frame_register (const frame_info_ptr &next_frame, int regnum,
 
 bool
 deprecated_frame_register_read (const frame_info_ptr &frame, int regnum,
-				gdb::array_view<gdb_byte> myaddr)
+				gdb::span<gdb_byte> myaddr)
 {
   bool optimized;
   bool unavailable;
@@ -1590,7 +1589,7 @@ deprecated_frame_register_read (const frame_info_ptr &frame, int regnum,
 
 bool
 get_frame_register_bytes (const frame_info_ptr &next_frame, int regnum,
-			  CORE_ADDR offset, gdb::array_view<gdb_byte> buffer,
+			  CORE_ADDR offset, gdb::span<gdb_byte> buffer,
 			  bool *optimizedp, bool *unavailablep)
 {
   gdbarch *gdbarch = frame_unwind_arch (next_frame);
@@ -1649,12 +1648,12 @@ get_frame_register_bytes (const frame_info_ptr &next_frame, int regnum,
 	      return false;
 	    }
 
-	  copy (value->contents_all ().slice (offset, curr_len),
-		buffer.slice (0, curr_len));
+	  gdb::copy (value->contents_all ().subspan (offset, curr_len),
+		     buffer.subspan (0, curr_len));
 	  release_value (value);
 	}
 
-      buffer = buffer.slice (curr_len);
+      buffer = buffer.subspan (curr_len);
       offset = 0;
       regnum++;
     }
@@ -1668,7 +1667,7 @@ get_frame_register_bytes (const frame_info_ptr &next_frame, int regnum,
 void
 put_frame_register_bytes (const frame_info_ptr &next_frame, int regnum,
 			  CORE_ADDR offset,
-			  gdb::array_view<const gdb_byte> src)
+			  gdb::span<const gdb_byte> src)
 {
   gdbarch *gdbarch = frame_unwind_arch (next_frame);
 
@@ -1684,7 +1683,7 @@ put_frame_register_bytes (const frame_info_ptr &next_frame, int regnum,
     {
       int curr_len
 	= std::min (register_size (gdbarch, regnum) - offset, src.size ());
-      auto curr_src = src.slice (0, curr_len);
+      auto curr_src = src.subspan (0, curr_len);
       value *dst_value = frame_unwind_register_value (next_frame, regnum);
 
       /* There are two offsets at play here:
@@ -1713,12 +1712,13 @@ put_frame_register_bytes (const frame_info_ptr &next_frame, int regnum,
 	put_frame_register (next_frame, regnum, curr_src,  dst_value->offset ());
       else
 	{
-	  copy (curr_src, dst_value->contents_writeable ().slice (offset, curr_len));
+	  gdb::copy (curr_src,
+		     dst_value->contents_writeable ().subspan (offset, curr_len));
 	  put_frame_register (next_frame, regnum, dst_value->contents_raw (),
 			      dst_value->offset ());
 	}
 
-      src = src.slice (curr_len);
+      src = src.subspan (curr_len);
       offset = 0;
       regnum++;
     }
@@ -3137,7 +3137,7 @@ get_frame_address_space (const frame_info_ptr &frame)
 
 void
 get_frame_memory (const frame_info_ptr &this_frame, CORE_ADDR addr,
-		  gdb::array_view<gdb_byte> buffer)
+		  gdb::span<gdb_byte> buffer)
 {
   read_memory (addr, buffer.data (), buffer.size ());
 }
@@ -3164,7 +3164,7 @@ get_frame_memory_unsigned (const frame_info_ptr &this_frame, CORE_ADDR addr,
 
 bool
 safe_frame_unwind_memory (const frame_info_ptr &this_frame,
-			  CORE_ADDR addr, gdb::array_view<gdb_byte> buffer)
+			  CORE_ADDR addr, gdb::span<gdb_byte> buffer)
 {
   /* NOTE: target_read_memory returns zero on success!  */
   return target_read_memory (addr, buffer.data (), buffer.size ()) == 0;

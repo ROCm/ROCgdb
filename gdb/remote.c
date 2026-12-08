@@ -84,6 +84,7 @@
 #include "cli/cli-style.h"
 #include "gdbsupport/remote-args.h"
 #include "finish-thread-state.h"
+#include <utility>
 
 /* The remote target.  */
 
@@ -1018,12 +1019,12 @@ public:
 
   void mourn_inferior () override;
 
-  void pass_signals (gdb::array_view<const unsigned char>) override;
+  void pass_signals (gdb::span<const unsigned char>) override;
 
   int set_syscall_catchpoint (int, bool, int,
-			      gdb::array_view<const int>) override;
+			      gdb::span<const int>) override;
 
-  void program_signals (gdb::array_view<const unsigned char>) override;
+  void program_signals (gdb::span<const unsigned char>) override;
 
   bool thread_alive (ptid_t ptid) override;
 
@@ -1039,7 +1040,7 @@ public:
 					     int handle_len,
 					     inferior *inf) override;
 
-  gdb::array_view<const gdb_byte> thread_info_to_thread_handle (struct thread_info *tp)
+  gdb::span<const gdb_byte> thread_info_to_thread_handle (struct thread_info *tp)
     override;
 
   void stop (ptid_t) override;
@@ -3324,7 +3325,7 @@ record_currthread (struct remote_state *rs, ptid_t currthread)
    it can simply pass through to the inferior without reporting.  */
 
 void
-remote_target::pass_signals (gdb::array_view<const unsigned char> pass_signals)
+remote_target::pass_signals (gdb::span<const unsigned char> pass_signals)
 {
   if (m_features.packet_support (PACKET_QPassSignals) != PACKET_DISABLE)
     {
@@ -3374,7 +3375,7 @@ remote_target::pass_signals (gdb::array_view<const unsigned char> pass_signals)
 
 int
 remote_target::set_syscall_catchpoint (int pid, bool needed, int any_count,
-				       gdb::array_view<const int> syscall_counts)
+				       gdb::span<const int> syscall_counts)
 {
   const char *catch_packet;
   int n_sysno = 0;
@@ -3443,7 +3444,7 @@ remote_target::set_syscall_catchpoint (int pid, bool needed, int any_count,
    signals it should pass through to the inferior when detaching.  */
 
 void
-remote_target::program_signals (gdb::array_view<const unsigned char> signals)
+remote_target::program_signals (gdb::span<const unsigned char> signals)
 {
   if (m_features.packet_support (PACKET_QProgramSignals) != PACKET_DISABLE)
     {
@@ -4197,7 +4198,7 @@ remote_target::remote_threadlist_iterator (rmt_thread_action stepfunction,
 	break;
       /* Clear for later iterations.  */
       startflag = 0;
-      /* Setup to resume next batch of thread references, set nextthread.  */
+      /* Set up to resume next batch of thread references, set nextthread.  */
       if (result_count >= 1)
 	copy_threadref (&rs->nextthread,
 			&rs->resultthreadlist[result_count - 1]);
@@ -5223,7 +5224,7 @@ remote_target::process_initial_stop_replies (int from_tty)
       }
 
       /* If all threads of an inferior were already stopped, we
-	 haven't setup the inferior yet.  */
+	 haven't set up the inferior yet.  */
       for (inferior *inf : all_non_exited_inferiors (this))
 	{
 	  if (inf->needs_setup)
@@ -5344,7 +5345,7 @@ get_semicolon_delimited_hex_as_string (const char **ptr)
 remote_exec_and_args_info
 remote_target::fetch_remote_executable_and_arguments ()
 {
-  /* Setup some constants.  This helps keep the return lines shorter in the
+  /* Set up some constants.  This helps keep the return lines shorter in the
      rest of this function.  */
   constexpr remote_exec_and_args_info::state UNKNOWN
     = remote_exec_and_args_info::state::UNKNOWN;
@@ -12617,7 +12618,7 @@ struct cli_packet_command_callbacks : public send_remote_packet_callbacks
   /* Called before the packet is sent.  BUF is the packet content before
      the protocol specific prefix, suffix, and escaping is added.  */
 
-  void sending (gdb::array_view<const char> &buf) override
+  void sending (gdb::span<const char> &buf) override
   {
     gdb_puts ("sending: ");
     print_packet (buf);
@@ -12626,7 +12627,7 @@ struct cli_packet_command_callbacks : public send_remote_packet_callbacks
 
   /* Called with BUF, the reply from the remote target.  */
 
-  void received (gdb::array_view<const char> &buf) override
+  void received (gdb::span<const char> &buf) override
   {
     gdb_puts ("received: \"");
     print_packet (buf);
@@ -12639,7 +12640,7 @@ private:
      '\x??' with '??' replaced by the hexadecimal value of the byte.  */
 
   static void
-  print_packet (gdb::array_view<const char> &buf)
+  print_packet (gdb::span<const char> &buf)
   {
     string_file stb;
 
@@ -12659,7 +12660,7 @@ private:
 /* See remote.h.  */
 
 void
-send_remote_packet (gdb::array_view<const char> &buf,
+send_remote_packet (gdb::span<const char> &buf,
 		    send_remote_packet_callbacks *callbacks)
 {
   if (buf.size () == 0 || buf.data ()[0] == '\0')
@@ -12678,7 +12679,7 @@ send_remote_packet (gdb::array_view<const char> &buf,
   if (bytes < 0)
     error (_("error while fetching packet from remote target"));
 
-  gdb::array_view<const char> view (&rs->buf[0], bytes);
+  gdb::span<const char> view (&rs->buf[0], bytes);
   callbacks->received (view);
 }
 
@@ -12688,8 +12689,8 @@ static void
 cli_packet_command (const char *args, int from_tty)
 {
   cli_packet_command_callbacks cb;
-  gdb::array_view<const char> view
-    = gdb::make_array_view (args, args == nullptr ? 0 : strlen (args));
+  gdb::span<const char> view
+    = gdb::make_span (args, args == nullptr ? 0 : strlen (args));
   send_remote_packet (view, &cb);
 }
 
@@ -13869,9 +13870,7 @@ public:
   /* Release ownership of the file descriptor, and return it.  */
   ATTRIBUTE_UNUSED_RESULT int release () noexcept
   {
-    int fd = m_fd;
-    m_fd = -1;
-    return fd;
+    return std::exchange (m_fd, -1);
   }
 
   /* Return the owned file descriptor.  */
@@ -15870,7 +15869,7 @@ remote_target::thread_handle_to_thread_info (const gdb_byte *thread_handle,
   return NULL;
 }
 
-gdb::array_view<const gdb_byte>
+gdb::span<const gdb_byte>
 remote_target::thread_info_to_thread_handle (struct thread_info *tp)
 {
   remote_thread_info *priv = get_remote_thread_info (tp);
@@ -16507,7 +16506,7 @@ test_memory_tagging_functions ()
   config->support = PACKET_ENABLE;
   SELF_CHECK (remote.supports_memory_tagging () == true);
 
-  /* Setup testing.  */
+  /* Set up testing.  */
   gdb::char_vector packet;
   gdb::byte_vector tags, bv;
   std::string expected, reply;

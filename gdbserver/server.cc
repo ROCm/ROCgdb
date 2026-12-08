@@ -3412,7 +3412,7 @@ decode_v_run_arg (const char *ptr, size_t len)
 
   /* Buffer to decode the argument into.  The '+ 1' is for the null
      terminator we will add.  */
-  char *arg = (char *) xmalloc (len + 1);
+  gdb::unique_xmalloc_ptr<char> arg ((char *) xmalloc (len + 1));
 
   /* Decode the argument from the packet and add a null terminator.  We do
      this within a try block as invalid characters within the PTR buffer
@@ -3420,15 +3420,24 @@ decode_v_run_arg (const char *ptr, size_t len)
      returning nullptr in order to clean up some memory allocations.  */
   try
     {
-      hex2bin (ptr, (gdb_byte *) arg, len);
-      arg[len] = '\0';
+      size_t res = hex2bin (ptr, (gdb_byte *) arg.get (), len);
+
+      /* hex2bin can return early if it encounters a null character,
+	 but this will not happen in this case as LEN is based on a
+	 scan of the PTR buffer and will be capped at any null
+	 character within.  As such, as we already check for an even
+	 number of bytes above, we expect hex2bin to parse exactly LEN
+	 bytes.  */
+      gdb_assert (res == len);
+
+      arg.get ()[len] = '\0';
     }
   catch (const gdb_exception_error &exception)
     {
       return nullptr;
     }
 
-  return gdb::unique_xmalloc_ptr<char> (arg);
+  return arg;
 }
 
 /* Run a new program.  */
@@ -4058,7 +4067,7 @@ namespace selftests {
 static void
 test_memory_tagging_functions (void)
 {
-  /* Setup testing.  */
+  /* Set up testing.  */
   gdb::char_vector packet;
   gdb::byte_vector tags, bv;
   std::string expected;
@@ -4573,7 +4582,7 @@ captured_main (int argc, char *argv[])
 	error (_("No program to debug"));
 
       int n = argc - (next_arg - argv);
-      gdb::array_view<char * const> args_view (&next_arg[1], &next_arg[n]);
+      gdb::span<char * const> args_view (&next_arg[1], &next_arg[n]);
       program_args = construct_inferior_arguments (args_view, escape_args);
 
       /* Wait till we are at first instruction in program.  */
@@ -4744,17 +4753,20 @@ main (int argc, char *argv[])
 
 /* Process options coming from Z packets for a breakpoint.  PACKET is
    the packet buffer.  *PACKET is updated to point to the first char
-   after the last processed option.  */
+   after the last processed option.  Return true on success and false
+   if caller should report an error.  */
 
-static void
+static bool
 process_point_options (struct gdb_breakpoint *bp, const char **packet)
 {
   const char *dataptr = *packet;
   int persist;
 
-  /* Check if data has the correct format.  */
+  /* Return success if the next character is not semicolon; the semicolon
+     introduces optional conditional and/or bytecode expressions to
+     evaluate/execute.  */
   if (*dataptr != ';')
-    return;
+    return true;
 
   dataptr++;
 
@@ -4768,7 +4780,7 @@ process_point_options (struct gdb_breakpoint *bp, const char **packet)
 	  /* Conditional expression.  */
 	  threads_debug_printf ("Found breakpoint condition.");
 	  if (!add_breakpoint_condition (bp, &dataptr))
-	    dataptr = strchrnul (dataptr, ';');
+	    return false;
 	}
       else if (startswith (dataptr, "cmds:"))
 	{
@@ -4776,8 +4788,9 @@ process_point_options (struct gdb_breakpoint *bp, const char **packet)
 	  threads_debug_printf ("Found breakpoint commands %s.", dataptr);
 	  persist = (*dataptr == '1');
 	  dataptr += 2;
-	  if (add_breakpoint_commands (bp, &dataptr, persist))
-	    dataptr = strchrnul (dataptr, ';');
+	  if (!add_breakpoint_commands (bp, &dataptr, persist))
+	    return false;
+	  dataptr = strchrnul (dataptr, ';');
 	}
       else
 	{
@@ -4788,6 +4801,7 @@ process_point_options (struct gdb_breakpoint *bp, const char **packet)
 	}
     }
   *packet = dataptr;
+  return true;
 }
 
 /* Event loop callback that handles a serial event.  The first byte in
@@ -5058,7 +5072,13 @@ process_serial_event (void)
 		   instead.  */
 		clear_breakpoint_conditions_and_commands (bp);
 		const char *options = dataptr;
-		process_point_options (bp, &options);
+		if (!process_point_options (bp, &options))
+		  {
+		    /* Error: remove breakpoint and write error.  */
+		    delete_gdb_breakpoint (type, addr, kind);
+		    write_enn (cs.own_buf);
+		    break;
+		  }
 	      }
 	  }
 	else

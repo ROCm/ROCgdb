@@ -47,7 +47,8 @@ test_destroy ()
     SELF_CHECK (mem != nullptr);
   }
 
-  SELF_CHECK (msync (mem, sysconf (_SC_PAGESIZE), 0) == -1 && errno == ENOMEM);
+  SELF_CHECK (msync (mem, sysconf (_SC_PAGESIZE), MS_ASYNC) == -1
+	      && errno == ENOMEM);
 }
 
 /* Test that the memory can be released.  */
@@ -65,7 +66,8 @@ test_release ()
     SELF_CHECK (mem != nullptr);
   }
 
-  SELF_CHECK (msync (mem, sysconf (_SC_PAGESIZE), 0) == 0 || errno != ENOMEM);
+  SELF_CHECK (msync (mem, sysconf (_SC_PAGESIZE), MS_ASYNC) == 0
+	      || errno != ENOMEM);
 
   munmap (mem, sysconf (_SC_PAGESIZE));
 }

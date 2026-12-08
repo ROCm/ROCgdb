@@ -60,6 +60,7 @@ imply sha
 
 imply shcounterenw
 imply shgatpa
+imply shlcofideleg
 imply shtvala
 imply shvsatpa
 imply shvstvala
@@ -104,14 +105,17 @@ imply b
 imply zk
 imply zkn
 imply zks
+imply zbc
 imply zvbb
 imply zvkng
 imply zvknc
 imply zvkn
+imply zvknhb
 imply zvksg
 imply zvksc
 imply zvks
 
+imply sdext
 imply sdtrig
 
 imply smaia

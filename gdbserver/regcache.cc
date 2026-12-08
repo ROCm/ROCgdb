@@ -278,11 +278,11 @@ regcache::register_size (int regnum) const
   return ::register_size (tdesc, regnum);
 }
 
-static gdb::array_view<gdb_byte>
+static gdb::span<gdb_byte>
 register_data (const struct regcache *regcache, int n)
 {
   const gdb::reg &reg = find_register_by_number (regcache->tdesc, n);
-  return gdb::make_array_view (regcache->registers + reg.offset / 8,
+  return gdb::make_span (regcache->registers + reg.offset / 8,
 			       reg.size / 8);
 }
 
@@ -291,19 +291,19 @@ supply_register (struct regcache *regcache, int n, const void *vbuf)
 {
   const gdb::reg &reg = find_register_by_number (regcache->tdesc, n);
   const gdb_byte *buf = static_cast<const gdb_byte *> (vbuf);
-  return regcache->raw_supply (n, gdb::make_array_view (buf, reg.size / 8));
+  return regcache->raw_supply (n, gdb::make_span (buf, reg.size / 8));
 }
 
 /* See gdbsupport/common-regcache.h.  */
 
 void
-regcache::raw_supply (int n, gdb::array_view<const gdb_byte> src)
+regcache::raw_supply (int n, gdb::span<const gdb_byte> src)
 {
   auto dst = register_data (this, n);
 
   if (src.data () != nullptr)
     {
-      copy (src, dst);
+      gdb::copy (src, dst);
 #ifndef IN_PROCESS_AGENT
       set_register_status (n, REG_VALID);
 #endif
@@ -332,7 +332,7 @@ supply_register_zeroed (struct regcache *regcache, int n)
 void
 regcache::raw_supply_part_zeroed (int regnum, int offset, size_t size)
 {
-  auto dst = register_data (this, regnum).slice (offset, size);
+  auto dst = register_data (this, regnum).subspan (offset, size);
   memset (dst.data (), 0, dst.size ());
 #ifndef IN_PROCESS_AGENT
   set_register_status (regnum, REG_VALID);
@@ -384,16 +384,16 @@ collect_register (struct regcache *regcache, int n, void *vbuf)
 {
   const gdb::reg &reg = find_register_by_number (regcache->tdesc, n);
   gdb_byte *buf = static_cast<gdb_byte *> (vbuf);
-  regcache->raw_collect (n, gdb::make_array_view (buf, reg.size / 8));
+  regcache->raw_collect (n, gdb::make_span (buf, reg.size / 8));
 }
 
 /* See gdbsupport/common-regcache.h.  */
 
 void
-regcache::raw_collect (int n, gdb::array_view<gdb_byte> dst) const
+regcache::raw_collect (int n, gdb::span<gdb_byte> dst) const
 {
   auto src = register_data (this, n);
-  copy (src, dst);
+  gdb::copy (src, dst);
 }
 
 enum register_status
@@ -501,9 +501,9 @@ regcache::raw_compare (int regnum, const void *buf, int offset) const
 {
   gdb_assert (buf != NULL);
 
-  gdb::array_view<const gdb_byte> regbuf = register_data (this, regnum);
+  gdb::span<const gdb_byte> regbuf = register_data (this, regnum);
   gdb_assert (offset <= regbuf.size ());
-  regbuf = regbuf.slice (offset);
+  regbuf = regbuf.subspan (offset);
 
   return memcmp (buf, regbuf.data (), regbuf.size ()) == 0;
 }

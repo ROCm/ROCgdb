@@ -2998,6 +2998,7 @@ free_uploaded_tsvs (struct uploaded_tsv **utsvp)
   while (*utsvp)
     {
       next_one = (*utsvp)->next;
+      xfree (const_cast<char *> ((*utsvp)->name));
       xfree (*utsvp);
       *utsvp = next_one;
     }
@@ -3377,18 +3378,49 @@ Status line: '%s'\n"), p, line);
     }
 }
 
+/* Report a malformed uploaded trace-related definition.  KIND is a short
+   label such as "tsv" or "tracepoint"; LINE is the full text being
+   parsed.  */
+
+[[noreturn]] static void
+bad_trace_definition (const char *kind, const char *line)
+{
+  error (_("bad %s definition: %s"), kind, line);
+}
+
+/* If P points at SEP, return the character after it.  Otherwise throw
+   via bad_trace_definition.  P may be NULL (e.g. a failed strchr),
+   which is treated as a missing separator.  */
+
+static const char *
+trace_definition_require_char (const char *p, char sep, const char *kind,
+			       const char *line)
+{
+  if (p == nullptr || *p != sep)
+    bad_trace_definition (kind, line);
+  return p + 1;
+}
+
 void
 parse_tracepoint_status (const char *p, tracepoint *tp,
 			 struct uploaded_tp *utp)
 {
   ULONGEST uval;
+  const char *line = p;
+
+  auto require = [&] (const char *q, char sep = ':') -> const char *
+    {
+      return trace_definition_require_char (q, sep, "tracepoint status",
+					    line);
+    };
 
   p = unpack_varlen_hex (p, &uval);
   if (tp)
     tp->hit_count += uval;
   else
     utp->hit_count += uval;
-  p = unpack_varlen_hex (p + 1, &uval);
+  p = require (p);
+  p = unpack_varlen_hex (p, &uval);
   if (tp)
     tp->traceframe_usage += uval;
   else
@@ -3405,34 +3437,41 @@ parse_tracepoint_definition (const char *line, struct uploaded_tp **utpp)
   const char *p;
   char piece;
   ULONGEST num, addr, step, pass, orig_size, xlen, start;
-  int enabled, end;
+  int enabled;
   enum bptype type;
   const char *srctype;
-  char *buf;
   struct uploaded_tp *utp = NULL;
+
+  auto require = [&] (const char *q, char sep = ':') -> const char *
+    {
+      return trace_definition_require_char (q, sep, "tracepoint", line);
+    };
 
   p = line;
   /* Both tracepoint and action definitions start with the same number
      and address sequence.  */
   piece = *p++;
   p = unpack_varlen_hex (p, &num);
-  p++;  /* skip a colon */
+  p = require (p);
   p = unpack_varlen_hex (p, &addr);
-  p++;  /* skip a colon */
+  p = require (p);
   if (piece == 'T')
     {
       gdb::unique_xmalloc_ptr<char> cond;
 
+      if (*p != 'E' && *p != 'D')
+	bad_trace_definition ("tracepoint", line);
       enabled = (*p++ == 'E');
-      p++;  /* skip a colon */
+      p = require (p);
       p = unpack_varlen_hex (p, &step);
-      p++;  /* skip a colon */
+      p = require (p);
       p = unpack_varlen_hex (p, &pass);
       type = bp_tracepoint;
       /* Thumb through optional fields.  */
       while (*p == ':')
 	{
-	  p++;  /* skip a colon */
+	  /* Skip the colon the while loop checks for.  */
+	  p++;
 	  if (*p == 'F')
 	    {
 	      type = bp_fast_tracepoint;
@@ -3448,7 +3487,7 @@ parse_tracepoint_definition (const char *line, struct uploaded_tp **utpp)
 	    {
 	      p++;
 	      p = unpack_varlen_hex (p, &xlen);
-	      p++;  /* skip a comma */
+	      p = require (p, ',');
 	      cond = make_unique_xstrndup (p, 2 * xlen);
 	      p += 2 * xlen;
 	    }
@@ -3478,24 +3517,20 @@ parse_tracepoint_definition (const char *line, struct uploaded_tp **utpp)
       /* Parse a chunk of source form definition.  */
       utp = get_uploaded_tp (num, addr, utpp);
       srctype = p;
-      p = strchr (p, ':');
-      p++;  /* skip a colon */
+      p = require (strchr (p, ':'));
       p = unpack_varlen_hex (p, &start);
-      p++;  /* skip a colon */
+      p = require (p);
       p = unpack_varlen_hex (p, &xlen);
-      p++;  /* skip a colon */
+      p = require (p);
 
-      buf = (char *) alloca (strlen (line));
-
-      end = hex2bin (p, (gdb_byte *) buf, strlen (p) / 2);
-      buf[end] = '\0';
+      std::string decoded = hex2str (p);
 
       if (startswith (srctype, "at:"))
-	utp->at_string = make_unique_xstrdup (buf);
+	utp->at_string = make_unique_xstrdup (decoded.c_str ());
       else if (startswith (srctype, "cond:"))
-	utp->cond_string = make_unique_xstrdup (buf);
+	utp->cond_string = make_unique_xstrdup (decoded.c_str ());
       else if (startswith (srctype, "cmd:"))
-	utp->cmd_strings.emplace_back (xstrdup (buf));
+	utp->cmd_strings.emplace_back (xstrdup (decoded.c_str ()));
     }
   else if (piece == 'V')
     {
@@ -3518,27 +3553,26 @@ void
 parse_tsv_definition (const char *line, struct uploaded_tsv **utsvp)
 {
   const char *p;
-  char *buf;
   ULONGEST num, initval, builtin;
-  int end;
   struct uploaded_tsv *utsv = NULL;
 
-  buf = (char *) alloca (strlen (line));
+  auto require = [&] (const char *q, char sep = ':') -> const char *
+    {
+      return trace_definition_require_char (q, sep, "tsv", line);
+    };
 
   p = line;
   p = unpack_varlen_hex (p, &num);
-  p++; /* skip a colon */
+  p = require (p);
   p = unpack_varlen_hex (p, &initval);
-  p++; /* skip a colon */
+  p = require (p);
   p = unpack_varlen_hex (p, &builtin);
-  p++; /* skip a colon */
-  end = hex2bin (p, (gdb_byte *) buf, strlen (p) / 2);
-  buf[end] = '\0';
+  p = require (p);
 
   utsv = get_uploaded_tsv (num, utsvp);
   utsv->initial_value = initval;
   utsv->builtin = builtin;
-  utsv->name = xstrdup (buf);
+  utsv->name = xstrdup (hex2str (p).c_str ());
 }
 
 /* Given a line of text defining a static tracepoint marker, parse it
@@ -3553,21 +3587,22 @@ parse_static_tracepoint_marker_definition (const char *line, const char **pp,
   const char *p, *endp;
   ULONGEST addr;
 
+  auto require = [&] (const char *q, char sep = ':') -> const char *
+    {
+      return trace_definition_require_char (q, sep, "marker", line);
+    };
+
   p = line;
   p = unpack_varlen_hex (p, &addr);
-  p++;  /* skip a colon */
+  p = require (p);
 
   marker->gdbarch = current_inferior ()->arch ();
   marker->address = (CORE_ADDR) addr;
 
+  const char *id_start = p;
   endp = strchr (p, ':');
-  if (endp == NULL)
-    error (_("bad marker definition: %s"), line);
-
-  marker->str_id = hex2str (p, (endp - p) / 2);
-
-  p = endp;
-  p++; /* skip a colon */
+  p = require (endp);
+  marker->str_id = hex2str (id_start, (endp - id_start) / 2);
 
   /* This definition may be followed by another one, separated by a comma.  */
   int hex_len;

@@ -248,6 +248,13 @@
     { Bad_Opcode },
     { "vpmovssdb",	{ EXxmmqd, XM }, 0 },
   },
+  /* PREFIX_EVEX_0F3848_X86_64_L_2 */
+  {
+    { "top1p%XS", 	{ TMM, Ux, Vex, EXxEVexR }, 0 },
+    { Bad_Opcode },
+    { Bad_Opcode },
+    { "top1p%XD", 	{ TMM, UxEven, Vex, EXxEVexR }, 0 },
+  },
   /* PREFIX_EVEX_0F384A_X86_64_W_0_L_2 */
   {
     { Bad_Opcode },
@@ -280,17 +287,19 @@
     { VEX_W_TABLE (VEX_W_0F3853) },
     { "vp4dpws%XSds",	{ XM, Vex, Mxmm }, 0 },
   },
-  /* PREFIX_EVEX_0F385C_X86_64_W_0_L_2 */
+  /* PREFIX_EVEX_0F385C_X86_64_L_2 */
   {
     { Bad_Opcode },
-    { "top2bf16ps",	{ TMM, Ux, Vex }, 0 },
+    { "top2bf16p%XS",	{ TMM, Ux, Vex }, 0 },
+    { Bad_Opcode },
+    { "top2php%XS", 	{ TMM, Ux, Vex }, 0 },
   },
-  /* PREFIX_EVEX_0F385E_X86_64_W_0_L_2 */
+  /* PREFIX_EVEX_0F385E_X86_64_L_2 */
   {
-    { "top4buud",	{ TMM, Ux, Vex }, 0 },
-    { "top4bsud",	{ TMM, Ux, Vex }, 0 },
-    { "top4busd",	{ TMM, Ux, Vex }, 0 },
-    { "top4bssd",	{ TMM, Ux, Vex }, 0 },
+    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_0) },
+    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_1) },
+    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_2) },
+    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_3) },
   },
   /* PREFIX_EVEX_0F3868 */
   {
@@ -315,10 +324,10 @@
   },
   /* PREFIX_EVEX_0F3874 */
   {
-    { "vcvtbiasp%XH2bf8",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2bf8%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2bf8",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2bf8%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2bf8",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2bf8",	{ XM, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_0F389A */
   {
@@ -445,19 +454,31 @@
     { Bad_Opcode },
     { "tcvtrowps2phl",	{ XM, Rtmm, Ib }, 0 },
   },
-  /* PREFIX_EVEX_0F3A8D_X86_64_W_0_L_2 */
+  /* PREFIX_EVEX_0F3A8C_X86_64_L_2 */
   {
-    { "top4mxbf8ps",	{ TMM, Ux, Vex, Ib }, 0 },
-    { "top4mxhbf8ps",	{ TMM, Ux, Vex, Ib }, 0 },
-    { "top4mxhf8ps",	{ TMM, Ux, Vex, Ib }, 0 },
-    { "top4mxbhf8ps",	{ TMM, Ux, Vex, Ib }, 0 },
+    { Bad_Opcode },
+    { "top8fmxbf4p%XS",	{ TMM, EXx, Vex, Ib }, 0 },
   },
-  /* PREFIX_EVEX_0F3A8F_X86_64_W_0_L_2 */
+  /* PREFIX_EVEX_0F3A8D_X86_64_L_2 */
   {
-    { Bad_Opcode },
-    { Bad_Opcode },
-    { Bad_Opcode },
-    { "top4mxbssps",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxbf8p%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxhbf8p%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxhf8p%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxbhf8p%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+  },
+  /* PREFIX_EVEX_0F3A8E_X86_64_L_2 */
+  {
+    { "top8fmxnuup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top8fmxnsup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top8fmxnusp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top8fmxnssp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+  },
+  /* PREFIX_EVEX_0F3A8F_X86_64_L_2 */
+  {
+    { "top4mxbuup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxbsup%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxbusp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
+    { "top4mxbssp%XS",	{ TMM, Ux, Vex, Ib }, 0 },
   },
   /* PREFIX_EVEX_0F3AC2 */
   {
@@ -506,19 +527,33 @@
     { Bad_Opcode },
     { "vmovs%XH", { EXwS, VexScalarR, XMScalar }, 0 },
   },
+  /* PREFIX_EVEX_MAP5_16_W_1 */
+  {
+    { Bad_Opcode },
+    { "vcvtbf162uf8%XY",	{ XMxmmq, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2bf162uf8",	{ XM, Vex, EXxh }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_17_W_1 */
+  {
+    { Bad_Opcode },
+    { "vcvtbf162uf8s%XY",	{ XMxmmq, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2bf162uf8s",	{ XM, Vex, EXxh }, 0 },
+  },
   /* PREFIX_EVEX_MAP5_18 */
   {
-    { "vcvtbiasp%XH2hf8",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2hf8%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2hf8",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2hf8%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2hf8",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2hf8",	{ XM, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_MAP5_1B */
   {
-    { "vcvtbiasp%XH2hf8s",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2hf8s%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2hf8s",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2hf8s%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2hf8s",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2hf8s",	{ XM, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_MAP5_1D */
   {
@@ -532,6 +567,13 @@
     { Bad_Opcode },
     { Bad_Opcode },
     { "vcvthf82p%XH",	{ XM, EXxmmq }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_1F */
+  {
+    { Bad_Opcode },
+    { Bad_Opcode },
+    { Bad_Opcode },
+    { "vcvt%HB82bf16",	{ XM, EXxmmq }, 0 },
   },
   /* PREFIX_EVEX_MAP5_2A */
   {
@@ -558,6 +600,53 @@
     { "vcomisY%XH",	{ XMScalar, EXw, EXxEVexS }, 0 },
     { "vcomxs%XH",	{ XMScalar, EXw, EXxEVexS }, 0 },
     { "vcomis%XB",	{ XMScalar, EXw, EXxEVexS }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_36 */
+  {
+    { "vcvt%HB82ps",	{ XM, EXxmmqd }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_37 */
+  {
+    { VEX_W_TABLE (EVEX_W_MAP5_37_P_0) },
+    { Bad_Opcode },
+    { "vcvt%HB62hf8",	{ XM, Ux }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_38_W_0 */
+  {
+    { "vcvtbiasps2hf8",	{ XMM, Vex, EXx }, 0 },
+    { "vcvtps2hf8%XZ",	{ XMM, EXx }, 0 },
+    { "vcvtrops2hf8%XZ",	{ XMM, EXx }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_39_W_0 */
+  {
+    { "vcvtbiasps2bf8",	{ XMM, Vex, EXx }, 0 },
+    { "vcvtps2bf8%XZ",	{ XMM, EXx }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_3A_W_0 */
+  {
+    { "vcvtbiasps2hf8s",	{ XMM, Vex, EXx }, 0 },
+    { "vcvtps2hf8s%XZ",	{ XMM, EXx }, 0 },
+    { "vcvtrops2hf8s%XZ",	{ XMM, EXx }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_3B_W_0 */
+  {
+    { "vcvtbiasps2bf8s",	{ XMM, Vex, EXx }, 0 },
+    { "vcvtps2bf8s%XZ",	{ XMM, EXx }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_3C_W_0 */
+  {
+    { Bad_Opcode },
+    { "vcvthf82hf6s",	{ Ux, XM }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_3D */
+  {
+    { Bad_Opcode },
+    { "vcvt%HB82bf4s",	{ EXxmmq, XM }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_3E_W_1 */
+  {
+    { Bad_Opcode },
+    { "vcvtbf82bf6s",	{ Ux, XM }, 0 },
   },
   /* PREFIX_EVEX_MAP5_51 */
   {
@@ -669,59 +758,33 @@
     { Bad_Opcode },
     { "vmovrs%BW",	{ XM, Mx }, 0 },
   },
-  /* PREFIX_EVEX_MAP5_36 */
-  {
-    { "vcvt%HB82ps",	{ XM, EXxmmqd }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_37 */
-  {
-    { VEX_W_TABLE (EVEX_W_MAP5_37_P_0) },
-    { Bad_Opcode },
-    { "vcvt%HB62hf8",	{ XM, Ux }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_38_W_0 */
-  {
-    { "vcvtbiasps2hf8",	{ XMM, Vex, EXx }, 0 },
-    { "vcvtps2hf8%XZ",	{ XMM, EXx }, 0 },
-    { "vcvtrops2hf8%XZ",	{ XMM, EXx }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_39_W_0 */
-  {
-    { "vcvtbiasps2bf8",	{ XMM, Vex, EXx }, 0 },
-    { "vcvtps2bf8%XZ",	{ XMM, EXx }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_3A_W_0 */
-  {
-    { "vcvtbiasps2hf8s",	{ XMM, Vex, EXx }, 0 },
-    { "vcvtps2hf8s%XZ",	{ XMM, EXx }, 0 },
-    { "vcvtrops2hf8s%XZ",	{ XMM, EXx }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_3B_W_0 */
-  {
-    { "vcvtbiasps2bf8s",	{ XMM, Vex, EXx }, 0 },
-    { "vcvtps2bf8s%XZ",	{ XMM, EXx }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_3C_W_0 */
-  {
-    { Bad_Opcode },
-    { "vcvthf82hf6s",	{ XM, Ux }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_3D */
-  {
-    { Bad_Opcode },
-    { "vcvt%HB82bf4s",	{ EXxmmq, XM }, 0 },
-  },
-  /* PREFIX_EVEX_MAP5_3E_W_1 */
-  {
-    { Bad_Opcode },
-    { "vcvtbf82bf6s",	{ XM, Ux }, 0 },
-  },
   /* PREFIX_EVEX_MAP5_74 */
   {
-    { "vcvtbiasp%XH2bf8s",	{ XMxmmq, Vex, EXxh }, 0 },
-    { "vcvtp%XH2bf8s%XY",	{ XMxmmq, EXxh }, 0 },
+    { "vcvtbias%HF2bf8s",	{ XMxmmq, Vex, EXxh }, 0 },
+    { "vcvt%HF2bf8s%XY",	{ XMxmmq, EXxh }, 0 },
     { Bad_Opcode },
-    { "vcvt2p%XH2bf8s",	{ XM, Vex, EXxh }, 0 },
+    { "vcvt2%HF2bf8s",	{ XM, Vex, EXxh }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_75 */
+  {
+    { Bad_Opcode },
+    { "vcvt%HF2uns%XZ",	{ XMM, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2%HF2uns",	{ XMxmmq, Vex, EXxh }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_76 */
+  {
+    { "vcvtbias%HF2bf4s",	{ XMM, Vex, EXxh }, 0 },
+    { "vcvt%HF2bf4s%XZ",	{ XMM, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2%HF2bf4s",	{ XMxmmq, Vex, EXxh }, 0 },
+  },
+  /* PREFIX_EVEX_MAP5_77 */
+  {
+    { Bad_Opcode },
+    { "vcvt%HF2sns%XZ",	{ XMM, EXxh }, 0 },
+    { Bad_Opcode },
+    { "vcvt2%HF2sns",	{ XMxmmq, Vex, EXxh }, 0 },
   },
   /* PREFIX_EVEX_MAP5_78 */
   {

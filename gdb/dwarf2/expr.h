@@ -39,7 +39,7 @@ struct dwarf2_per_objfile;
    expected struct value representation of the evaluation result.  The
    ADDR_INFO property can be specified to override the range of memory
    addresses with the passed in buffer.  */
-value *dwarf2_evaluate (gdb::array_view<const gdb_byte> expr, bool as_lval,
+value *dwarf2_evaluate (gdb::span<const gdb_byte> expr, bool as_lval,
 			dwarf2_per_objfile *per_objfile,
 			dwarf2_per_cu *per_cu,
 			const frame_info_ptr &frame, int addr_size,
@@ -61,26 +61,26 @@ void dwarf_expr_require_composition (const gdb_byte *, const gdb_byte *,
 
 /* If BLOCK contains DW_FORM_block* with single DW_OP_reg* return the
    DWARF register number.  Otherwise return -1.  */
-int dwarf_block_to_dwarf_reg (gdb::array_view<const gdb_byte> block);
+int dwarf_block_to_dwarf_reg (gdb::span<const gdb_byte> block);
 
 /* If BLOCK contains DW_FORM_block* with just DW_OP_breg*(0) and
    DW_OP_deref* return the DWARF register number.  Otherwise return -1.
    DEREF_SIZE_RETURN contains -1 for DW_OP_deref; otherwise it contains the
    size from DW_OP_deref_size.  */
-int dwarf_block_to_dwarf_reg_deref (gdb::array_view<const gdb_byte> block,
+int dwarf_block_to_dwarf_reg_deref (gdb::span<const gdb_byte> block,
 				    CORE_ADDR *deref_size_return);
 
 /* If BLOCK contains DW_FORM_block* with single DW_OP_fbreg(X) fill in
    FB_OFFSET_RETURN with the X offset and return true.  Otherwise return
    false.  */
-bool dwarf_block_to_fb_offset (gdb::array_view<const gdb_byte> block,
+bool dwarf_block_to_fb_offset (gdb::span<const gdb_byte> block,
 			       CORE_ADDR *fb_offset_return);
 
 /* If BLOCK contains DW_FORM_block* with single DW_OP_bregSP(X) fill in
    SP_OFFSET_RETURN with the X offset and return true.  Otherwise return
    false.  The matched SP register number depends on GDBARCH.  */
 bool dwarf_block_to_sp_offset (struct gdbarch *gdbarch,
-			       gdb::array_view<const gdb_byte> block,
+			       gdb::span<const gdb_byte> block,
 			       CORE_ADDR *sp_offset_return);
 
 /* Wrappers around the leb128 reader routines to simplify them for our

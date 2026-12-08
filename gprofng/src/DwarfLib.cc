@@ -32,6 +32,7 @@
 #include "Symbol.h"
 
 #define NO_STMT_LIST ((uint64_t) -1)
+#define NO_BASE ((uint64_t) -1)
 #define CASE_S(x)   case x: s = (char *) #x; break
 
 static char *
@@ -745,6 +746,7 @@ Dwr_Tag::dump ()
 	case DW_FORM_line_strp:
 	case DW_FORM_GNU_strp_alt:
 	case DW_FORM_strp_sup:
+	case DW_FORM_strx:
 	case DW_FORM_strx1:
 	case DW_FORM_strx2:
 	case DW_FORM_strx3:
@@ -1545,6 +1547,9 @@ DwrCU::DwrCU (Dwarf *_dwarf)
   rng_list = NULL;
   rng_list_inited = false;
   base_address = 0;
+  str_offsets_base = NO_BASE;
+  addr_base = NO_BASE;
+  rnglists_base = NO_BASE;
   symbols = NULL;
   symbols_sorted_by_name = NULL;
   cu_offset = dwarf->debug_infoSec->offset;
@@ -1718,6 +1723,11 @@ DwrCU::set_die (Dwarf_Die die)
   dwrTag.hasChild = abbTbl->hasChild;
   dwrTag.firstAttribute = abbTbl->firstAtForm;
   dwrTag.lastAttribute = abbTbl->lastAtForm;
+  // Indexed forms (DW_FORM_strx*, DW_FORM_addrx*) hold an index that can only be
+  // resolved once DW_AT_str_offsets_base / DW_AT_addr_base are known. Clang emits
+  // them AFTER the attributes that use them, so resolve after the whole DIE is read.
+  struct { int k; int form; } pend[64];
+  int npend = 0;
   for (int k = abbTbl->firstAtForm; k < abbTbl->lastAtForm; k++)
     {
       Dwr_Attr *atf = abbrevAtForm->get (k);
@@ -1828,23 +1838,18 @@ DwrCU::set_die (Dwarf_Die die)
 	  break;
 	case DW_FORM_strx:
 	  atf->u.offset = debug_infoSec->GetULEB128 ();
-	  atf->u.str = get_string (dwarf->debug_strSec, atf->u.offset);
 	  break;
 	case DW_FORM_strx1:
 	  atf->u.offset = debug_infoSec->Get_8 ();
-	  atf->u.str = get_string (dwarf->debug_strSec, atf->u.offset);
 	  break;
 	case DW_FORM_strx2:
 	  atf->u.offset = debug_infoSec->Get_16 ();
-	  atf->u.str = get_string (dwarf->debug_strSec, atf->u.offset);
 	  break;
 	case DW_FORM_strx3:
 	  atf->u.offset = debug_infoSec->Get_24 ();
-	  atf->u.str = get_string (dwarf->debug_strSec, atf->u.offset);
 	  break;
 	case DW_FORM_strx4:
 	  atf->u.offset = debug_infoSec->Get_32 ();
-	  atf->u.str = get_string (dwarf->debug_strSec, atf->u.offset);
 	  break;
 	case DW_FORM_addrx1:
 	  atf->u.offset = debug_infoSec->Get_8 ();
@@ -1883,6 +1888,65 @@ DwrCU::set_die (Dwarf_Die die)
 	  }
 	  atf->u.str = NULL;
 	  atf->len = 0;
+	  break;
+	}
+      switch (atf->at_name)
+	{
+	case DW_AT_str_offsets_base:
+	  str_offsets_base = atf->u.offset;
+	  break;
+	case DW_AT_addr_base:
+	  addr_base = atf->u.offset;
+	  break;
+	case DW_AT_rnglists_base:
+	  rnglists_base = atf->u.offset;
+	  break;
+	}
+      switch (at_form)
+	{
+	case DW_FORM_strx:
+	case DW_FORM_strx1:
+	case DW_FORM_strx2:
+	case DW_FORM_strx3:
+	case DW_FORM_strx4:
+	case DW_FORM_addrx:
+	case DW_FORM_addrx1:
+	case DW_FORM_addrx2:
+	case DW_FORM_addrx3:
+	case DW_FORM_addrx4:
+	case DW_FORM_rnglistx:
+	  if (npend < (int) (sizeof (pend) / sizeof (pend[0])))
+	    {
+	      pend[npend].k = k;
+	      pend[npend].form = at_form;
+	      npend++;
+	    }
+	  else
+	    atf->u.offset = 0;  // too many indexed attributes: leave unresolved
+	  break;
+	}
+    }
+  for (int i = 0; i < npend; i++)
+    {
+      Dwr_Attr *atf = abbrevAtForm->get (pend[i].k);
+      switch (pend[i].form)
+	{
+	case DW_FORM_strx:
+	case DW_FORM_strx1:
+	case DW_FORM_strx2:
+	case DW_FORM_strx3:
+	case DW_FORM_strx4:
+	  atf->u.str = get_indexed_string (atf->u.offset);  // u.offset is the index
+	  break;
+	case DW_FORM_rnglistx:
+	  // The index selects an entry of the offsets table; the range
+	  // list lives at rnglists_base + offsets[index].  If it cannot
+	  // be resolved leave u.offset unchanged so that get_ranges ()
+	  // fails gracefully with a diagnostic.
+	  atf->u.offset = get_rnglist_offset (atf->u.offset);
+	  break;
+	default:  // DW_FORM_addrx*
+	  atf->u.offset = get_indexed_addr (atf->u.offset);
 	  break;
 	}
     }
@@ -2027,6 +2091,24 @@ DwrCU::get_ranges ()
 	  int ind = rng_list->ranges->bisearch (0, -1, &offset, cmp_ExtRange);
 	  if (ind == -1)
 	    {
+	      // A list whose first entry is DW_RLE_base_address /
+	      // DW_RLE_base_addressx has no ExtRange at the list start
+	      // offset, so the exact search fails: use a lower-bound
+	      // search for the first entry whose offset is >= the list
+	      // start.  The entries are in increasing offset order.
+	      long lo = 0, hi = VecSize (rng_list->ranges), mid;
+	      for (mid = (lo + hi) / 2; lo < hi; mid = (lo + hi) / 2)
+		{
+		  ExtRange *er = rng_list->ranges->get (mid);
+		  if (er->offset < offset)
+		    lo = mid + 1;
+		  else
+		    hi = mid;
+		}
+	      ind = lo;
+	    }
+	  if (ind == (long) VecSize (rng_list->ranges))
+	    {
 	      Dprintf (1, "Cannot find rnglist. DW_AT_ranges=0x%llx\n",
 		       (long long) offset);
 	      return NULL;
@@ -2035,6 +2117,32 @@ DwrCU::get_ranges ()
 	  for (long i = ind, sz = VecSize (rng_list->ranges); i < sz; i++)
 	    {
 	      ExtRange *r = rng_list->ranges->get (i);
+	      if (r->type != 0)
+		{
+		  // Operands are indexes into .debug_addr, resolved
+		  // against the CU's DW_AT_addr_base; an index that
+		  // cannot be resolved yields 0 and the entry is
+		  // skipped.  base_address is NOT added for these.
+		  uint64_t low, high;
+		  if (r->type == DW_RLE_offset_pair)
+		    {
+		      uint64_t base = get_indexed_addr (r->base_idx);
+		      if (base == 0)
+			continue;
+		      low = base + r->low;
+		      high = base + r->high;
+		    }
+		  else
+		    {
+		      low = get_indexed_addr (r->low);
+		      if (low == 0)
+			continue;
+		      high = (r->type == DW_RLE_startx_length)
+			? low + r->high : get_indexed_addr (r->high);
+		    }
+		  ranges->append (new Range (low, high));
+		  continue;
+		}
 	      if (r->high == 0)
 		break;
 	      ranges->append (new Range (r->low + base_address,
@@ -2092,16 +2200,30 @@ DwrCU::set_source (Function *func)
   int lineno = (int) Dwarf_data (DW_AT_decl_line);
   func->setLineFirst (lineno);
 
-  int fileno = (int) Dwarf_data (DW_AT_decl_file);
-  func->setDefSrc (get_source (fileno));
+  func->setDefSrc (get_decl_source ());
 }
 
 SourceFile *
 DwrCU::get_source (int fileno)
 {
-  if (fileno > 0 && fileno < VecSize (srcFiles))
+  // File numbers start at 1 in the line number programs before DWARF 5, and
+  // 0 means "no file".  In DWARF 5 they start at 0 and entry 0 is the
+  // primary source file; Clang uses DW_AT_decl_file 0 for entities declared
+  // in it.
+  int first = (dwrLineReg && dwrLineReg->get_version () >= 5) ? 0 : 1;
+  if (fileno >= first && fileno < VecSize (srcFiles))
     return srcFiles->get (fileno);
   return NULL;
+}
+
+// The source file named by DW_AT_decl_file of the current DIE, or NULL if
+// the DIE has none (so that callers can look at the declaration instead).
+SourceFile *
+DwrCU::get_decl_source ()
+{
+  if (dwrTag.get_attr (DW_AT_decl_file) == NULL)
+    return NULL;
+  return get_source ((int) Dwarf_data (DW_AT_decl_file));
 }
 
 void
@@ -2110,7 +2232,7 @@ DwrCU::inherit_prop (int64_t offset, source_t *src)
   if (src->lineno == 0)
     src->lineno = (int) Dwarf_data (DW_AT_decl_line);
   if (src->sf == NULL)
-    src->sf = get_source ((int) Dwarf_data (DW_AT_decl_file));
+    src->sf = get_decl_source ();
 
   int64_t old_offset = dwrTag.offset;
   if (set_die (offset) == DW_DLV_OK)
@@ -2118,7 +2240,7 @@ DwrCU::inherit_prop (int64_t offset, source_t *src)
       if (src->lineno == 0)
 	src->lineno = (int) Dwarf_data (DW_AT_decl_line);
       if (src->sf == NULL)
-	src->sf = get_source ((int) Dwarf_data (DW_AT_decl_file));
+	src->sf = get_decl_source ();
 
       Dwr_Attr *dwrAttr = dwrTag.get_attr (DW_AT_specification);
       if (dwrAttr)
@@ -2175,7 +2297,7 @@ DwrCU::find_declaration (int64_t offset, source_t *src)
       if (src->lineno == 0)
 	src->lineno = (int) Dwarf_data (DW_AT_decl_line);
       if (src->sf == NULL)
-	src->sf = get_source ((int) Dwarf_data (DW_AT_decl_file));
+	src->sf = get_decl_source ();
 
       sym = Symbol::get_symbol (symbols_sorted_by_name, get_linkage_name ());
       if (sym && sym->func == NULL)
@@ -2204,6 +2326,62 @@ DwrCU::Dwarf_string (Dwarf_Half attr)
   return dwrAttr ? dwrAttr->u.str : NULL;
 }
 
+// DW_FORM_strx*: index into .debug_str_offsets (relative to DW_AT_str_offsets_base),
+// whose entry is an offset into .debug_str. Returns NULL if it cannot be resolved.
+char *
+DwrCU::get_indexed_string (uint64_t index)
+{
+  DwrSec *sec = dwarf->debug_str_offsetsSec;
+  if (sec == NULL || str_offsets_base == NO_BASE)
+    return NULL;
+  unsigned sz = debug_infoSec->fmt64 ? 8 : 4;
+  uint64_t pos = str_offsets_base + index * sz;
+  if (index > sec->sizeSec || pos + sz > sec->sizeSec)
+    return NULL;
+  sec->offset = pos;
+  uint64_t off = (sz == 8) ? sec->Get_64 () : sec->Get_32 ();
+  return get_string (dwarf->debug_strSec, off);
+}
+
+// DW_FORM_addrx*: index into .debug_addr (relative to DW_AT_addr_base).
+// Returns 0 if it cannot be resolved.
+uint64_t
+DwrCU::get_indexed_addr (uint64_t index)
+{
+  DwrSec *sec = dwarf->debug_addrSec;
+  if (sec == NULL || addr_base == NO_BASE || (address_size != 4 && address_size != 8))
+    return 0;
+  uint64_t pos = addr_base + index * address_size;
+  if (index > sec->sizeSec || pos + address_size > sec->sizeSec)
+    return 0;
+  sec->offset = pos;
+  return (address_size == 4) ? sec->Get_32 () : sec->Get_64 ();
+}
+
+// DW_FORM_rnglistx: index into the offsets table of the matching
+// .debug_rnglists contribution.  Returns the section offset of the range
+// list, or the raw index (so that get_ranges () reports it as
+// unresolvable) when DW_AT_rnglists_base is missing or the index is out
+// of range.
+uint64_t
+DwrCU::get_rnglist_offset (uint64_t index)
+{
+  if (rnglists_base == NO_BASE)
+    return index;
+  Vector <Dwr_rng_entry *> *rng_entrys = dwarf->get_debug_rnglists ();
+  for (long i = 0; i < VecSize (rng_entrys); i++)
+    {
+      Dwr_rng_entry *rng = rng_entrys->get (i);
+      if (rng->table_offset == rnglists_base)
+	{
+	  if (index >= (uint64_t) VecSize (rng->entry_offsets))
+	    return index;
+	  return rnglists_base + rng->entry_offsets->get (index);
+	}
+    }
+  return index;
+}
+
 uint64_t
 DwrCU::get_high_pc (uint64_t low_pc)
 {
@@ -2212,6 +2390,11 @@ DwrCU::get_high_pc (uint64_t low_pc)
     switch (dwrAttr->at_form)
       {
       case DW_FORM_addr:
+      case DW_FORM_addrx:
+      case DW_FORM_addrx1:
+      case DW_FORM_addrx2:
+      case DW_FORM_addrx3:
+      case DW_FORM_addrx4:
 	return dwrAttr->u.offset;
       default:
 	return dwrAttr->u.offset + low_pc;
@@ -2227,7 +2410,12 @@ DwrCU::Dwarf_addr (Dwarf_Half attr)
     switch (dwrAttr->at_form)
       {
       case DW_FORM_addr:
-	return dwrAttr->u.offset;
+      case DW_FORM_addrx:
+      case DW_FORM_addrx1:
+      case DW_FORM_addrx2:
+      case DW_FORM_addrx3:
+      case DW_FORM_addrx4:
+	return dwrAttr->u.offset;  // addrx*: already resolved by set_die
       }
   return 0;
 }
@@ -2505,11 +2693,14 @@ DwrInlinedSubr::dump ()
 Dwr_rng_entry::Dwr_rng_entry ()
 {
   ranges = new Vector <ExtRange *>();
+  entry_offsets = new Vector <uint64_t>();
+  table_offset = 0;
 }
 
 Dwr_rng_entry::~Dwr_rng_entry ()
 {
   delete ranges;
+  delete entry_offsets;
 }
 
 void

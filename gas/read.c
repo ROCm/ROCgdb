@@ -1866,7 +1866,11 @@ s_comm_internal (int param,
 	     name, (long) size, (long) temp);
 
   if (comm_parse_extra != NULL)
-    symbolP = (*comm_parse_extra) (param, symbolP, size);
+    {
+      symbolP = (*comm_parse_extra) (param, symbolP, size);
+      if (symbolP == NULL)
+	goto out;
+    }
   else
     {
       S_SET_VALUE (symbolP, size);

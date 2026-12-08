@@ -129,11 +129,6 @@ COMPILE = $(ECHO_CXX) $(COMPILE.pre) $(INTERNAL_CFLAGS) $(CXXFLAGS) \
 
 YACC = @YACC@
 
-# This is used to rebuild ada-lex-gen.c from ada-lex.l.  If the program
-# is not defined, but ada-lex-gen.c is present, compilation will continue,
-# possibly with a warning.
-FLEX = flex
-
 YLWRAP = $(srcdir)/../ylwrap
 
 # where to find makeinfo, preferably one designed for texinfo-2
@@ -157,6 +152,59 @@ CC_LD = $(LIBTOOL) $(SILENT_FLAG) --mode=link $(CXX) $(CXX_DIALECT)
 # routines in libiberty.
 INCLUDE_DIR = $(srcdir)/../include
 INCLUDE_CFLAGS = -I$(INCLUDE_DIR)
+
+# GDB uses GNU libiberty and Gnulib.  Both are part portability, part utility
+# libraries.  Both are maintained externally, and we have in-repo copies.
+#
+# Libiberty is a "decommissioned GNU package".  OTOH, libiberty is maintained
+# as part of GCC, and so at least the parts that GCC relies on are maintained.
+# For functionality provided by both Gnulib and libiberty, we prefer the
+# Gnulib one because it's actively maintained as a whole.
+#
+# While for Gnulib we have a means to selectively import only the part that we
+# want (gnulib/update-gnulib.sh), libiberty is imported as a whole.
+# Consequently we can end up with conflicting files, making inclusion
+# order the determining factor for which one we use.  So reflecting the
+# preference mentioned above, we include Gnulib before libiberty.
+#
+# As a running example, consider fnmatch.
+#
+# On a macOS system:
+# - libiberty provides:
+#   - include/fnmatch.h
+#   - build/libiberty/fnmatch.o containing a definition for fnmatch
+# - Gnulib provides:
+#   - build/gnulib/import/fnmatch.h, mapping fnmatch to rpl_fnmatch
+#   - build/gnulib/import/fnmatch.o containing a definition for rpl_fnmatch
+# Depending on which fnmatch.h gets picked, GDB gets either the libiberty or
+# the Gnulib version.  Note that in this case at least, linking order doesn't
+# matter.  Also note that even when GDB uses Gnulib's fnmatch, other
+# components may still use libiberty's.
+#
+# For contrast, let's also consider fnmatch on a Linux system with glibc:
+# - libiberty provides:
+#   - include/fnmatch.h
+#   - build/libiberty/fnmatch.o containing no definitions
+# - Gnulib provides nothing fnmatch related
+# In this case, the fnmatch.h from libiberty is used, but at link time glibc's
+# version is used, which is not ideal.
+#
+# So while enforcing inclusion order works, IWBN to have a better solution.
+#
+# Some alternatives avoiding libiberty's fnmatch are:
+# - selective importing of libiberty, like we have for Gnulib.
+# - updating the external libiberty (maintained in GCC) to drop fnmatch.  The
+#   first step for this would be for GCC to stop using libiberty's fnmatch,
+#   which was once proposed as part of an effort to start using Gnulib in
+#   GCC [1], but this effort stalled.
+#   [1] https://gcc.gnu.org/wiki/replacelibibertywithgnulib
+# Both of these would have to take into consideration other in-repo components
+# using libiberty.
+#
+# We could also update the external libiberty to include a more modern copy of
+# fnmatch.  But the question is whether it's a good use of effort to maintain a
+# decommissioned library if a better alternative is already available.
+GNULIB_LIBIBERTY_CFLAGS = $(INCGNU) $(INCLUDE_CFLAGS)
 
 # Where is the "-liberty" library?  Typically in ../libiberty.
 LIBIBERTY = ../libiberty/libiberty.a
@@ -454,7 +502,6 @@ SELFTESTS_SRCS = \
 	disasm-selftests.c \
 	gdbarch-selftests.c \
 	selftest-arch.c \
-	unittests/array-view-selftests.c \
 	unittests/child-path-selftests.c \
 	unittests/cli-utils-selftests.c \
 	unittests/command-def-selftests.c \
@@ -492,6 +539,7 @@ SELFTESTS_SRCS = \
 	unittests/scoped_mmap-selftests.c \
 	unittests/scoped_restore-selftests.c \
 	unittests/search-memory-selftests.c \
+	unittests/span-selftests.c \
 	unittests/style-selftests.c \
 	unittests/tracepoint-selftests.c \
 	unittests/tui-selftests.c \
@@ -637,13 +685,12 @@ INTERNAL_CFLAGS = \
 	$(GDB_CFLAGS) \
 	$(OPCODES_CFLAGS) \
 	$(BFD_CFLAGS) \
-	$(INCLUDE_CFLAGS) \
+	$(GNULIB_LIBIBERTY_CFLAGS) \
 	$(READLINE_CFLAGS) \
 	$(ZLIBINC) \
 	$(ZSTD_CFLAGS) \
 	$(LIBDECNUMBER_CFLAGS) \
 	$(INTL_CFLAGS) \
-	$(INCGNU) \
 	$(INCSUPPORT) \
 	$(LIBBACKTRACE_INC) \
 	$(ENABLE_CFLAGS) \
@@ -1485,7 +1532,6 @@ HFILES_NO_SRCDIR = \
 	gdb_proc_service.h \
 	gdbthread.h \
 	gdbtypes.h \
-	gdb_vfork.h \
 	gdb_wchar.h \
 	glibc-tdep.h \
 	gmp-utils.h \
@@ -2081,7 +2127,6 @@ REQUIRED_SUBDIRS = doc | testsuite | data-directory
 # Parser intermediate files.
 YYFILES = \
 	ada-exp-parser-gen.c \
-	ada-lex-gen.c \
 	c-exp-parser-gen.c \
 	cp-name-parser-gen.c \
 	d-exp-parser-gen.c \
@@ -2090,11 +2135,9 @@ YYFILES = \
 	m2-exp-parser-gen.c \
 	p-exp-parser-gen.c
 
-# ada-lex-gen.c is included by another file, so it shouldn't wind up as
-# a .o itself.
-YYOBJ = $(filter-out ada-lex-gen.o,$(patsubst %.c,%.o,$(YYFILES)))
+YYOBJ = $(patsubst %.c,%.o,$(YYFILES))
 
-# The headers bison/byacc and flex generate alongside the files above.
+# The headers bison/byacc generate alongside the files above.
 YYHFILES = $(patsubst %-gen.c,%-gen.h,$(YYFILES))
 
 # Files that used to be generated in the build directory (for builds from git
@@ -2113,7 +2156,6 @@ DISTSTUFF = $(YYFILES) $(YYHFILES)
 
 # All generated files which can be included by another file.
 generated_files = \
-	ada-lex-gen.c \
 	config.h \
 	jit-reader.h \
 	$(YYHFILES) \
@@ -2736,7 +2778,7 @@ po/$(PACKAGE).pot: force
 
 
 #
-# YACC/LEX dependencies
+# YACC dependencies
 #
 # LANG-exp-parser-gen.c is generated in objdir from LANG-exp-parser.y if
 # it doesn't exist in srcdir, then compiled in objdir to
@@ -2747,23 +2789,21 @@ po/$(PACKAGE).pot: force
 # Strictly speaking c-exp-parser-gen.c should therefore depend on
 # Makefile.in, but that was a pretty big annoyance.
 
-# Cancel make's built-in rules for producing a .c file from a .y or .l
+# Cancel make's built-in rules for producing a .c file from a .y
 # file, to avoid them producing a <build>/foo-exp.c file from
 # <source>/foo-exp.y, when we also have a hand-written <source>/foo-exp.c
 # file.
 %.c: %.y
-%.c: %.l
 
 # Post-process a file produced by a parser generator, see the script
 # for details.
 POST_PROCESS_PARSER_OUTPUT_SH = $(srcdir)/post-process-parser-output.sh
 POST_PROCESS_PARSER_OUTPUT = $(SHELL) $(POST_PROCESS_PARSER_OUTPUT_SH)
 
-# The prefix to give to the symbols each parser or lexer generator
+# The prefix to give to the symbols each parser generator
 # produces, so that they can coexist in the same program.  There is no
 # rule tying it to the file name, so spell it out for each one.
 YY_PREFIX_ada-exp-parser = ada_yy
-YY_PREFIX_ada-lex = ada_yy
 YY_PREFIX_c-exp-parser = c_yy
 YY_PREFIX_cp-name-parser = cpname_yy
 YY_PREFIX_d-exp-parser = d_yy
@@ -2778,18 +2818,9 @@ YY_PREFIX_p-exp-parser = pascal_yy
 		y.tab.h $*-gen.h.tmp -- \
 		$(YACC) $(YFLAGS) -p $(YY_PREFIX_$*) -t -d \
 			|| (rm -f $*-gen.c.tmp $*-gen.h.tmp; false)
-	@$(POST_PROCESS_PARSER_OUTPUT) bison $* < $*-gen.c.tmp > $*-gen.c.new \
+	@$(POST_PROCESS_PARSER_OUTPUT) $* < $*-gen.c.tmp > $*-gen.c.new \
 		&& rm -f $*-gen.c.tmp && mv $*-gen.c.new $*-gen.c
-	@$(POST_PROCESS_PARSER_OUTPUT) bison $* < $*-gen.h.tmp > $*-gen.h.new \
-		&& rm -f $*-gen.h.tmp && mv $*-gen.h.new $*-gen.h
-
-%-gen.c %-gen.h: %.l $(POST_PROCESS_PARSER_OUTPUT_SH)
-	$(ECHO_LEX) $(FLEX) -t -P $(YY_PREFIX_$*) \
-		--header-file=$*-gen.h.tmp $< > $*-gen.c.tmp \
-			|| (rm -f $*-gen.c.tmp $*-gen.h.tmp; false)
-	@$(POST_PROCESS_PARSER_OUTPUT) flex $* < $*-gen.c.tmp > $*-gen.c.new \
-		&& rm -f $*-gen.c.tmp && mv $*-gen.c.new $*-gen.c
-	@$(POST_PROCESS_PARSER_OUTPUT) flex $* < $*-gen.h.tmp > $*-gen.h.new \
+	@$(POST_PROCESS_PARSER_OUTPUT) $* < $*-gen.h.tmp > $*-gen.h.new \
 		&& rm -f $*-gen.h.tmp && mv $*-gen.h.new $*-gen.h
 
 # XML rules

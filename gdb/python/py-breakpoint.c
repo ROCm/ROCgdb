@@ -34,6 +34,7 @@
 #include "py-event.h"
 #include "linespec.h"
 #include "gdbsupport/common-utils.h"
+#include <utility>
 
 extern PyTypeObject breakpoint_location_object_type;
 
@@ -1317,9 +1318,8 @@ gdbpy_breakpoint_created (struct breakpoint *bp)
 
   if (bppy_pending_object)
     {
-      newbp = bppy_pending_object;
+      newbp = std::exchange (bppy_pending_object, nullptr);
       Py_INCREF (newbp);
-      bppy_pending_object = NULL;
       pybp_debug_printf ("attaching existing breakpoint object");
     }
   else
@@ -1661,11 +1661,7 @@ gdbpy_breakpoint_location_object::get_source_location () const
     {
       gdbpy_ref<> tup = gdbpy_tuple_new (2);
       gdbpy_ref<> filename = bploc_filepath (bp_loc->symtab);
-      auto line = gdb_py_object_from_ulongest (bp_loc->line_number);
-      /* FIXME: Python safety: gdb_py_object_from_ulongest should
-	 throw.  */
-      if (line == nullptr)
-	throw gdb_python_exception ();
+      auto line = gdbpy_safe_from_ulongest (bp_loc->line_number);
       gdbpy_tuple_set_item (tup, 0, std::move (filename));
       gdbpy_tuple_set_item (tup, 1, std::move (line));
       return tup;
@@ -1683,11 +1679,7 @@ gdbpy_breakpoint_location_object::get_thread_groups () const
     {
       if (inf->pspace == bp_loc->pspace)
 	{
-	  gdbpy_ref<> num = gdb_py_object_from_ulongest (inf->num);
-	  /* FIXME: Python safety: gdb_py_object_from_ulongest should
-	     throw.  */
-	  if (num == nullptr)
-	    throw gdb_python_exception ();
+	  gdbpy_ref<> num = gdbpy_safe_from_ulongest (inf->num);
 	  gdbpy_list_append (list, num);
 	}
     }
@@ -1711,10 +1703,7 @@ gdbpy_ref<>
 gdbpy_breakpoint_location_object::repr ()
 {
   if (owner == nullptr || owner->bp == nullptr || owner->bp != bp_loc->owner)
-    /* FIXME: Python safety.  gdb_py_invalid_object_repr ought to
-       throw on error, and return gdbpy_ref<>, but currently does
-       not.  */
-    return gdbpy_ref<> (gdb_py_invalid_object_repr (this));
+    return gdbpy_safe_invalid_object_repr (this);
 
   /* For most things we just defer to bp_location::to_string, but that
      doesn't include the enabled/disabled information, which is kind
@@ -1728,7 +1717,7 @@ gdbpy_breakpoint_location_object::repr ()
     }
   catch (const gdb_exception_error &ignore)
     {
-      return gdbpy_ref<> (gdb_py_invalid_object_repr (this));
+      return gdbpy_safe_invalid_object_repr (this);
     }
 
   return gdbpy_unicode_from_format ("<%s %s>",
