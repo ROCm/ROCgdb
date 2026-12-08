@@ -1945,9 +1945,17 @@ ppc_linux_nat_target::auxv_parse (const gdb_byte **readptr,
 {
   gdb_assert (inferior_ptid != null_ptid);
 
-  int tid = inferior_ptid.lwp ();
+  /* ppc_linux_target_wordsize reads the MSR with ptrace, which cannot
+     work on a thread that has exited, such as a zombie thread group
+     leader.  Prefer a thread of this inferior that is still alive.  */
+  ptid_t ptid = inferior_ptid;
+  thread_info *thr = any_non_exited_thread_of_inferior (current_inferior ());
+  if (thr != nullptr)
+    ptid = thr->ptid;
+
+  int tid = ptid.lwp ();
   if (tid == 0)
-    tid = inferior_ptid.pid ();
+    tid = ptid.pid ();
 
   int sizeof_auxv_field = ppc_linux_target_wordsize (tid);
 
