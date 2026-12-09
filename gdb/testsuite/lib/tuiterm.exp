@@ -35,8 +35,12 @@ namespace eval Term {
 
     variable _resize_count
 
+    # Used to track the active TERM setting in tuiterm.
     variable _TERM
     set _TERM ""
+
+    # Used to request a specific TERM setting in with_tuiterm.
+    variable _WITH_TERM
 
     variable _alternate
     variable _alternate_setup
@@ -1284,27 +1288,32 @@ proc Term::wait_for_line { regexp {pos ""} } {
 # In BODY, when using Term::with_tuiterm, use TERM instead of the default.
 
 proc Term::with_term { term body } {
-    variable _TERM
-    save_vars { _TERM } {
-	set _TERM $term
+    variable _WITH_TERM
+    save_vars { _WITH_TERM } {
+	set _WITH_TERM $term
 	uplevel $body
     }
 }
 
-# Setup the terminal with dimensions ROWSxCOLS, TERM=ansi, and execute
-# BODY.
+# Set up the terminal with:
+# - dimensions ROWSxCOLS
+# - env(TERM) set to Term::_WITH_TERM if set, otherwise to ansi or similar
+# and execute BODY.
+# Set Term::_TERM to keep track of the chosen env(TERM).
 proc Term::with_tuiterm {rows cols body} {
     global env stty_init
+    variable _WITH_TERM
     variable _TERM
-    save_vars {env(TERM) _TERM env(NO_COLOR) stty_init} {
-	if { $_TERM != "" } {
-	    setenv TERM $_TERM
+    save_vars {env(TERM) env(NO_COLOR) stty_init} {
+	if { [info exists _WITH_TERM] } {
+	    setenv TERM $_WITH_TERM
 	} elseif { [ishost *-*-*bsd*] } {
 	    setenv TERM ansiw
 	} else {
 	    setenv TERM ansi
 	}
-	# Save active TERM variable.
+
+	# Save active TERM variable and make it available outside this proc.
 	set _TERM $env(TERM)
 
 	setenv NO_COLOR ""
