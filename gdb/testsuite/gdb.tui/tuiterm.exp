@@ -761,7 +761,7 @@ proc_with_prefix test_with_tuiterm {} {
 
 	Term::with_tuiterm 24 80 {
 	    gdb_assert {$::env(TERM) != "foo"}
-	    gdb_assert {$Term::_TERM != "foo"}
+	    gdb_assert {$Term::_TERM == $::env(TERM)}
 	}
 
 	with_test_prefix post {
