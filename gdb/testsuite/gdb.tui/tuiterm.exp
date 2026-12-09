@@ -731,40 +731,43 @@ proc test_attrs {} {
 }
 
 proc_with_prefix test_with_term {} {
-    with_test_prefix pre {
-	gdb_assert {$Term::_TERM == ""}
-    }
-
-    set pre_env $::env(TERM)
-    Term::with_term foo {
-	Term::with_tuiterm 24 80 {
-	    gdb_assert {$::env(TERM) == "foo"}
-	    gdb_assert {$Term::_TERM == "foo"}
+    save_vars { ::env(TERM) Term::_TERM } {
+	with_test_prefix pre {
+	    gdb_assert {$Term::_TERM == ""}
 	}
-    }
 
-    with_test_prefix post {
-	gdb_assert {$::env(TERM) == $pre_env}
-	gdb_assert {$Term::_TERM == ""}
+	set pre_env $::env(TERM)
+	Term::with_term foo {
+	    Term::with_tuiterm 24 80 {
+		gdb_assert {$::env(TERM) == "foo"}
+		gdb_assert {$Term::_TERM == "foo"}
+	    }
+	}
+
+	with_test_prefix post {
+	    gdb_assert {$::env(TERM) == $pre_env}
+	    gdb_assert {$Term::_TERM == ""}
+	}
     }
 }
 
 proc_with_prefix test_with_tuiterm {} {
-    with_test_prefix pre {
-	gdb_assert {$Term::_TERM == ""}
-    }
+    save_vars { ::env(TERM) Term::_TERM } {
+	with_test_prefix pre {
+	    gdb_assert {$Term::_TERM == ""}
+	}
 
-    save_vars ::env(TERM) {
 	setenv TERM foo
+
 	Term::with_tuiterm 24 80 {
 	    gdb_assert {$::env(TERM) != "foo"}
 	    gdb_assert {$Term::_TERM != "foo"}
 	}
-	gdb_assert {$::env(TERM) == "foo"}
-    }
 
-    with_test_prefix post {
-	gdb_assert {$Term::_TERM == ""}
+	with_test_prefix post {
+	    gdb_assert {$::env(TERM) == "foo"}
+	    gdb_assert {$Term::_TERM == ""}
+	}
     }
 }
 
