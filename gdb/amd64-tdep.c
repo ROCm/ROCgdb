@@ -1048,7 +1048,7 @@ amd64_push_arguments (struct regcache *regcache, int nargs, struct value **args,
   int i;
 
   /* Reserve a register for the "hidden" argument.  */
-if (return_method == return_method_struct)
+  if (return_method == return_method_struct)
     integer_reg++;
 
   for (i = 0; i < nargs; i++)
