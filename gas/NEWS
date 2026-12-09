@@ -28,6 +28,8 @@
 * The avr target supports .gnu_attribute 4 (Tag_GNU_AVR_VTABLE_AS).
   For details, see https://sourceware.org/PR34305
 
+* Use version 1.0 by default for the RISC-V Zibi extension.
+
 * Add support for new variants and encodings of RISC-V Zvabd extension v0.9.
 
 * Add support for the RISC-V RVA20S64 and RVA22S64 profiles in -march.

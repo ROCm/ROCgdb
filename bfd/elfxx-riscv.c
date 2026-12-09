@@ -1562,7 +1562,7 @@ static const struct riscv_supported_ext riscv_supported_std_z_ext[] =
   {"zicfiss",		1, 0, 0 },
   {"zicfilp",		1, 0, 0 },
   {"zilsd",		1, 0, 0 },
-  {"zibi",		0, 9, 0 },
+  {"zibi",		1, 0, 0 },
   {"zmmul",		1, 0, 0 },
   {"za64rs",		1, 0, 0 },
   {"za128rs",		1, 0, 0 },
