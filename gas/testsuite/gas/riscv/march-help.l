@@ -1,5 +1,5 @@
 All available -march extensions for RISC-V:
-	e                                       1.9
+	e                                       2.0
 	i                                       2.1
 	m                                       2.0
 	a                                       2.1

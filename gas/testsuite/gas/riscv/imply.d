@@ -1,5 +1,4 @@
 #source: imply.s
-#as: -misa-spec=20191213
 #objdump: --syms --special-syms
 
 .*file format.*riscv.*
@@ -9,7 +8,7 @@ SYMBOL TABLE:
 [0-9a-f]+ l    d  .data	0+000 .data
 [0-9a-f]+ l    d  .bss	0+000 .bss
 [0-9a-f]+ l       .text	0+000 \$xrv32i2p1_m2p0_a2p1_f2p2_d2p2_zicsr2p0_zifencei2p0_zmmul1p0_zaamo1p0_zalrsc1p0
-[0-9a-f]+ l       .text	0+000 \$xrv32e1p9
+[0-9a-f]+ l       .text	0+000 \$xrv32e2p0
 [0-9a-f]+ l       .text	0+000 \$xrv32i2p1
 [0-9a-f]+ l       .text	0+000 \$xrv32i2p0_zicsr2p0_zifencei2p0
 [0-9a-f]+ l       .text	0+000 \$xrv32i2p1_zicntr2p0_zicsr2p0

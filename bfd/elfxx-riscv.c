@@ -1522,7 +1522,7 @@ struct riscv_supported_ext
 
 static const struct riscv_supported_ext riscv_supported_std_ext[] =
 {
-  {"e",			1, 9, 0 },
+  {"e",			2, 0, 0 },
   {"i",			2, 1, 0 },
   /* The g is a special case which we don't want to output it,
      but still need it when adding implicit extensions.  */
