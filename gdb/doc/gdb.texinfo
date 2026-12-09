@@ -29205,6 +29205,9 @@ Gfx1201 devices.
 @item @code{gfx1250}
 Gfx1250 devices.
 
+@item @code{gfx1251}
+Gfx1251 devices.
+
 @end table
 
 The following generic @acronym{AMD} @acronym{GPU} architectures are supported:

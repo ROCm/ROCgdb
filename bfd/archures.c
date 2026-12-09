@@ -597,6 +597,7 @@ DESCRIPTION
 .#define bfd_mach_amdgcn_gfx12_5_generic 0x05b
 .#define bfd_mach_amdgcn_gfx1250         0x049
 .#define bfd_mach_amdgcn_gfx1250_strict  0x0eb
+.#define bfd_mach_amdgcn_gfx1251         0x05a
 .  bfd_arch_last
 .  };
 */
