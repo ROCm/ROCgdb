@@ -6687,6 +6687,70 @@ _bfd_riscv_relax_align (bfd *abfd, asection *sec,
 				   NULL, NULL, false);
 }
 
+/* Check whether the target is in range of x0 or gp.  */
+
+static bool
+riscv_relax_pc_in_range (asection *sec, asection *sym_sec,
+			 struct bfd_link_info *link_info, bfd_vma symval,
+			 bfd_vma max_alignment, bfd_vma reserve_size,
+			 bool undefined_weak)
+{
+  struct riscv_elf_link_hash_table *htab = riscv_elf_hash_table (link_info);
+  /* Can relax to x0 even when gp relaxation is disabled.  */
+  bfd_vma gp = htab->params->relax_gp
+	       ? riscv_global_pointer_value (link_info)
+	       : 0;
+  bfd_vma data_segment_alignment = link_info->relro
+				   ? ELF_MAXPAGESIZE + ELF_COMMONPAGESIZE
+				   : ELF_MAXPAGESIZE;
+
+  if (!undefined_weak && gp)
+    {
+      /* If gp and the symbol are in the same output section, which is not the
+	 abs section, then consider only that output section's alignment.  */
+      struct bfd_link_hash_entry *h =
+	bfd_link_hash_lookup (link_info->hash, RISCV_GP_SYMBOL, false, false,
+			      true);
+      if (h->u.def.section->output_section == sym_sec->output_section
+	  && sym_sec->output_section != bfd_abs_section_ptr)
+	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
+      else
+	{
+	  /* Consider output section alignments which are in [gp-2K, gp+2K). */
+	  max_alignment = htab->max_alignment_for_gp;
+	  if (max_alignment == (bfd_vma) -1)
+	    {
+	      max_alignment = _bfd_riscv_get_max_alignment (sec, gp);
+	      htab->max_alignment_for_gp = max_alignment;
+	    }
+	}
+
+      /* PR27566, for default linker script, if a symbol's value outsides the
+	 bounds of the defined section, then it may cross the data segment
+	 alignment, so we should reserve more size about MAXPAGESIZE and
+	 COMMONPAGESIZE, since the data segment alignment might move the
+	 section forward.  */
+      if (symval < sec_addr (sym_sec)
+	  || symval > (sec_addr (sym_sec) + sym_sec->size))
+	max_alignment = data_segment_alignment > max_alignment
+			? data_segment_alignment : max_alignment;
+    }
+
+  /* Is the reference in range of x0 or gp?
+     Valid gp range conservatively because of alignment issue.
+
+     Should we also consider the alignment issue for x0 base?  */
+  if (undefined_weak
+      || VALID_ITYPE_IMM (symval)
+      || (symval >= gp
+	  && VALID_ITYPE_IMM (symval - gp + max_alignment + reserve_size))
+      || (symval < gp
+	  && VALID_ITYPE_IMM (symval - gp - max_alignment - reserve_size)))
+    return true;
+
+  return false;
+}
+
 /* Relax PC-relative references to GP-relative references.  */
 
 static bool
@@ -6703,15 +6767,6 @@ _bfd_riscv_relax_pc (bfd *abfd ATTRIBUTE_UNUSED,
 		     riscv_pcgp_relocs *pcgp_relocs,
 		     bool undefined_weak)
 {
-  struct riscv_elf_link_hash_table *htab = riscv_elf_hash_table (link_info);
-  /* Can relax to x0 even when gp relaxation is disabled.  */
-  bfd_vma gp = htab->params->relax_gp
-	       ? riscv_global_pointer_value (link_info)
-	       : 0;
-  bfd_vma data_segment_alignment = link_info->relro
-				   ? ELF_MAXPAGESIZE + ELF_COMMONPAGESIZE
-				   : ELF_MAXPAGESIZE;
-
   BFD_ASSERT (rel->r_offset + 4 <= sec->size);
 
   /* Chain the _LO relocs to their cooresponding _HI reloc to compute the
@@ -6765,48 +6820,8 @@ _bfd_riscv_relax_pc (bfd *abfd ATTRIBUTE_UNUSED,
       abort ();
     }
 
-  if (!undefined_weak && gp)
-    {
-      /* If gp and the symbol are in the same output section, which is not the
-	 abs section, then consider only that output section's alignment.  */
-      struct bfd_link_hash_entry *h =
-	bfd_link_hash_lookup (link_info->hash, RISCV_GP_SYMBOL, false, false,
-			      true);
-      if (h->u.def.section->output_section == sym_sec->output_section
-	  && sym_sec->output_section != bfd_abs_section_ptr)
-	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
-      else
-	{
-	  /* Consider output section alignments which are in [gp-2K, gp+2K). */
-	  max_alignment = htab->max_alignment_for_gp;
-	  if (max_alignment == (bfd_vma) -1)
-	    {
-	      max_alignment = _bfd_riscv_get_max_alignment (sec, gp);
-	      htab->max_alignment_for_gp = max_alignment;
-	    }
-	}
-
-      /* PR27566, for default linker script, if a symbol's value outsides the
-	 bounds of the defined section, then it may cross the data segment
-	 alignment, so we should reserve more size about MAXPAGESIZE and
-	 COMMONPAGESIZE, since the data segment alignment might move the
-	 section forward.  */
-      if (symval < sec_addr (sym_sec)
-	  || symval > (sec_addr (sym_sec) + sym_sec->size))
-	max_alignment = data_segment_alignment > max_alignment
-			? data_segment_alignment : max_alignment;
-    }
-
-  /* Is the reference in range of x0 or gp?
-     Valid gp range conservatively because of alignment issue.
-
-     Should we also consider the alignment issue for x0 base?  */
-  if (undefined_weak
-      || VALID_ITYPE_IMM (symval)
-      || (symval >= gp
-	  && VALID_ITYPE_IMM (symval - gp + max_alignment + reserve_size))
-      || (symval < gp
-	  && VALID_ITYPE_IMM (symval - gp - max_alignment - reserve_size)))
+  if (riscv_relax_pc_in_range (sec, sym_sec, link_info, symval,
+			       max_alignment, reserve_size, undefined_weak))
     {
       unsigned sym = hi_reloc.hi_sym;
       switch (ELFNN_R_TYPE (rel->r_info))
