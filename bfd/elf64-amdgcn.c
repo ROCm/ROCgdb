@@ -40,6 +40,10 @@ elf64_amdgcn_object_p (bfd *abfd)
 
   BFD_ASSERT (hdr->e_machine == EM_AMDGPU);
 
+  /* Standalone core files describe a process rather than a single arch.  */
+  if (hdr->e_type == ET_CORE)
+    return true;
+
   osabi = hdr->e_ident[EI_OSABI];
   osabi_version = hdr->e_ident[EI_ABIVERSION];
 

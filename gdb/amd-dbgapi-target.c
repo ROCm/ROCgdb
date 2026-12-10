@@ -3054,7 +3054,16 @@ struct gdbarch *
 amd_dbgapi_target::thread_architecture (ptid_t ptid)
 {
   if (!ptid_is_gpu (ptid))
-    return beneath ()->thread_architecture (ptid);
+    {
+      gdbarch *arch = beneath ()->thread_architecture (ptid);
+      if (!is_amdgpu_arch (arch))
+	return arch;
+
+      /* A standlalone GPU core has an unspecified arch since it
+	 is process scoped.  Replace the non-GPU dummy host thread
+	 with a default fallback.  */
+      return gdbarch_find_by_info (gdbarch_info ());
+    }
 
   /* We can cache the gdbarch for a given wave_id (ptid::tid) because
      wave IDs are unique, and aren't reused.  */

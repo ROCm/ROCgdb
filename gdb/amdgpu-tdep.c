@@ -2306,6 +2306,17 @@ amdgpu_should_show_inline_frame (struct gdbarch *gdbarch,
   return startswith (name, "__clang_trap_msg$");
 }
 
+/* For standalone GPU core dumps, no register notes are required.
+   Having a dummy hook allows GDB to recognize EM_AMDGPU elf core.  */
+
+static void
+amdgpu_iterate_over_regset_sections (struct gdbarch *gdbarch,
+				     iterate_over_regset_sections_cb *cb,
+				     void *cb_data,
+				     const struct regcache *regcache)
+{
+}
+
 static struct gdbarch *
 amdgpu_gdbarch_init (struct gdbarch_info info, struct gdbarch_list *arches)
 {
@@ -2364,6 +2375,10 @@ amdgpu_gdbarch_init (struct gdbarch_info info, struct gdbarch_list *arches)
     (gdbarch, amdgpu_address_class_dwarf_to_id);
   set_gdbarch_address_class_id_to_name
     (gdbarch, amdgpu_address_class_id_to_name);
+
+  /* Dummy callback for standalone GPU core files.  */
+  set_gdbarch_iterate_over_regset_sections
+    (gdbarch, amdgpu_iterate_over_regset_sections);
 
   /* Registers and memory.  */
   amd_dbgapi_architecture_id_t architecture_id;
