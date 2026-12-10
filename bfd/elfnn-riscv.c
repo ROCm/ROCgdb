@@ -6687,31 +6687,62 @@ _bfd_riscv_relax_align (bfd *abfd, asection *sec,
 				   NULL, NULL, false);
 }
 
+/* Return true if the symbol has an absolute address that cannot change
+   during relaxation.  Note that this does not include values defined by
+   scripts, such as ABSOLUTE(.), because those may still change with the
+   layout.  */
+
+static bool
+riscv_symbol_address_fixed_p (asection *sym_sec,
+			      const struct bfd_link_hash_entry *h)
+{
+  return bfd_is_abs_section (sym_sec) && (h == NULL || !h->ldscript_def);
+}
+
 /* Check whether the target is in range of x0 or gp.  */
 
 static bool
 riscv_relax_pc_in_range (asection *sec, asection *sym_sec,
-			 struct bfd_link_info *link_info, bfd_vma symval,
+			 struct bfd_link_info *link_info,
+			 const struct bfd_link_hash_entry *h, bfd_vma symval,
 			 bfd_vma max_alignment, bfd_vma reserve_size,
 			 bool undefined_weak)
 {
   struct riscv_elf_link_hash_table *htab = riscv_elf_hash_table (link_info);
-  /* Can relax to x0 even when gp relaxation is disabled.  */
   bfd_vma gp = htab->params->relax_gp
 	       ? riscv_global_pointer_value (link_info)
 	       : 0;
+
+  /* Can relax to x0 even when gp relaxation is disabled or gp relaxation
+     is enabled while the global pointer is 0.  */
+  if (gp == 0)
+    return VALID_ITYPE_IMM (symval);
+
+  /* An undefined weak reference has no object size to reserve.  */
+  if (undefined_weak)
+    reserve_size = 0;
+
   bfd_vma data_segment_alignment = link_info->relro
 				   ? ELF_MAXPAGESIZE + ELF_COMMONPAGESIZE
 				   : ELF_MAXPAGESIZE;
 
-  if (!undefined_weak && gp)
+  struct bfd_link_hash_entry *gp_h
+    = bfd_link_hash_lookup (link_info->hash, RISCV_GP_SYMBOL, false,
+			   false, true);
+
+  bool target_is_fixed
+    = undefined_weak || riscv_symbol_address_fixed_p (sym_sec, h);
+  bool gp_is_fixed
+    = riscv_symbol_address_fixed_p (gp_h->u.def.section, gp_h);
+
+  /* No alignment margin is needed when both addresses are fixed.  */
+  if (target_is_fixed && gp_is_fixed)
+    max_alignment = 0;
+  else
     {
       /* If gp and the symbol are in the same output section, which is not the
 	 abs section, then consider only that output section's alignment.  */
-      struct bfd_link_hash_entry *h =
-	bfd_link_hash_lookup (link_info->hash, RISCV_GP_SYMBOL, false, false,
-			      true);
-      if (h->u.def.section->output_section == sym_sec->output_section
+      if (gp_h->u.def.section->output_section == sym_sec->output_section
 	  && sym_sec->output_section != bfd_abs_section_ptr)
 	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
       else
@@ -6740,12 +6771,17 @@ riscv_relax_pc_in_range (asection *sec, asection *sym_sec,
      Valid gp range conservatively because of alignment issue.
 
      Should we also consider the alignment issue for x0 base?  */
-  if (undefined_weak
-      || VALID_ITYPE_IMM (symval)
-      || (symval >= gp
-	  && VALID_ITYPE_IMM (symval - gp + max_alignment + reserve_size))
-      || (symval < gp
-	  && VALID_ITYPE_IMM (symval - gp - max_alignment - reserve_size)))
+
+  /* We shall not accept an undefined weak reference unconditionally
+     here because it may have a non-zero addend.
+     Check the actual GP displacement before applying the margin, and use
+     its sign to choose the margin direction.  */
+  bfd_signed_vma gp_offset = symval - gp;
+  if (VALID_ITYPE_IMM (symval)
+      || (VALID_ITYPE_IMM (gp_offset)
+	  && (gp_offset >= 0
+	      ? VALID_ITYPE_IMM (gp_offset + max_alignment + reserve_size)
+	      : VALID_ITYPE_IMM (gp_offset - max_alignment - reserve_size))))
     return true;
 
   return false;
@@ -6794,6 +6830,10 @@ _bfd_riscv_relax_pc (bfd *abfd ATTRIBUTE_UNUSED,
 	hi_reloc = *hi;
 	symval = hi_reloc.hi_addr;
 	sym_sec = hi_reloc.sym_sec;
+	_h = hi_reloc.h;
+
+	/* HI already checked the target size, do not count twice here.  */
+	reserve_size = 0;
 
 	/* We can not know whether the undefined weak symbol is referenced
 	   according to the information of R_RISCV_PCREL_LO12_I/S.  Therefore,
@@ -6820,7 +6860,8 @@ _bfd_riscv_relax_pc (bfd *abfd ATTRIBUTE_UNUSED,
       abort ();
     }
 
-  if (riscv_relax_pc_in_range (sec, sym_sec, link_info, symval,
+  if (riscv_relax_pc_in_range (sec, sym_sec, link_info,
+			       _h ? &_h->root : NULL, symval,
 			       max_alignment, reserve_size, undefined_weak))
     {
       unsigned sym = hi_reloc.hi_sym;
