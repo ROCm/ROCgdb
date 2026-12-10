@@ -7257,6 +7257,19 @@ elfNN_loongarch_size_aligns (bfd *output_bfd,
   return true;
 }
 
+/* Do not choose assembler-generated local labels as a function name.  */
+
+static bfd_size_type
+loongarch_maybe_function_sym (const asymbol *sym, asection *sec,
+			      bfd_vma *code_off)
+{
+  if ((sym->flags & BSF_LOCAL) != 0
+      && _bfd_elf_is_local_label_name (sec->owner, sym->name))
+    return 0;
+
+  return _bfd_elf_maybe_function_sym (sym, sec, code_off);
+}
+
 #define TARGET_LITTLE_SYM loongarch_elfNN_vec
 #define TARGET_LITTLE_NAME "elfNN-loongarch"
 #define ELF_ARCH bfd_arch_loongarch
@@ -7289,6 +7302,7 @@ elfNN_loongarch_size_aligns (bfd *output_bfd,
   elf_loongarch_output_arch_local_syms
 #define elf_backend_finish_dynamic_sections				   \
   loongarch_elf_finish_dynamic_sections
+#define elf_backend_maybe_function_sym loongarch_maybe_function_sym
 #define elf_backend_object_p loongarch_elf_object_p
 #define elf_backend_gc_mark_hook loongarch_elf_gc_mark_hook
 #define elf_backend_plt_sym_val loongarch_elf_plt_sym_val

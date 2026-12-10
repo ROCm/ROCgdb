@@ -45,6 +45,7 @@ proc run_eh_frame_discard_test {} {
 
 if [istarget loongarch*-*-*] {
   run_dump_test "dtprel"
+  run_dump_test "local-label-function-sym"
   run_eh_frame_discard_test
 }
 
