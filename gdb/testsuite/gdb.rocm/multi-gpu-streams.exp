@@ -1,0 +1,286 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# For each visible GPU, record an event on its stream and wait for it
+# on the next GPU's stream.  Check the pending dependency from the
+# host and the queues and payload from the stopped kernels.  HIP stream
+# handles and event dependencies are not listed by GDB; the test uses
+# the runtime queries and the queues of the corresponding dispatches.
+
+load_lib rocm.exp
+
+require allow_hip_tests
+
+standard_testfile .cpp
+
+# Reject an unsupported architecture before the HIP build.  The build
+# targets every visible GPU, so a mixed system can fail there first.
+set unsupported_archs {}
+foreach arch [find_amdgpu_devices] {
+    if {![rocm_arch_supported_by_gdb $arch]
+	&& [lsearch -exact $unsupported_archs $arch] == -1} {
+	lappend unsupported_archs $arch
+    }
+}
+if {[llength $unsupported_archs] != 0} {
+    unsupported "visible GPU architecture not supported:\
+		 [join $unsupported_archs {, }]"
+    return
+}
+
+if {[build_executable "failed to prepare" $testfile $srcfile {debug hip}]} {
+    return
+}
+
+# Continue to MARKER in FUNCTION.  Return 1 on success.  GDB omits the
+# "Thread N hit" prefix after it has seen only one thread.
+
+proc streams_continue_to { marker function } {
+    set line [gdb_get_line_number $marker]
+    if {![gdb_breakpoint "$::srcfile:$line" -temporary -allow-pending]} {
+	return 0
+    }
+
+    set hit_re "(?:\[^\r\n\]* hit )?"
+    append hit_re "Temporary breakpoint ${::decimal}(?:\\.\[0-9\]+)?, "
+    append hit_re "\[^\r\n\]*$function\[^\r\n\]*\r\n\[^\r\n\]*$marker.*"
+    return [expr {[gdb_test -nopass "continue" $hit_re] == 0}]
+}
+
+# Read the next kernel stop.  Return its function name, or "".
+# A failed command must not keep a match from an earlier line.  GDB
+# exiting returns -1 from this proc; the caller discards that.
+
+proc streams_read_next_kernel {} {
+    set function ""
+    set stop_re "(?:\[^\r\n\]* hit )?"
+    append stop_re "Temporary breakpoint ${::decimal}(?:\\.\[0-9\]+)?, "
+    append stop_re "(?:with lane $::decimal, )?"
+    append stop_re "(record_kernel|wait_kernel) "
+    set status [gdb_test_multiple "continue" "" {
+	-re $stop_re {
+	    set function $expect_out(1,string)
+	    exp_continue
+	}
+	-re -wrap "" {
+	}
+    }]
+    if {$status != 0} {
+	return ""
+    }
+    return $function
+}
+
+# Continue to the next breakpoint in one of the two kernels.  Return
+# its function name, or "" if the stop is not one of them.
+
+proc streams_next_kernel {} {
+    set function [streams_read_next_kernel]
+    if {$function ne "record_kernel" && $function ne "wait_kernel"} {
+	return ""
+    }
+    return $function
+}
+
+# Read KERNEL's selected dispatch, then require that queue in
+# "info queues".  Return {agent id}, or {}.  See
+# streams_read_next_kernel for why the command status is checked here.
+
+proc streams_read_queue { kernel } {
+    set queue {}
+    set dispatch_re "\\*\[ \t\]+$::decimal\[ \t\]+AMDGPU Dispatch"
+    append dispatch_re " ($::decimal):($::decimal):$::decimal"
+    append dispatch_re "\[^\r\n\]*$kernel\[^\r\n\]*(?=\r\n)"
+    set status [gdb_test_multiple "info dispatches" "" -lbl {
+	-re $dispatch_re {
+	    set queue [list $expect_out(1,string) $expect_out(2,string)]
+	    exp_continue
+	}
+	-re -wrap "" {
+	}
+    }]
+    if {$status != 0 || [llength $queue] != 2} {
+	return {}
+    }
+
+    lassign $queue agent id
+    set queue_re "\\*\[ \t\]+$::decimal\[ \t\]+AMDGPU Queue $agent:$id "
+    if {[gdb_test -nopass "info queues" "$queue_re.*"] != 0} {
+	return {}
+    }
+    return $queue
+}
+
+# Return the current KERNEL dispatch's agent and queue IDs, or {}.
+
+proc streams_current_queue { kernel } {
+    set queue [streams_read_queue $kernel]
+    if {[llength $queue] != 2} {
+	return {}
+    }
+    return $queue
+}
+
+# Check the event queued by GPU DEV and the wait on the next GPU.
+# Increment each entry in DONE when that check succeeds on this GPU.
+# On success, set WRITER_AGENT and READER_AGENT and return "".
+# Otherwise return the first failing check's key.
+
+proc check_stream_event { dev writer_agent_var reader_agent_var done_var } {
+    upvar $writer_agent_var writer_agent
+    upvar $reader_agent_var reader_agent
+    upvar $done_var done
+    if {![streams_continue_to "Break with event wait queued" main]
+	|| [gdb_test -nopass "print event_pending" "${::valnum_re} = 1"]
+	|| [gdb_test -nopass "print reader_pending" "${::valnum_re} = 1"]} {
+	return pending
+    }
+    dict incr done pending
+
+    # Arm both stops before the inferior releases the writer.  The
+    # writer must stop first: the reader is queued behind its event.
+    # Temporary breakpoints are removed when hit, so the next GPU's
+    # warm-up cannot stop on a breakpoint left from this handoff.
+    set writer_line [gdb_get_line_number "Break in writer"]
+    set reader_line [gdb_get_line_number "Break in reader"]
+    if {![gdb_breakpoint "$::srcfile:$writer_line" \
+	      -temporary -allow-pending]
+	|| ![gdb_breakpoint "$::srcfile:$reader_line" \
+		 -temporary -allow-pending]} {
+	return order
+    }
+    if {[streams_next_kernel] ne "record_kernel"} {
+	return order
+    }
+    set writer [streams_current_queue record_kernel]
+    if {$writer eq {} || [streams_next_kernel] ne "wait_kernel"} {
+	return order
+    }
+    set reader [streams_current_queue wait_kernel]
+    verbose -log "writer agent and queue: $writer; reader: $reader"
+    if {$reader eq {}} {
+	return order
+    }
+    dict incr done order
+
+    # Read the payload before comparing agents.  A same-agent failure
+    # must not turn this unread check into a PASS.
+    set value [expr {100 + $dev}]
+    if {[gdb_test -nopass "print data->seen" "${::valnum_re} = $value"]} {
+	return payload
+    }
+    dict incr done payload
+    if {[lindex $writer 0] eq [lindex $reader 0]} {
+	return queues
+    }
+    set writer_agent [lindex $writer 0]
+    set reader_agent [lindex $reader 0]
+    return ""
+}
+
+with_rocm_gpu_lock {
+    try {
+	clean_restart $testfile
+	if {![runto [gdb_get_line_number "Break after device query"]]} {
+	    return
+	}
+	set ngpus [get_integer_valueof "num_devices" -1 \
+		       "read visible GPU count"]
+	if {$ngpus < 0} {
+	    return
+	}
+	if {$ngpus < 2} {
+	    unsupported "need at least 2 visible GPUs"
+	    return
+	}
+
+	# A PASS requires the check to succeed on every GPU.  List order
+	# does not decide that.
+	set checks [list \
+			pending "event and dependent stream are pending" \
+			order "reader waits for the writer's event" \
+			payload "reader sees the payload after the event\
+				 wait" \
+			queues "every GPU has one distinct agent" \
+			handoff "host finishes the event handoff"]
+	set done [dict create pending 0 order 0 payload 0 queues 0 \
+		      handoff 0]
+	set failed ""
+	set writer_agents [dict create]
+	set reader_agents [dict create]
+	for {set dev 0} {$dev < $ngpus} {incr dev} {
+	    set next [expr {($dev + 1) % $ngpus}]
+	    verbose -log "GPU $next waits for the event from GPU $dev"
+	    set writer_agent ""
+	    set reader_agent ""
+	    set failed [check_stream_event $dev writer_agent reader_agent done]
+	    if {$failed ne ""} {
+		verbose -log "check $failed failed for the event from GPU $dev"
+		break
+	    }
+	    dict set writer_agents $dev $writer_agent
+	    dict set reader_agents $next $reader_agent
+	    # Stop after this handoff before inspecting the next GPU.
+	    # A stream that never finishes must not be reported as the
+	    # next event failing to queue.
+	    if {![streams_continue_to "Break after event handoff" main]} {
+		set failed handoff
+		verbose -log "event handoff from GPU $dev did not finish"
+		break
+	    }
+	    dict incr done handoff
+	}
+	if {$failed eq ""} {
+	    set agents {}
+	    for {set dev 0} {$dev < $ngpus} {incr dev} {
+		set writer_agent [dict get $writer_agents $dev]
+		set reader_agent [dict get $reader_agents $dev]
+		verbose -log "GPU $dev writer agent $writer_agent,\
+			      reader agent $reader_agent"
+		if {$writer_agent ne $reader_agent} {
+		    set failed queues
+		    break
+		}
+		lappend agents $writer_agent
+	    }
+	    if {$failed eq ""
+		&& [llength [lsort -unique $agents]] != $ngpus} {
+		verbose -log "GPU agents are not distinct: $agents"
+		set failed queues
+	    }
+	}
+	if {$failed eq ""} {
+	    dict set done queues $ngpus
+	}
+
+	foreach {check name} $checks {
+	    if {$failed eq $check} {
+		fail $name
+	    } elseif {[dict get $done $check] == $ngpus} {
+		pass $name
+	    } else {
+		unresolved $name
+	    }
+	}
+	if {$failed ne ""} {
+	    unresolved "continue until exit"
+	    return
+	}
+	gdb_continue_to_end "" continue 1
+    } finally {
+	# Exit GDB before with_rocm_gpu_lock releases the GPU lock.
+	gdb_exit
+    }
+}
