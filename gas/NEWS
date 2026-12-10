@@ -1,5 +1,7 @@
 -*- text -*-
 
+* Add support for the LEON5 STBAR barrier arguments.
+
 * Add support for the x86 ACE_OP_FP16, ACE_OP_FP32 and ACE_OP_FP64
   instructions.
 

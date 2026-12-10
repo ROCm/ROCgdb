@@ -874,6 +874,7 @@ ldtxa (0xEB), /* #ASI_TWINX_SL  */
 
 { "membar",	F3(2, 0x28, 1)|RS1(0xf), F3(~2, ~0x28, ~1)|RD_G0|RS1(~0xf)|SIMM13(~127), "K", 0, 0, 0, v9 },
 { "stbar",	F3(2, 0x28, 0)|RS1(0xf), F3(~2, ~0x28, ~0)|RD_G0|RS1(~0xf)|SIMM13(~0), "", 0, 0, 0, v8 },
+{ "stbar",	F3(2, 0x28, 0)|RS1(0xf), F3(~2, ~0x28, ~0)|RD_G0|RS1(~0xf)|SIMM13(~0x17f), "K", 0, 0, 0, leon },
 
 { "prefetch",	F3(3, 0x2d, 0), F3(~3, ~0x2d, ~0),		"[1+2],*", 0, 0, 0, v9 },
 { "prefetch",	F3(3, 0x2d, 0), F3(~3, ~0x2d, ~0)|RS2_G0,	"[1],*", 0, 0, 0, v9 }, /* prefetch [rs1+%g0],prefetch_fcn */
@@ -2742,6 +2743,37 @@ const char *
 sparc_decode_membar (int value)
 {
   return lookup_value (membar_table, value);
+}
+
+/* Handle leon stbar masks.  */
+
+static arg leon_stbar_table[] =
+{
+  { 0x100, "#WriteCombine" },
+  { 0x40,  "#Sync" },
+  { 0x20,  "#MemIssue" },
+  { 0x10,  "#Lookaside" },
+  { 0x08,  "#StoreStore" },
+  { 0x04,  "#LoadStore" },
+  { 0x02,  "#StoreLoad" },
+  { 0x01,  "#LoadLoad" },
+  { 0, 0 }
+};
+
+/* Return the value for leon stbar arg NAME, or -1 if not found.  */
+
+int
+sparc_encode_leon_stbar (const char *name)
+{
+  return lookup_name (leon_stbar_table, name);
+}
+
+/* Return the name for leon stbar value VALUE or NULL if not found.  */
+
+const char *
+sparc_decode_leon_stbar (int value)
+{
+  return lookup_value (leon_stbar_table, value);
 }
 
 /* Handle prefetch args.  */

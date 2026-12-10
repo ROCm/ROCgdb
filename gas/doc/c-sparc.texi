@@ -529,6 +529,11 @@ membar #StoreLoad | #LoadLoad
 membar #StoreLoad | #StoreStore
 @end example
 
+@code{stbar} accepts the same mask mnemonics as @code{membar} when
+assembling for LEON (@samp{-Aleon}).  In addition it supports
+@samp{#WriteCombine}, which hints that the following two 64-bit stores
+can be combined.  These extra barrier arguments are only used by LEON5.
+
 The @code{prefetch} and @code{prefetcha} instructions take a prefetch
 function code.  The following prefetch function code constant
 mnemonics are available:

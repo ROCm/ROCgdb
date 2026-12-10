@@ -234,7 +234,7 @@ typedef struct
 	X	5 bit unsigned immediate
 	Y	6 bit unsigned immediate
 	3	SIAM mode (3 bits). (v9b)
-	K	MEMBAR mask (7 bits). (v9)
+	K	MEMBAR mask (7 bits). (v9)  LEON STBAR mask (9 bits). (leon)
 	j	10 bit Immediate. (v9)
 	I	11 bit Immediate. (v9)
 	i	13 bit Immediate.
@@ -313,6 +313,7 @@ typedef struct
 #define RS3(x)		(((x) & 0x1f) << 9)  /* Rs3 field.  */
 #define ASI_RS2(x)	(SIMM13 (x))
 #define MEMBAR(x)	((x) & 0x7f)
+#define STBAR(x)	((x) & 0x17f)
 #define SLCPOP(x)	(((x) & 0x7f) << 6)  /* Sparclet cpop.  */
 
 #define ANNUL	(1 << 29)
@@ -329,6 +330,8 @@ extern const sparc_asi *sparc_encode_asi (const char *);
 extern const char *sparc_decode_asi (int);
 extern int sparc_encode_membar (const char *);
 extern const char *sparc_decode_membar (int);
+extern int sparc_encode_leon_stbar (const char *);
+extern const char *sparc_decode_leon_stbar (int);
 extern int sparc_encode_prefetch (const char *);
 extern const char *sparc_decode_prefetch (int);
 extern int sparc_encode_sparclet_cpreg (const char *);
