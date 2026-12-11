@@ -2558,8 +2558,8 @@ oav1_parse_section (bfd *abfd, bfd_byte *p, bfd_byte *p_end)
       if (section_len <= 4)
 	{
 	  _bfd_error_handler
-	    (_("%pB: error: attribute section length too small: %ld"),
-	     abfd, (long) section_len);
+	    (_("%pB: error: attribute section length too small: %zu"),
+	     abfd, section_len);
 	  break;
 	}
       section_len -= 4;

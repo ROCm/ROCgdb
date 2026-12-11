@@ -581,9 +581,9 @@ bfd_elf_get_elf_syms (bfd *ibfd,
 	{
 	  symoffset += (esym - (bfd_byte *) extsym_buf) / extsym_size;
 	  /* xgettext:c-format */
-	  _bfd_error_handler (_("%pB symbol number %lu references"
+	  _bfd_error_handler (_("%pB symbol number %zu references"
 				" nonexistent SHT_SYMTAB_SHNDX section"),
-			      ibfd, (unsigned long) symoffset);
+			      ibfd, symoffset);
 	  free (alloc_intsym);
 	  intsym_buf = NULL;
 	  goto out1;
@@ -595,8 +595,8 @@ bfd_elf_get_elf_syms (bfd *ibfd,
       if (bind > STB_WEAK && bind < STB_LOOS)
 	{	
 	  /* xgettext:c-format */
-	  _bfd_error_handler (_("%pB symbol number %lu uses unsupported binding of %u"),
-			      ibfd, (unsigned long) (isym - intsym_buf), bind);
+	  _bfd_error_handler (_("%pB symbol number %zu uses unsupported binding of %u"),
+			      ibfd, (size_t) (isym - intsym_buf), bind);
 	  free (alloc_intsym);
 	  intsym_buf = NULL;
 	  goto out1;
@@ -607,8 +607,8 @@ bfd_elf_get_elf_syms (bfd *ibfd,
       if (t == 7)
 	{
 	  /* xgettext:c-format */
-	  _bfd_error_handler (_("%pB symbol number %lu uses unsupported type of %u"),
-			      ibfd, (unsigned long) (isym - intsym_buf), t);
+	  _bfd_error_handler (_("%pB symbol number %zu uses unsupported type of %u"),
+			      ibfd, (size_t) (isym - intsym_buf), t);
 	  free (alloc_intsym);
 	  intsym_buf = NULL;
 	  goto out1;

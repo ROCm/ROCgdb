@@ -5774,11 +5774,10 @@ elf64_alpha_final_link (bfd *abfd, struct bfd_link_info *info)
     {
       _bfd_error_handler
 	/* xgettext:c-format */
-	(_("%pB: internal error: %lu .rela.iplt entries were reserved but "
-	   "%lu were written"),
-	 abfd,
-	 (unsigned long) (irelplt->size / sizeof (Elf64_External_Rela)),
-	 (unsigned long) irelplt->reloc_count);
+	(_("%pB: internal error: %" PRIu64 " .rela.iplt entries were reserved"
+	   " but %u were written"),
+	 abfd, (uint64_t) irelplt->size / sizeof (Elf64_External_Rela),
+	 irelplt->reloc_count);
       bfd_set_error (bfd_error_bad_value);
       return false;
     }

@@ -1093,12 +1093,12 @@ bad_static_reloc (struct bfd_link_info *info,
       pic_opt = bad_extern_access ? "-mno-direct-extern-access" : "-fPIE";
     }
 
-  (*_bfd_error_handler)
-   (_("%pB:(%pA+%#lx): relocation %s against `%s` can not be used when making "
-      "%s; recompile with %s%s"),
-    abfd, sec, (long) rel->r_offset, r ? r->name : _("<unknown>"), name,
-    object, pic_opt,
-    bad_extern_access ? _(" and check the symbol visibility") : "");
+  _bfd_error_handler
+    (_("%pB:(%pA+%#" PRIx64 "): relocation %s against `%s`"
+       " can not be used when making %s; recompile with %s%s"),
+     abfd, sec, (uint64_t) rel->r_offset, r ? r->name : _("<unknown>"), name,
+     object, pic_opt,
+     bad_extern_access ? _(" and check the symbol visibility") : "");
   bfd_set_error (bfd_error_bad_value);
   return false;
 }

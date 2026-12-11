@@ -560,8 +560,8 @@ pex64_bfd_print_pdata_section (bfd *abfd, void *vfile, asection *pdata_section)
   if ((stop % onaline) != 0)
     fprintf (file,
 	     /* xgettext:c-format */
-	     _("Warning: %s section size (%ld) is not a multiple of %d\n"),
-	     pdata_section->name, (long) stop, onaline);
+	     _("Warning: %s section size (%" PRIu64 ") is not a multiple of %d\n"),
+	     pdata_section->name, (uint64_t) stop, onaline);
 
   datasize = pdata_section->size;
   if (datasize == 0)

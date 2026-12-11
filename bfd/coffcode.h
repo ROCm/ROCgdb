@@ -3711,8 +3711,8 @@ coff_write_object_contents (bfd * abfd)
 		  bfd_set_error (bfd_error_file_too_big);
 		  _bfd_error_handler
 		    /* xgettext:c-format */
-		    (_("%pB: section %pA: string table overflow at offset %ld"),
-		    abfd, current, (unsigned long) string_size);
+		    (_("%pB(%pA): string table overflow at offset %zu"),
+		    abfd, current, string_size);
 		  return false;
 		}
 

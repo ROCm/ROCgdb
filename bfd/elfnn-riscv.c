@@ -3084,9 +3084,9 @@ perform_relocation (const reloc_howto_type *howto,
 	if (new_len > len)
 	  {
 	    _bfd_error_handler
-	      (_("final size of uleb128 value at offset 0x%lx in %pA from "
-		 "%pB exceeds available space"),
-	       (long) rel->r_offset, input_section, input_bfd);
+	      (_("%pB(%pA+%#" PRIx64 "): error: final size of uleb128 value"
+		 " exceeds available space"),
+	       input_bfd, input_section, (uint64_t) rel->r_offset);
 	    return bfd_reloc_dangerous;
 	  }
 	else

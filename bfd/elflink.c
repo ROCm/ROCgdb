@@ -5021,9 +5021,9 @@ elf_link_add_object_symbols (bfd *abfd, struct bfd_link_info *info)
   else
     {
       /* xgettext:c-format */
-      _bfd_error_handler (_("%pB: invalid version offset %lx (max %lx)"),
-			  abfd, (long) extsymoff,
-			  (long) (extversym_end - extversym) / sizeof (* extversym));
+      _bfd_error_handler (_("%pB: invalid version offset %#zx (max %#zx)"),
+			  abfd, extsymoff,
+			  (size_t) (extversym_end - extversym) / sizeof (*extversym));
       bfd_set_error (bfd_error_bad_value);
       goto error_free_vers;
     }
@@ -5091,10 +5091,10 @@ elf_link_add_object_symbols (bfd *abfd, struct bfd_link_info *info)
 	     symbol is ever referenced in relocations.  */
 	  shindex = elf_elfheader (abfd)->e_shstrndx;
 	  name = bfd_elf_string_from_elf_section (abfd, shindex, hdr->sh_name);
-	  _bfd_error_handler (_("%pB: %s local symbol at index %lu"
-				" (>= sh_info of %lu)"),
-			      abfd, name, (long) (isym - isymbuf + extsymoff),
-			      (long) extsymoff);
+	  _bfd_error_handler (_("%pB: %s local symbol at index %zu"
+				" (>= sh_info of %zu)"),
+			      abfd, name, isym - isymbuf + extsymoff,
+			      extsymoff);
 
 	  /* Dynamic object relocations are not processed by ld, so
 	     ld won't run into the problem mentioned above.  */

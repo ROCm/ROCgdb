@@ -2392,10 +2392,10 @@ _bfd_mmix_after_linker_allocation (bfd *abfd ATTRIBUTE_UNUSED,
     {
       _bfd_error_handler
 	/* xgettext:c-format */
-	(_("internal inconsistency: remaining %lu != max %lu;"
+	(_("internal inconsistency: remaining %zu != max %zu;"
 	   " please report this bug"),
-	 (unsigned long) gregdata->n_remaining_bpo_relocs_this_relaxation_round,
-	 (unsigned long) gregdata->n_bpo_relocs);
+	 gregdata->n_remaining_bpo_relocs_this_relaxation_round,
+	 gregdata->n_bpo_relocs);
       return false;
     }
 

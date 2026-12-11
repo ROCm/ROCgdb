@@ -2767,8 +2767,8 @@ decode_line_info (struct comp_unit *unit)
       _bfd_error_handler
 	/* xgettext: c-format */
 	(_("DWARF error: line info data is bigger (%#" PRIx64 ")"
-	   " than the space remaining in the section (%#lx)"),
-	 (uint64_t) lh.total_length, (unsigned long) (line_end - line_ptr));
+	   " than the space remaining in the section (%#zx)"),
+	 (uint64_t) lh.total_length, (size_t) (line_end - line_ptr));
       bfd_set_error (bfd_error_bad_value);
       return NULL;
     }
@@ -4224,8 +4224,8 @@ scan_unit_for_symbols (struct comp_unit *unit)
 			{
 			  _bfd_error_handler (_("DWARF error: could not find "
 						"variable specification "
-						"at offset 0x%lx"),
-					      (unsigned long) attr.u.val);
+						"at offset %#" PRIx64),
+					      attr.u.val);
 			  break;
 			}
 		    }
