@@ -2018,6 +2018,9 @@ elf32_avr_relax_delete_bytes (bfd *abfd, asection *sec, bfd_vma addr, int count,
   Elf_Internal_Rela *irel = elf_section_data (sec)->relocs;
   Elf_Internal_Rela *irelend = irel + sec->reloc_count;
 
+  if (! _bfd_elf_relax_delete_range_ok (abfd, sec, addr, count, toaddr))
+    return false;
+
   /* Actually delete the bytes.  */
   if (toaddr - addr - count > 0)
     {
@@ -3549,8 +3552,10 @@ elf32_avr_relax_section (bfd *abfd,  asection *sec,
 			   First move the alignment directive, then delete
 			   the bytes.  */
 			record->offset -= count;
-			elf32_avr_relax_delete_bytes (abfd, sec, addr - count,
-						      count, false);
+			if (! elf32_avr_relax_delete_bytes (abfd, sec,
+							    addr - count,
+							    count, false))
+			  goto error_return;
 			*again = true;
 		      }
 		  }
