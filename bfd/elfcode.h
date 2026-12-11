@@ -943,7 +943,7 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
   bfd_byte *dst_rela;
   unsigned int idx;
   asymbol *last_sym;
-  int last_sym_idx;
+  size_t last_sym_idx;
   size_t amt;
 
   /* If we have already failed, don't do anything.  */
@@ -1012,7 +1012,7 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
       Elf_Internal_Rela src_rela;
       arelent *ptr;
       asymbol *sym;
-      int n;
+      size_t n;
 
       ptr = sec->orelocation[idx];
       sym = *ptr->sym_ptr_ptr;
@@ -1030,8 +1030,17 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
 	{
 	  last_sym = sym;
 	  n = _bfd_elf_symbol_from_bfd_symbol (abfd, &sym);
-	  if (n < 0)
+	  if (n == (size_t) -1)
 	    {
+	      *failedp = true;
+	      return;
+	    }
+	  else if (ELF_R_SYM (ELF_R_INFO (n, 0)) != n)
+	    {
+	      _bfd_error_handler (_("%pB(%pA+%#" PRIx64 "): "
+				    "relocation symbol index %zu is too large"),
+				  abfd, sec, (uint64_t) ptr->address, n);
+	      bfd_set_error (bfd_error_bad_value);
 	      *failedp = true;
 	      return;
 	    }

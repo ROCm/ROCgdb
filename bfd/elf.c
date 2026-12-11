@@ -7343,11 +7343,11 @@ _bfd_elf_section_from_bfd_section (bfd *abfd, struct bfd_section *asect)
 /* Given a BFD symbol, return the index in the ELF symbol table, or -1
    on error.  */
 
-int
+size_t
 _bfd_elf_symbol_from_bfd_symbol (bfd *abfd, asymbol **asym_ptr_ptr)
 {
   asymbol *asym_ptr = *asym_ptr_ptr;
-  int idx;
+  size_t idx;
   flagword flags = asym_ptr->flags;
 
   /* When gas creates relocations against local labels, it creates its
@@ -7387,9 +7387,9 @@ _bfd_elf_symbol_from_bfd_symbol (bfd *abfd, asymbol **asym_ptr_ptr)
 #if DEBUG & 4
   {
     fprintf (stderr,
-	     "elf_symbol_from_bfd_symbol 0x%.8lx, name = %s, sym num = %d,"
-	     " flags = 0x%.8x\n",
-	     (long) asym_ptr, asym_ptr->name, idx, flags);
+	     "elf_symbol_from_bfd_symbol %p, name = %s, sym num = %zd,"
+	     " flags = %#x\n",
+	     asym_ptr, asym_ptr->name, idx, flags);
     fflush (stderr);
   }
 #endif
@@ -13914,6 +13914,7 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
   bfd_vma addr_offset;
   asection * relsec;
   bfd_vma (*r_info) (bfd_vma, bfd_vma);
+  bfd_vma (*r_sym) (bfd_vma);
   bool result = true;
 
   if (sec == NULL)
@@ -13921,10 +13922,16 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 
 #if BFD_DEFAULT_TARGET_SIZE > 32
   if (bfd_arch_bits_per_address (abfd) != 32)
-    r_info = elf64_r_info;
+    {
+      r_info = elf64_r_info;
+      r_sym = elf64_r_sym;
+    }
   else
 #endif
-    r_info = elf32_r_info;
+    {
+      r_info = elf32_r_info;
+      r_sym = elf32_r_sym;
+    }
 
   /* The address of an ELF reloc is section relative for an object
      file, and absolute for an executable file or shared library.
@@ -13943,13 +13950,13 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
       if (hdr->sh_type == SHT_RELA
 	  && hdr->sh_info == (unsigned) elf_section_data (sec)->this_idx)
 	{
-	  asymbol *    last_sym;
-	  int          last_sym_idx;
-	  size_t       reloc_count;
-	  size_t       idx;
+	  asymbol *last_sym;
+	  size_t last_sym_idx;
+	  size_t reloc_count;
+	  size_t idx;
 	  bfd_size_type entsize;
-	  arelent *    src_irel;
-	  bfd_byte *   dst_rela;
+	  arelent *src_irel;
+	  bfd_byte *dst_rela;
 
 	  if (hdr->contents != NULL)
 	    {
@@ -14030,20 +14037,9 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 	      Elf_Internal_Rela src_rela;
 	      arelent *ptr;
 	      asymbol *sym;
-	      int n;
+	      size_t n;
 
 	      ptr = src_irel + idx;
-	      if (ptr == NULL)
-		{
-		  _bfd_error_handler
-		    /* xgettext:c-format */
-		    (_("%pB(%pA): error: reloc table entry %zu is empty"),
-		     abfd, relsec, idx);
-		  bfd_set_error (bfd_error_bad_value);
-		  result = false;
-		  break;
-		}
-
 	      if (ptr->sym_ptr_ptr == NULL)
 		{
 		  /* FIXME: Is this an error ? */
@@ -14058,16 +14054,26 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 		  else
 		    {
 		      n = _bfd_elf_symbol_from_bfd_symbol (abfd, & sym);
-		      if (n < 0)
+		      if (n == (size_t) -1)
 			{
 			  _bfd_error_handler
 			    /* xgettext:c-format */
-			    (_("%pB(%pA): error: secondary reloc %zu"
-			       " references a missing symbol"),
-			     abfd, relsec, idx);
+			    (_("%pB(%pA+%#" PRIx64 "): error: secondary reloc"
+			       " %zu references a missing symbol"),
+			     abfd, relsec, (uint64_t) ptr->address, idx);
 			  bfd_set_error (bfd_error_bad_value);
 			  result = false;
 			  n = 0;
+			}
+		      else if (r_sym (r_info (n, 0)) != n)
+			{
+			  _bfd_error_handler
+			    /* xgettext:c-format */
+			    (_("%pB(%pA+%#" PRIx64 "): "
+			       "relocation symbol index %zu is too large"),
+			     abfd, relsec, (uint64_t) ptr->address, n);
+			  bfd_set_error (bfd_error_bad_value);
+			  result = false;
 			}
 
 		      last_sym = sym;
@@ -14080,9 +14086,9 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 		    {
 		      _bfd_error_handler
 			/* xgettext:c-format */
-			(_("%pB(%pA): error: secondary reloc %zu"
+			(_("%pB(%pA+%#" PRIx64 "): error: secondary reloc %zu"
 			   " references a deleted symbol"),
-			 abfd, relsec, idx);
+			 abfd, relsec, (uint64_t) ptr->address, idx);
 		      bfd_set_error (bfd_error_bad_value);
 		      result = false;
 		      n = 0;
@@ -14094,12 +14100,12 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 		{
 		  _bfd_error_handler
 		    /* xgettext:c-format */
-		    (_("%pB(%pA): error: secondary reloc %zu"
+		    (_("%pB(%pA+%#" PRIx64 "): error: secondary reloc %zu"
 		       " is of an unknown type"),
-		     abfd, relsec, idx);
+		     abfd, relsec, (uint64_t) ptr->address, idx);
 		  bfd_set_error (bfd_error_bad_value);
 		  result = false;
-		  src_rela.r_info = r_info (0, 0);
+		  src_rela.r_info = 0;
 		}
 	      else
 		src_rela.r_info = r_info (n, ptr->howto->type);
