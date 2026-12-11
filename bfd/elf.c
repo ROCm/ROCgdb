@@ -2892,7 +2892,7 @@ bfd_section_from_shdr (bfd *abfd, unsigned int shindex)
 	      {
 		_bfd_error_handler
 		  /* xgettext:c-format */
-		  (_("%pB: warning: secondary relocation section '%s' "
+		  (_("%pB: warning: another relocation section '%s' "
 		     "for section %pA found - ignoring"),
 		   abfd, name, target_sect);
 	      }
@@ -13962,7 +13962,7 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 	    {
 	      _bfd_error_handler
 		/* xgettext:c-format */
-		(_("%pB(%pA): error: secondary reloc section processed twice"),
+		(_("%pB(%pA): error: relocation section processed twice"),
 		 abfd, relsec);
 	      bfd_set_error (bfd_error_bad_value);
 	      result = false;
@@ -13970,24 +13970,12 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 	    }
 
 	  entsize = hdr->sh_entsize;
-	  if (entsize == 0)
+	  if (entsize != ebd->s->sizeof_rel
+	      && entsize != ebd->s->sizeof_rela)
 	    {
 	      _bfd_error_handler
 		/* xgettext:c-format */
-		(_("%pB(%pA): error: secondary reloc section"
-		   " has zero sized entries"),
-		 abfd, relsec);
-	      bfd_set_error (bfd_error_bad_value);
-	      result = false;
-	      continue;
-	    }
-	  else if (entsize != ebd->s->sizeof_rel
-		   && entsize != ebd->s->sizeof_rela)
-	    {
-	      _bfd_error_handler
-		/* xgettext:c-format */
-		(_("%pB(%pA): error: secondary reloc section"
-		   " has non-standard sized entries"),
+		(_("%pB(%pA): relocation section has non-standard size entries"),
 		 abfd, relsec);
 	      bfd_set_error (bfd_error_bad_value);
 	      result = false;
@@ -13996,11 +13984,11 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 
 	  reloc_count = hdr->sh_size / entsize;
 	  hdr->sh_size = entsize * reloc_count;
-	  if (reloc_count == 0)
+	  if (reloc_count == 0 || relsec->sec_info == NULL)
 	    {
 	      _bfd_error_handler
 		/* xgettext:c-format */
-		(_("%pB(%pA): error: secondary reloc section is empty!"),
+		(_("%pB(%pA): relocation section is empty!"),
 		 abfd, relsec);
 	      bfd_set_error (bfd_error_bad_value);
 	      result = false;
@@ -14020,17 +14008,6 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 	  last_sym_idx = 0;
 	  dst_rela = hdr->contents;
 	  src_irel = relsec->sec_info;
-	  if (src_irel == NULL)
-	    {
-	      _bfd_error_handler
-		/* xgettext:c-format */
-		(_("%pB(%pA): error: internal relocs missing"
-		   " for secondary reloc section"),
-		 abfd, relsec);
-	      bfd_set_error (bfd_error_bad_value);
-	      result = false;
-	      continue;
-	    }
 
 	  for (idx = 0; idx < reloc_count; idx++, dst_rela += entsize)
 	    {
@@ -14058,7 +14035,7 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 			{
 			  _bfd_error_handler
 			    /* xgettext:c-format */
-			    (_("%pB(%pA+%#" PRIx64 "): error: secondary reloc"
+			    (_("%pB(%pA+%#" PRIx64 "): relocation"
 			       " %zu references a missing symbol"),
 			     abfd, relsec, (uint64_t) ptr->address, idx);
 			  bfd_set_error (bfd_error_bad_value);
@@ -14086,7 +14063,7 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 		    {
 		      _bfd_error_handler
 			/* xgettext:c-format */
-			(_("%pB(%pA+%#" PRIx64 "): error: secondary reloc %zu"
+			(_("%pB(%pA+%#" PRIx64 "): relocation %zu"
 			   " references a deleted symbol"),
 			 abfd, relsec, (uint64_t) ptr->address, idx);
 		      bfd_set_error (bfd_error_bad_value);
@@ -14100,7 +14077,7 @@ _bfd_elf_write_secondary_reloc_section (bfd *abfd, asection *sec)
 		{
 		  _bfd_error_handler
 		    /* xgettext:c-format */
-		    (_("%pB(%pA+%#" PRIx64 "): error: secondary reloc %zu"
+		    (_("%pB(%pA+%#" PRIx64 "): relocation %zu"
 		       " is of an unknown type"),
 		     abfd, relsec, (uint64_t) ptr->address, idx);
 		  bfd_set_error (bfd_error_bad_value);
