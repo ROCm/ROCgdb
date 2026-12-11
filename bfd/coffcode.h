@@ -378,8 +378,10 @@ extern const bfd_target TARGET_SYM_BIG;
 
 #if defined(COFF_WITH_PE) && !defined(COFF_IMAGE_WITH_PE)
 # define COFF_DEFAULT_MAX_NSCNS (IMAGE_SYM_SECTION_MAX + 1)
+# define COFF_EXEC_P 0
 #else
 # define COFF_DEFAULT_MAX_NSCNS 32768
+# define COFF_EXEC_P EXEC_P
 #endif
 
 #if defined (COFF_LONG_SECTION_NAMES)
@@ -3055,7 +3057,11 @@ coff_compute_section_file_positions (bfd * abfd)
     }
 #endif
 
-  if (bfd_get_start_address (abfd))
+  if (!(bfd_applicable_file_flags (abfd) & EXEC_P))
+    /* ld may have requested the executable flag even if not supported by
+       the target format.  */
+    abfd->flags &= ~EXEC_P;
+  else if (bfd_get_start_address (abfd))
     /*  A start address may have been added to the original file. In this
 	case it will need an optional header to record it.  */
     abfd->flags |= EXEC_P;
@@ -6089,7 +6095,7 @@ const bfd_target VAR =							\
   BFD_ENDIAN_BIG,		/* Data byte order is big.  */		\
   BFD_ENDIAN_BIG,		/* Header byte order is big.  */	\
   /* object flags */							\
-  (HAS_RELOC | EXEC_P | HAS_LINENO | HAS_DEBUG |			\
+  (HAS_RELOC | COFF_EXEC_P | HAS_LINENO | HAS_DEBUG |			\
    HAS_SYMS | HAS_LOCALS | WP_TEXT | EXTRA_O_FLAGS),			\
   /* section flags */							\
   (SEC_HAS_CONTENTS | SEC_ALLOC | SEC_LOAD | SEC_RELOC | EXTRA_S_FLAGS  \
@@ -6153,7 +6159,7 @@ const bfd_target VAR =							\
   BFD_ENDIAN_LITTLE,		/* Data byte order is little.  */	\
   BFD_ENDIAN_BIG,		/* Header byte order is big.  */	\
   /* object flags */							\
-  (HAS_RELOC | EXEC_P | HAS_LINENO | HAS_DEBUG |			\
+  (HAS_RELOC | COFF_EXEC_P | HAS_LINENO | HAS_DEBUG |			\
    HAS_SYMS | HAS_LOCALS | WP_TEXT | EXTRA_O_FLAGS),			\
   /* section flags */							\
   (SEC_HAS_CONTENTS | SEC_ALLOC | SEC_LOAD | SEC_RELOC | EXTRA_S_FLAGS  \
@@ -6217,7 +6223,7 @@ const bfd_target VAR =							\
   BFD_ENDIAN_LITTLE,		/* Data byte order is little.  */	\
   BFD_ENDIAN_LITTLE,		/* Header byte order is little.  */	\
 	/* object flags */						\
-  (HAS_RELOC | EXEC_P | HAS_LINENO | HAS_DEBUG |			\
+  (HAS_RELOC | COFF_EXEC_P | HAS_LINENO | HAS_DEBUG |			\
    HAS_SYMS | HAS_LOCALS | WP_TEXT | EXTRA_O_FLAGS),			\
 	/* section flags */						\
   (SEC_HAS_CONTENTS | SEC_ALLOC | SEC_LOAD | SEC_RELOC | EXTRA_S_FLAGS  \
