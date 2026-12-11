@@ -217,6 +217,13 @@ should_run_kernel (const char *arg, const char *kernel)
   return strcmp (arg, "all") == 0 || strcmp (arg, kernel) == 0;
 }
 
+/* Warm-up kernel, to get the runtime to fully initialize the stream.  */
+
+__global__ void
+warm_up ()
+{
+}
+
 int
 main (int argc, char **argv)
 {
@@ -249,8 +256,19 @@ main (int argc, char **argv)
 	{
 	  hipStream_t st;
 	  CHECK (hipStreamCreate (&st));
+	  warm_up<<<1, 1, 0, st>>> ();
 	  streams.push_back (st);
-	  k.launch (st);
+	}
+    }
+  for (hipStream_t &st : streams)
+    CHECK (hipStreamSynchronize (st));
+
+  size_t i = 0;
+  for (auto &k : kernels)
+    {
+      if (should_run_kernel (argv[1], k.kernel))
+	{
+	  k.launch (streams[i++]);
 	  CHECK (hipGetLastError ());
 	}
     }
