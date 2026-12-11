@@ -108,7 +108,10 @@ static iconv_t
 phony_iconv_open (const char *to, const char *from)
 {
   if (!streq (to, "wchar_t") && !streq (to, GDB_DEFAULT_HOST_CHARSET))
-    return -1;
+    {
+      errno = EINVAL;
+      return -1;
+    }
 
   if (streq (from, "UTF-32BE") || streq (from, "UTF-32"))
     return 1;
@@ -117,7 +120,10 @@ phony_iconv_open (const char *to, const char *from)
     return 2;
 
   if (!streq (from, "wchar_t") && !streq (from, GDB_DEFAULT_HOST_CHARSET))
-    return -1;
+    {
+      errno = EINVAL;
+      return -1;
+    }
 
   return 0;
 }
