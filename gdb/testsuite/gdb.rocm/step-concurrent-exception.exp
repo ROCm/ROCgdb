@@ -1,0 +1,149 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# On gfx1250 and later the hardware reports TRAP_AFTER_INST in
+# EXCP_FLAG_PRIV every time an instruction executes in single-step mode,
+# irrespective of any other reason the trap handler was entered.  Check that
+# this holds when the instruction being stepped raises an exception of its
+# own: the wave stop reasons reported for the final step must include
+# SINGLE_STEP in addition to the exception's own reason.
+#
+# Two exceptions are exercised:
+#  - an s_trap 2 instruction (reported as ASSERT_TRAP, i.e. SIGABRT);
+#  - a load through a null pointer (reported as MEMORY_VIOLATION, i.e.
+#    SIGSEGV).
+#
+# GDB only maps the exception to a signal, so the combined stop reason mask
+# is read from the amd-dbgapi log.
+
+load_lib rocm.exp
+
+standard_testfile .cpp
+
+require allow_hip_tests
+
+if {[hip_device_is_less_than gfx1250]} {
+    unsupported "TRAP_AFTER_INST reporting is aimed at gfx1250 and later"
+    return
+}
+
+# Keep the kernels small: we single-step from the kernel entry all the way to
+# the faulting instruction.
+if {[build_executable "failed to prepare" $testfile $srcfile \
+	 {hip additional_flags=-O1}]} {
+    return
+}
+
+# Single-step the current wave until GDB reports SIGNAL, giving up after
+# MAX_STEPS steps.  Return the output of the final step, or an empty string if
+# the signal was never seen.
+
+proc step_until_signal { signal max_steps } {
+    set remaining_steps $max_steps
+    set output ""
+
+    gdb_test_multiple "si" "step until $signal" {
+	-re -wrap ".*$signal.*" {
+	    set output $expect_out(buffer)
+	    pass $gdb_test_name
+	}
+	-re -wrap ".*" {
+	    incr remaining_steps -1
+	    verbose -log "remaining steps: $remaining_steps"
+	    if {$remaining_steps == 0} {
+		fail $gdb_test_name
+	    } else {
+		send_gdb "si\n"
+		exp_continue
+	    }
+	}
+    }
+
+    return $output
+}
+
+# Extract the wave stop reasons of the last wave-stop event logged by
+# amd-dbgapi in OUTPUT.  Return a list of the reasons, without the
+# WAVE_STOP_REASON_ prefix, or an empty list if there is none.
+
+proc last_wave_stop_reasons { output } {
+    set re {.*EVENT_KIND_WAVE_STOP for [^\r\n]* stop_reason=([A-Z_0-9 |]+)\)}
+    if {![regexp -- $re $output -> reasons]} {
+	return {}
+    }
+
+    set res {}
+    foreach reason [split $reasons "|"] {
+	regsub {^WAVE_STOP_REASON_} [string trim $reason] "" reason
+	lappend res $reason
+    }
+    return $res
+}
+
+# Run the program selected by ARG, single-step to the exception raised by the
+# kernel, and check that the final step reports both SINGLE_STEP and
+# EXCEPTION_REASON, and that GDB reports SIGNAL.
+
+proc do_test { arg signal exception_reason } {
+    clean_restart $::testfile
+
+    with_rocm_gpu_lock {
+	# Prevent ROCr from generating a GPU core dump.
+	gdb_test_no_output "set environment HSA_DISABLE_COREDUMP_ON_EXCEPTION=1"
+	gdb_test_no_output "set args $arg"
+
+	if {![runto_main]} {
+	    return
+	}
+
+	# Report the exception at the faulting instruction, not whenever the
+	# memory operation happens to complete.
+	gdb_test_no_output "set amdgpu precise-memory on"
+
+	gdb_test "with breakpoint pending on -- break $::kernel" \
+	    "Breakpoint $::decimal \\($::kernel\\) pending."
+
+	gdb_test "continue" \
+	    "Thread $::decimal \"$::kernel\" hit Breakpoint $::decimal.*, with lane 0, $::hex in $::kernel.*"
+
+	gdb_test_no_output "set debug amd-dbgapi-lib log-level info"
+
+	set output [step_until_signal $signal 60]
+	if {$output == ""} {
+	    return
+	}
+
+	set reasons [last_wave_stop_reasons $output]
+	verbose -log "last wave stop reasons: $reasons"
+
+	gdb_assert {[lsearch -exact $reasons $exception_reason] != -1} \
+	    "stop reasons include $exception_reason"
+	gdb_assert {[lsearch -exact $reasons SINGLE_STEP] != -1} \
+	    "stop reasons include SINGLE_STEP"
+    }
+}
+
+foreach_with_prefix scenario {s_trap null-load} {
+    switch $scenario {
+	s_trap {
+	    set ::kernel "kern_s_trap"
+	    do_test $scenario "SIGABRT" "ASSERT_TRAP"
+	}
+	null-load {
+	    set ::kernel "kern_null_load"
+	    do_test $scenario "SIGSEGV" "MEMORY_VIOLATION"
+	}
+    }
+}
