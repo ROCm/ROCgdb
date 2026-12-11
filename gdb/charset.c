@@ -135,13 +135,13 @@ phony_iconv_close (iconv_t arg)
 }
 
 static size_t
-phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
+phony_iconv (iconv_t cd, const char **inbuf, size_t *inbytesleft,
 	     char **outbuf, size_t *outbytesleft)
 {
-  if (utf_flag)
+  if (cd)
     {
       enum bfd_endian endian
-	= utf_flag == 1 ? BFD_ENDIAN_BIG : BFD_ENDIAN_LITTLE;
+	= cd == 1 ? BFD_ENDIAN_BIG : BFD_ENDIAN_LITTLE;
       while (*inbytesleft >= 4)
 	{
 	  unsigned long c
@@ -203,12 +203,12 @@ phony_iconv (iconv_t utf_flag, const char **inbuf, size_t *inbytesleft,
    map ENOENT to gnulib's EILSEQ, leaving callers agnostic.  */
 
 static size_t
-gdb_iconv (iconv_t utf_flag, ICONV_CONST char **inbuf, size_t *inbytesleft,
+gdb_iconv (iconv_t cd, ICONV_CONST char **inbuf, size_t *inbytesleft,
 	   char **outbuf, size_t *outbytesleft)
 {
   size_t ret;
 
-  ret = iconv (utf_flag, inbuf, inbytesleft, outbuf, outbytesleft);
+  ret = iconv (cd, inbuf, inbytesleft, outbuf, outbytesleft);
   if (errno == ENOENT)
     errno = EILSEQ;
   return ret;
