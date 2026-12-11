@@ -3243,7 +3243,8 @@ rsrc_count_entries (bfd *abfd,
 		    bfd_byte *dataend,
 		    bfd_vma rva_bias)
 {
-  unsigned long entry, addr, size;
+  unsigned long entry;
+  bfd_vma addr, size, offset, section_size;
 
   if (data + 8 >= dataend)
     return dataend + 1;
@@ -3282,10 +3283,19 @@ rsrc_count_entries (bfd *abfd,
   if (datastart + entry + 16 >= dataend)
     return dataend + 1;
 
-  addr = (long) bfd_get_32 (abfd, datastart + entry);
-  size = (long) bfd_get_32 (abfd, datastart + entry + 4);
+  addr = bfd_get_32 (abfd, datastart + entry);
+  size = bfd_get_32 (abfd, datastart + entry + 4);
 
-  return datastart + addr - rva_bias + size;
+  if (addr < rva_bias)
+    return dataend + 1;
+
+  offset = addr - rva_bias;
+  section_size = dataend - datastart;
+
+  if (offset > section_size || size > section_size - offset)
+    return dataend + 1;
+
+  return datastart + offset + size;
 }
 
 static bfd_byte *
@@ -3390,7 +3400,8 @@ rsrc_parse_entry (bfd *abfd,
 		  bfd_vma rva_bias,
 		  rsrc_directory *parent)
 {
-  unsigned long val, addr, size;
+  unsigned long val;
+  bfd_vma addr, size, offset, section_size;
 
   val = bfd_get_32 (abfd, data);
 
@@ -3446,12 +3457,20 @@ rsrc_parse_entry (bfd *abfd,
     return dataend;
 
   addr = bfd_get_32 (abfd, data);
-  size = entry->value.leaf->size = bfd_get_32 (abfd, data + 4);
-  entry->value.leaf->codepage = bfd_get_32 (abfd, data + 8);
+  size = bfd_get_32 (abfd, data + 4);
   /* FIXME: We assume that the reserved field (data + 12) is OK.  */
 
-  if (size > dataend - datastart - (addr - rva_bias))
+  if (addr < rva_bias)
     return dataend;
+
+  offset = addr - rva_bias;
+  section_size = dataend - datastart;
+
+  if (offset > section_size || size > section_size - offset)
+    return dataend;
+
+  entry->value.leaf->size = size;
+  entry->value.leaf->codepage = bfd_get_32 (abfd, data + 8);
   entry->value.leaf->data = bfd_malloc (size);
   if (entry->value.leaf->data == NULL)
     return dataend;
@@ -4321,7 +4340,7 @@ rsrc_merge (struct rsrc_entry * a, struct rsrc_entry * b)
    resources then we must merge them properly.  Otherwise Windows
    will ignore all but the first set.  */
 
-static void
+static bool
 rsrc_process_section (bfd * abfd,
 		      struct coff_final_link_info * pfinfo)
 {
@@ -4331,7 +4350,7 @@ rsrc_process_section (bfd * abfd,
   pe_data_type *    pe;
   bfd_vma	    rva_bias;
   bfd_byte *	    data;
-  bfd_byte *	    datastart;
+  bfd_byte *	    datastart = NULL;
   bfd_byte *	    dataend;
   bfd_byte *	    new_data;
   unsigned int	    num_resource_sets;
@@ -4342,22 +4361,26 @@ rsrc_process_section (bfd * abfd,
   unsigned int	    num_input_rsrc = 0;
   unsigned int	    max_num_input_rsrc = 4;
   ptrdiff_t *	    rsrc_sizes = NULL;
+  bool             result = true;
 
   new_table.names.num_entries = 0;
   new_table.ids.num_entries = 0;
 
   sec = bfd_get_section_by_name (abfd, ".rsrc");
   if (sec == NULL || (size = sec->rawsize) == 0)
-    return;
+    return true;
 
   pe = pe_data (abfd);
   if (pe == NULL)
-    return;
+    return true;
 
   rva_bias = sec->vma - pe->pe_opthdr.ImageBase;
 
   if (! bfd_malloc_and_get_section (abfd, sec, &datastart))
-    goto end;
+    {
+      result = false;
+      goto end;
+    }
 
   /* Step zero: Scan the input bfds looking for .rsrc sections and record
      their lengths.  Note - we rely upon the fact that the linker script
@@ -4371,7 +4394,10 @@ rsrc_process_section (bfd * abfd,
   data = datastart;
   rsrc_sizes = bfd_malloc (max_num_input_rsrc * sizeof (*rsrc_sizes));
   if (rsrc_sizes == NULL)
-    goto end;
+    {
+      result = false;
+      goto end;
+    }
 
   for (input = pfinfo->info->input_bfds;
        input != NULL;
@@ -4385,10 +4411,15 @@ rsrc_process_section (bfd * abfd,
 	  if (num_input_rsrc == max_num_input_rsrc)
 	    {
 	      max_num_input_rsrc += 10;
-	      rsrc_sizes = bfd_realloc (rsrc_sizes, max_num_input_rsrc
-					* sizeof (*rsrc_sizes));
-	      if (rsrc_sizes == NULL)
-		goto end;
+	      ptrdiff_t *new_rsrc_sizes =
+		bfd_realloc (rsrc_sizes,
+			     max_num_input_rsrc * sizeof (*rsrc_sizes));
+	      if (new_rsrc_sizes == NULL)
+		{
+		  result = false;
+		  goto end;
+		}
+	      rsrc_sizes = new_rsrc_sizes;
 	    }
 
 	  BFD_ASSERT (rsrc_sec->size > 0);
@@ -4416,6 +4447,7 @@ rsrc_process_section (bfd * abfd,
 	  _bfd_error_handler (_("%pB: .rsrc merge failure: corrupt .rsrc section"),
 			      abfd);
 	  bfd_set_error (bfd_error_file_truncated);
+	  result = false;
 	  goto end;
 	}
 
@@ -4424,6 +4456,7 @@ rsrc_process_section (bfd * abfd,
 	  _bfd_error_handler (_("%pB: .rsrc merge failure: unexpected .rsrc size"),
 			      abfd);
 	  bfd_set_error (bfd_error_file_truncated);
+	  result = false;
 	  goto end;
 	}
       /* FIXME: Should we add a check for "data - p" being much smaller
@@ -4441,7 +4474,10 @@ rsrc_process_section (bfd * abfd,
 
   type_tables = bfd_malloc (num_resource_sets * sizeof (*type_tables));
   if (type_tables == NULL)
-    goto end;
+    {
+      result = false;
+      goto end;
+    }
 
   indx = 0;
   while (data < dataend)
@@ -4499,7 +4535,10 @@ rsrc_process_section (bfd * abfd,
 
   new_data = bfd_zalloc (abfd, size);
   if (new_data == NULL)
-    goto end;
+    {
+      result = false;
+      goto end;
+    }
 
   write_data.abfd	 = abfd;
   write_data.datastart	 = new_data;
@@ -4514,7 +4553,12 @@ rsrc_process_section (bfd * abfd,
   /* Step five: Replace the old contents with the new.
      We don't recompute the size as it's too late here to shrink section.
      See PR ld/20193 for more details.  */
-  bfd_set_section_contents (pfinfo->output_bfd, sec, new_data, 0, size);
+  if (!bfd_set_section_contents (pfinfo->output_bfd, sec,
+				   new_data, 0, size))
+    {
+      result = false;
+      goto end;
+    }
   sec->size = sec->rawsize = size;
 
  end:
@@ -4522,6 +4566,7 @@ rsrc_process_section (bfd * abfd,
   /* FIXME: Free the resource tree, if we have one.  */
   free (datastart);
   free (rsrc_sizes);
+  return result;
 }
 
 /* Handle the .idata section and other things that need symbol table
@@ -4909,7 +4954,8 @@ _bfd_XXi_final_link_postscript (bfd * abfd, struct coff_final_link_info *pfinfo)
   }
 #endif
 
-  rsrc_process_section (abfd, pfinfo);
+  if (!rsrc_process_section (abfd, pfinfo))
+    result = false;
 
   /* If we couldn't find idata$2, we either have an excessively
      trivial program or are in DEEP trouble; we have to assume trivial
