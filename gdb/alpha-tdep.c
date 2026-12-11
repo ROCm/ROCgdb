@@ -1701,30 +1701,23 @@ alpha_gdbarch_init (struct gdbarch_info info, struct gdbarch_list *arches)
   if (arches != NULL)
     return arches->gdbarch;
 
-  if (tdesc == nullptr)
+  if (!tdesc_has_registers (tdesc))
     tdesc = tdesc_alpha.get ();
 
   /* Validate target description.  */
-  if (tdesc_has_registers (tdesc))
-    {
-      const struct tdesc_feature *feature;
-      bool valid_p;
+  const struct tdesc_feature *feature
+    = tdesc_find_feature (tdesc, "org.gnu.gdb.alpha.core");
+  if (feature == nullptr)
+    return nullptr;
 
-      feature = tdesc_find_feature (tdesc, "org.gnu.gdb.alpha.core");
-      if (feature == nullptr)
-	return nullptr;
+  tdesc_data = tdesc_data_alloc ();
+  bool valid_p = true;
+  for (int i = 0; i < ALPHA_NUM_REGS; ++i)
+    valid_p &= tdesc_numbered_register (feature, tdesc_data.get (), i,
+					alpha_register_names[i]);
 
-      tdesc_data = tdesc_data_alloc ();
-      valid_p = true;
-      for (int i = 0; i < ALPHA_NUM_REGS; ++i)
-	valid_p &= tdesc_numbered_register (feature, tdesc_data.get (), i,
-					    alpha_register_names[i]);
-
-      if (!valid_p)
-	return nullptr;
-    }
-
-  gdb_assert (tdesc_data != nullptr);
+  if (!valid_p)
+    return nullptr;
 
   gdbarch *gdbarch
     = gdbarch_alloc (&info, gdbarch_tdep_up (new alpha_gdbarch_tdep));
