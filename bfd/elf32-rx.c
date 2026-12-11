@@ -1626,7 +1626,8 @@ elf32_rx_relax_delete_bytes (bfd *abfd, asection *sec, bfd_vma addr, int count,
   if (alignment_rel)
     toaddr = alignment_rel->r_offset;
 
-  BFD_ASSERT (toaddr > addr);
+  if (! _bfd_elf_relax_delete_range_ok (abfd, sec, addr, count, toaddr))
+    return false;
 
   /* Actually delete the bytes.  */
   memmove (contents + addr, contents + addr + count,
@@ -2230,8 +2231,12 @@ elf32_rx_relax_section (bfd *abfd,
 	  nbytes /= alignment;
 	  nbytes *= alignment;
 
-	  elf32_rx_relax_delete_bytes (abfd, sec, erel->r_offset-nbytes, nbytes, next_alignment,
-				       erel->r_offset == sec->size, internal_relocs);
+	  if (! elf32_rx_relax_delete_bytes (abfd, sec,
+					     erel->r_offset - nbytes,
+					     nbytes, next_alignment,
+					     erel->r_offset == sec->size,
+					     internal_relocs))
+	    goto error_return;
 	  *again = true;
 
 	  continue;
@@ -2269,11 +2274,25 @@ elf32_rx_relax_section (bfd *abfd,
       pcrel = symval - pc + srel->r_addend; \
       nrelocs --;
 
-#define SNIPNR(offset, nbytes) \
-      elf32_rx_relax_delete_bytes (abfd, sec, (insn - contents) + offset, nbytes, next_alignment, 0, internal_relocs);
-#define SNIP(offset, nbytes, newtype) \
-	SNIPNR (offset, nbytes);						\
-	srel->r_info = ELF32_R_INFO (ELF32_R_SYM (srel->r_info), newtype)
+      /* Delete bytes within an instruction pattern; on range check
+	 failure, abort relaxation and branch to error_return.  */
+#define SNIPNR(offset, nbytes)						\
+  do									\
+    {									\
+      if (! elf32_rx_relax_delete_bytes (abfd, sec,			\
+					 (insn - contents) + offset,	\
+					 nbytes, next_alignment, 0,	\
+					 internal_relocs))		\
+	goto error_return;						\
+    }									\
+  while (0)
+#define SNIP(offset, nbytes, newtype)					\
+  do									\
+    {									\
+      SNIPNR (offset, nbytes);						\
+      srel->r_info = ELF32_R_INFO (ELF32_R_SYM (srel->r_info), newtype); \
+    }									\
+  while (0)
 
       /* The order of these bit tests must match the order that the
 	 relocs appear in.  Since we sorted those by offset, we can
@@ -3084,7 +3103,8 @@ elf32_rx_relax_section (bfd *abfd,
     {
       bool ignored;
 
-      elf32_rx_relax_section (abfd, sec, link_info, &ignored, true);
+      if (! elf32_rx_relax_section (abfd, sec, link_info, &ignored, true))
+	goto error_return;
     }
 
   return true;
