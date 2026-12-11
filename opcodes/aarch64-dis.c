@@ -4430,7 +4430,6 @@ print_insn_aarch64 (bfd_vma pc,
   unsigned int	size = 4;
   unsigned long	data;
   aarch64_operand_error errors;
-  static bool set_features;
 
   if (info->disassembler_options)
     {
@@ -4442,11 +4441,7 @@ print_insn_aarch64 (bfd_vma pc,
       info->disassembler_options = NULL;
     }
 
-  if (!set_features)
-    {
-      select_aarch64_variant (info->mach);
-      set_features = true;
-    }
+  select_aarch64_variant (info->mach);
 
   /* Aarch64 instructions are always little-endian */
   info->endian_code = BFD_ENDIAN_LITTLE;
