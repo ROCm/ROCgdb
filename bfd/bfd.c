@@ -1047,6 +1047,7 @@ union _bfd_doprnt_args
   int i;
   long l;
   long long ll;
+  size_t z;
   double d;
   long double ld;
   void *p;
@@ -1056,10 +1057,19 @@ union _bfd_doprnt_args
     Int,
     Long,
     LongLong,
+    SizeT,
     Double,
     LongDouble,
     Ptr
   } type;
+};
+
+enum length_mod {
+  wInt,
+  wLong,
+  wLongLong,
+  wI64,
+  wSizeT
 };
 
 /* Maximum number of _bfd_error_handler args.  Don't increase this
@@ -1114,7 +1124,7 @@ _bfd_doprnt (bfd_print_callback print, void *stream, const char *format,
 	{
 	  /* We have a format specifier!  */
 	  char *sptr = specifier;
-	  int wide_width = 0, short_width = 0;
+	  enum length_mod width = wInt;
 	  unsigned int arg_no;
 
 	  /* Copy the % and move forward.  */
@@ -1185,43 +1195,47 @@ _bfd_doprnt (bfd_print_callback print, void *stream, const char *format,
 		while (ISDIGIT (*ptr))
 		  *sptr++ = *ptr++;
 	    }
-	  if (sizeof PRId64 == sizeof "I64d" && *ptr =='I')
+
+	  /* Length modifier, and type specifier.  */
+	  while (1)
 	    {
-	      if (ptr[1] == '6' && ptr[2] == '4')
-		{
-		  wide_width = 3;
-		  *sptr++ = *ptr++;
-		  *sptr++ = *ptr++;
-		  *sptr++ = *ptr++;
-		}
-	      else if (ptr[1] == '3' && ptr[2] == '2')
-		{
-		  *sptr++ = *ptr++;
-		  *sptr++ = *ptr++;
-		  *sptr++ = *ptr++;
-		}
-	    }
-	  while (strchr ("hlL", *ptr))
-	    {
-	      switch (*ptr)
+	      switch (*sptr++ = *ptr++)
 		{
 		case 'h':
-		  short_width = 1;
-		  break;
+		  continue;
 		case 'l':
-		  wide_width++;
-		  break;
+		  width++;
+		  continue;
 		case 'L':
-		  wide_width = 2;
-		  break;
+		  width = wLongLong;
+		  continue;
+		case 'z':
+		  width = wSizeT;
+		  continue;
+		case 'I':
+		  if (sizeof PRId64 == sizeof "I64d")
+		    {
+		      if (ptr[0] == '6' && ptr[1] == '4')
+			{
+			  width = wI64;
+			  *sptr++ = *ptr++;
+			  *sptr++ = *ptr++;
+			  continue;
+			}
+		      else if (ptr[0] == '3' && ptr[1] == '2')
+			{
+			  *sptr++ = *ptr++;
+			  *sptr++ = *ptr++;
+			  continue;
+			}
+		    }
+		  /* Fall through.  */
 		default:
-		  abort();
+		  break;
 		}
-	      *sptr++ = *ptr++;
+	      break;
 	    }
 
-	  /* Copy the type specifier, and NULL terminate.  */
-	  *sptr++ = *ptr++;
 	  *sptr = '\0';
 	  if ((int) arg_no < 0)
 	    arg_no = arg_count;
@@ -1236,36 +1250,34 @@ _bfd_doprnt (bfd_print_callback print, void *stream, const char *format,
 	    case 'X':
 	    case 'c':
 	      {
-		/* Short values are promoted to int, so just copy it
-		   as an int and trust the C library printf to cast it
-		   to the right width.  */
-		if (short_width)
-		  PRINT_TYPE (int, i);
-		else
+		/* Short and char values are promoted to int, so just
+		   copy it as an int and trust the C library printf to
+		   cast it to the right width.  */
+		switch (width)
 		  {
-		    switch (wide_width)
+		  case wInt:
+		    PRINT_TYPE (int, i);
+		    break;
+		  case wLong:
+		    PRINT_TYPE (long, l);
+		    break;
+		  case wLongLong:
+		    if (sizeof PRId64 == sizeof "I64d")
 		      {
-		      case 0:
-			PRINT_TYPE (int, i);
-			break;
-		      case 1:
-			PRINT_TYPE (long, l);
-			break;
-		      case 2:
-			if (sizeof PRId64 == sizeof "I64d")
-			  {
-			    /* Convert any %ll to %I64.  */
-			    sptr[-3] = 'I';
-			    sptr[-2] = '6';
-			    sptr[-1] = '4';
-			    *sptr++ = ptr[-1];
-			    *sptr = '\0';
-			  }
-			/* Fall through.  */
-		      default:
-			PRINT_TYPE (long long, ll);
-			break;
+			/* Convert any %ll to %I64.  */
+			sptr[-3] = 'I';
+			sptr[-2] = '6';
+			sptr[-1] = '4';
+			*sptr++ = ptr[-1];
+			*sptr = '\0';
 		      }
+		    /* Fall through.  */
+		  case wI64:
+		    PRINT_TYPE (long long, ll);
+		    break;
+		  case wSizeT:
+		    PRINT_TYPE (size_t, z);
+		    break;
 		  }
 	      }
 	      break;
@@ -1275,7 +1287,7 @@ _bfd_doprnt (bfd_print_callback print, void *stream, const char *format,
 	    case 'g':
 	    case 'G':
 	      {
-		if (wide_width == 0)
+		if (width == wInt)
 		  PRINT_TYPE (double, d);
 		else
 		  PRINT_TYPE (long double, ld);
@@ -1371,7 +1383,7 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 	ptr += 2;
       else
 	{
-	  int wide_width = 0, short_width = 0;
+	  enum length_mod width = wInt;
 	  unsigned int arg_no;
 	  int arg_type;
 
@@ -1442,36 +1454,43 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 		  ptr++;
 	    }
 
-	  if (sizeof PRId64 == sizeof "I64d" && *ptr =='I')
+	  while (1)
 	    {
-	      if (ptr[1] == '6' && ptr[2] == '4')
-		{
-		  wide_width = 3;
-		  ptr += 3;
-		}
-	      else if (ptr[1] == '3' && ptr[2] == '2')
-		ptr += 3;
-	    }
-	  while (strchr ("hlL", *ptr))
-	    {
-	      switch (*ptr)
+	      switch (*ptr++)
 		{
 		case 'h':
-		  short_width = 1;
-		  break;
+		  continue;
 		case 'l':
-		  wide_width++;
-		  break;
+		  width++;
+		  continue;
 		case 'L':
-		  wide_width = 2;
-		  break;
+		  width = wLongLong;
+		  continue;
+		case 'z':
+		  width = wSizeT;
+		  continue;
+		case 'I':
+		  if (sizeof PRId64 == sizeof "I64d")
+		    {
+		      if (ptr[0] == '6' && ptr[1] == '4')
+			{
+			  width = wI64;
+			  ptr += 2;
+			  continue;
+			}
+		      else if (ptr[0] == '3' && ptr[1] == '2')
+			{
+			  ptr += 2;
+			  continue;
+			}
+		    }
+		  /* Fall through.  */
 		default:
-		  abort();
+		  break;
 		}
-	      ptr++;
+	      break;
 	    }
 
-	  ptr++;
 	  if ((int) arg_no < 0)
 	    arg_no = arg_count;
 
@@ -1486,23 +1505,21 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 	    case 'X':
 	    case 'c':
 	      {
-		if (short_width)
-		  arg_type = Int;
-		else
+		switch (width)
 		  {
-		    switch (wide_width)
-		      {
-		      case 0:
-			arg_type = Int;
-			break;
-		      case 1:
-			arg_type = Long;
-			break;
-		      case 2:
-		      default:
-			arg_type = LongLong;
-			break;
-		      }
+		  case wInt:
+		    arg_type = Int;
+		    break;
+		  case wLong:
+		    arg_type = Long;
+		    break;
+		  case wLongLong:
+		  case wI64:
+		    arg_type = LongLong;
+		    break;
+		  case wSizeT:
+		    arg_type = SizeT;
+		    break;
 		  }
 	      }
 	      break;
@@ -1512,7 +1529,7 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 	    case 'g':
 	    case 'G':
 	      {
-		if (wide_width == 0)
+		if (width == wInt)
 		  arg_type = Double;
 		else
 		  arg_type = LongDouble;
@@ -1549,6 +1566,9 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 	  break;
 	case LongLong:
 	  args[i].ll = va_arg (ap, long long);
+	  break;
+	case SizeT:
+	  args[i].z = va_arg (ap, size_t);
 	  break;
 	case Double:
 	  args[i].d = va_arg (ap, double);
