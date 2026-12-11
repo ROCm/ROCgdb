@@ -14871,7 +14871,7 @@ CFCMOV_Fixup (instr_info *ins, int opnd, int sizeflag)
 }
 
 static bool
-IBHF_Fixup (instr_info *ins, int bytemode, int sizeflag)
+IBHF_Fixup (instr_info *ins, int bytemode ATTRIBUTE_UNUSED, int sizeflag)
 {
   if (!(ins->rex & REX_W))
     {
