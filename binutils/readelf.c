@@ -9157,7 +9157,8 @@ process_section_groups (Filedata * filedata)
 	  const char * group_name;
 	  unsigned char * start;
 	  unsigned char * indices;
-	  unsigned int entry, j, size;
+	  unsigned int entry;
+	  uint64_t j, size;
 	  Elf_Internal_Shdr * sec;
 	  Elf_Internal_Sym * sym;
 
@@ -9244,6 +9245,17 @@ process_section_groups (Filedata * filedata)
 	      continue;
 	    }
 
+	  /* The section starts with a flag word, followed by the section
+	     indices of the members.  All are GRP_ENTRY_SIZE bytes long,
+	     whatever sh_entsize says.  */
+	  if (section->sh_size < GRP_ENTRY_SIZE)
+	    {
+	      error (_("Section %s has invalid sh_size (%#" PRIx64 ")\n"),
+		     printable_section_name (filedata, section),
+		     section->sh_size);
+	      continue;
+	    }
+
 	  start = (unsigned char *) get_data (NULL, filedata, section->sh_offset,
                                               1, section->sh_size,
                                               _("section data"));
@@ -9251,13 +9263,13 @@ process_section_groups (Filedata * filedata)
 	    continue;
 
 	  indices = start;
-	  size = (section->sh_size / section->sh_entsize) - 1;
+	  size = section->sh_size / GRP_ENTRY_SIZE - 1;
 	  entry = byte_get (indices, 4);
 	  indices += 4;
 
 	  if (do_section_groups)
 	    {
-	      printf (_("\n%sgroup section [%5u] `%s' [%s] contains %u sections:\n"),
+	      printf (_("\n%sgroup section [%5u] `%s' [%s] contains %" PRIu64 " sections:\n"),
 		      get_group_flags (entry), i, name, group_name, size);
 
 	      printf (_("   [Index]    Name\n"));
