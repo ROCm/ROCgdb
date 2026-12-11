@@ -1066,8 +1066,8 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
 	  && ptr->howto->bitsize > 32
 	  && ptr->addend - INT32_MIN > UINT32_MAX)
 	{
-	  _bfd_error_handler (_("%pB: %pA+%" PRIx64 ": "
-				"relocation addend %" PRIx64 " too large"),
+	  _bfd_error_handler (_("%pB(%pA+%#" PRIx64 "): "
+				"relocation addend %" PRIx64 " is too large"),
 			      abfd, sec, (uint64_t) ptr->address,
 			      (uint64_t) ptr->addend);
 	  *failedp = true;
