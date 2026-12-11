@@ -3711,8 +3711,16 @@ aarch64_opcode_decode (const aarch64_opcode *opcode, const aarch64_insn code,
       return false;
     }
 
-  /* Check for opcodes from the wrong profile (A-profile vs. R-profile).  */
-  if (!AARCH64_CPU_HAS_ALL_FEATURES (arch_variant, *opcode->avariant))
+  /* Check for opcodes from the wrong profile (A-profile vs. R-profile).
+
+     We can't rely on arch_variant being set correctly when print_insn_aarch64
+     is called directly from GDB, so skip the check when noaliases_p is set.
+     This means we also skip the check if the -M no-aliases option is passed to the
+     disassembler.  There are no non-alias decode clashes between A-profile and
+     R-profile (aside from system register names, which are handled elsewhere),
+     so no valid instruction will be decoded incorrectly.  */
+  if (!(AARCH64_CPU_HAS_ALL_FEATURES (arch_variant, *opcode->avariant)
+	|| noaliases_p))
     {
       DEBUG_TRACE ("skip opcode from wrong profile");
       return false;
