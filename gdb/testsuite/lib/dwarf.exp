@@ -687,7 +687,8 @@ namespace eval Dwarf {
 
 			# tclint-disable-next-line command-args
 			proc $name {args} [format {
-			    _op .byte $Dwarf::_constants(%s) %s
+			    variable _constants
+			    _op .byte $_constants(%s) %s
 			    %s {*}$args
 			} $name $name $handler]
 		    }
@@ -1504,25 +1505,31 @@ namespace eval Dwarf {
     # operand in the low 6 bits of the opcode byte.  They need special
     # handling, so they are defined here rather than generated.
     proc DW_CFA_advance_loc {delta} {
+	variable _constants
 	_op .byte \
-	    "$Dwarf::_constants(DW_CFA_advance_loc) + $delta" DW_CFA_advance_loc
+	    "$_constants(DW_CFA_advance_loc) + $delta" DW_CFA_advance_loc
     }
 
     proc DW_CFA_offset {register offset} {
+	variable _constants
 	_op .byte \
-	    "$Dwarf::_constants(DW_CFA_offset) + $register" DW_CFA_offset
+	    "$_constants(DW_CFA_offset) + $register" DW_CFA_offset
 	_op .uleb128 $offset "offset"
     }
 
     proc DW_CFA_restore {register} {
+	variable _constants
 	_op .byte \
-	    "$Dwarf::_constants(DW_CFA_restore) + $register" DW_CFA_restore
+	    "$_constants(DW_CFA_restore) + $register" DW_CFA_restore
     }
 
     # Helper to emit a DWARF expression block (ULEB128 length followed
     # by the expression bytes) inside a .debug_frame CIE or FDE body.
     # BODY is a Tcl code containing DW_OP_* calls.
     proc _emit_cfa_expression {body} {
+	variable _frame_addr_size
+	variable _frame_offset_size
+
 	set start [new_label "cfa_expr_start"]
 	set end [new_label "cfa_expr_end"]
 	_op .uleb128 "$end - $start" "expression length"
@@ -1531,7 +1538,7 @@ namespace eval Dwarf {
 	# Pass 5 as the DWARF version, since we need to pass something, but it
 	# doesn't matter.  The DWARF version is checked only for DW_OP_* ops
 	# that don't make sense in CFI.
-	_location $body 5 $Dwarf::_frame_addr_size $Dwarf::_frame_offset_size
+	_location $body 5 $_frame_addr_size $_frame_offset_size
 	define_label $end
     }
 
@@ -1552,7 +1559,8 @@ namespace eval Dwarf {
     }
 
     proc _handle_DW_CFA_set_loc {address} {
-	_op .${Dwarf::_frame_addr_size}byte $address "address"
+	variable _frame_addr_size
+	_op .${_frame_addr_size}byte $address "address"
     }
 
     proc _handle_DW_CFA_advance_loc1 {delta} {
@@ -3833,11 +3841,12 @@ namespace eval Dwarf {
     #   FDE cie_label initial_location address_range body
     #     -- emit a Frame Description Entry.  See _frame_FDE for details.
     proc frame { body } {
+	variable _level
 	_section .debug_frame
 
 	with_override Dwarf::CIE Dwarf::_frame_CIE {
 	    with_override Dwarf::FDE Dwarf::_frame_FDE {
-		uplevel $Dwarf::_level $body
+		uplevel $_level $body
 	    }
 	}
     }
@@ -3882,6 +3891,10 @@ namespace eval Dwarf {
     # BODY is Tcl code that emits the CIE's initial instructions using
     # DW_CFA_* operations.  It is evaluated in the caller's context.
     proc _frame_CIE {options body} {
+	variable _level
+	variable _frame_addr_size
+	variable _frame_offset_size
+
 	parse_options {
 	    { is_64 false }
 	    { cie_id default }
@@ -3895,9 +3908,9 @@ namespace eval Dwarf {
 	}
 
 	if { $is_64 } {
-	    set Dwarf::_frame_offset_size 8
+	    set _frame_offset_size 8
 	} else {
-	    set Dwarf::_frame_offset_size 4
+	    set _frame_offset_size 4
 	}
 
 	if { $cie_id == "default" } {
@@ -3910,12 +3923,12 @@ namespace eval Dwarf {
 
 	if {$addr_size == "default"} {
 	    if {[is_64_target]} {
-		set Dwarf::_frame_addr_size 8
+		set _frame_addr_size 8
 	    } else {
-		set Dwarf::_frame_addr_size 4
+		set _frame_addr_size 4
 	    }
 	} else {
-	    set Dwarf::_frame_addr_size $addr_size
+	    set _frame_addr_size $addr_size
 	}
 
 	declare_labels cie_post_length cie_end
@@ -3931,7 +3944,7 @@ namespace eval Dwarf {
 	define_label $cie_post_length
 
 	# CIE_id
-	_op .${Dwarf::_frame_offset_size}byte $cie_id "CIE_id"
+	_op .${_frame_offset_size}byte $cie_id "CIE_id"
 
 	# Version.
 	_op .byte $version "version"
@@ -3940,7 +3953,7 @@ namespace eval Dwarf {
 	_op .ascii [_quote $augmentation] "augmentation"
 
 	# Address size.
-	_op .byte $Dwarf::_frame_addr_size "address_size"
+	_op .byte $_frame_addr_size "address_size"
 
 	# Segment selector size.
 	_op .byte 0 "segment_size"
@@ -3955,10 +3968,10 @@ namespace eval Dwarf {
 	_op .uleb128 $return_address_register "return_address_register"
 
 	# Initial instructions.
-	uplevel $Dwarf::_level $body
+	uplevel $_level $body
 
 	# Padding up to the address size.  Fill with DW_CFA_nop (zeroes).
-	_op .align $Dwarf::_frame_addr_size "padding"
+	_op .align $_frame_addr_size "padding"
 
 	define_label $cie_end
     }
@@ -3987,25 +4000,29 @@ namespace eval Dwarf {
     # DW_CFA_* operations.  It is evaluated in the caller's context.
     proc _frame_FDE { cie_label initial_location address_range options
 		      body } {
+	variable _level
+	variable _frame_addr_size
+	variable _frame_offset_size
+
 	parse_options {
 	    { is_64 false }
 	    { addr_size default }
 	}
 
 	if { $is_64 } {
-	    set Dwarf::_frame_offset_size 8
+	    set _frame_offset_size 8
 	} else {
-	    set Dwarf::_frame_offset_size 4
+	    set _frame_offset_size 4
 	}
 
 	if {$addr_size == "default"} {
 	    if {[is_64_target]} {
-		set Dwarf::_frame_addr_size 8
+		set _frame_addr_size 8
 	    } else {
-		set Dwarf::_frame_addr_size 4
+		set _frame_addr_size 4
 	    }
 	} else {
-	    set Dwarf::_frame_addr_size $addr_size
+	    set _frame_addr_size $addr_size
 	}
 
 	declare_labels fde_post_length fde_end
@@ -4020,19 +4037,19 @@ namespace eval Dwarf {
 	define_label $fde_post_length
 
 	# CIE pointer, offset of the CIE into the .debug_frame section.
-	_op .${Dwarf::_frame_offset_size}byte $cie_label "CIE pointer"
+	_op .${_frame_offset_size}byte $cie_label "CIE pointer"
 
 	# Initial location.
-	_op .${Dwarf::_frame_addr_size}byte $initial_location "initial_location"
+	_op .${_frame_addr_size}byte $initial_location "initial_location"
 
 	# Address range.
-	_op .${Dwarf::_frame_addr_size}byte $address_range "address_range"
+	_op .${_frame_addr_size}byte $address_range "address_range"
 
 	# Instructions.
-	uplevel $Dwarf::_level $body
+	uplevel $_level $body
 
 	# Padding up to the address size.  Fill with DW_CFA_nop (zeroes).
-	_op .align $Dwarf::_frame_addr_size "padding"
+	_op .align $_frame_addr_size "padding"
 
 	define_label $fde_end
     }
