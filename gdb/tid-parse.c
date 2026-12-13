@@ -377,3 +377,35 @@ tid_is_in_list (const char *list, int default_inferior,
     }
   return 0;
 }
+
+/* See tid-parse.h.  */
+
+void
+validate_id_list (const char *list, int default_inferior, const char *what)
+{
+  if (list == nullptr)
+    return;
+
+  list = skip_spaces (list);
+  if (*list == '\0')
+    return;
+
+  tid_range_parser parser (list, default_inferior);
+  while (!parser.finished ())
+    {
+      int inf_num, id_start, id_end;
+
+      if (!parser.get_tid_range (&inf_num, &id_start, &id_end))
+	break;
+    }
+
+  /* The parser stops either at the end of LIST or at the first element
+     it cannot read.  Report only that element, not the rest of the
+     line.  */
+  const char *bad = parser.cur_tok ();
+  if (parser.finished () && *bad == '\0')
+    return;
+
+  std::string token (bad, skip_to_space (bad) - bad);
+  error (_("Invalid %s ID: %s"), what, token.c_str ());
+}

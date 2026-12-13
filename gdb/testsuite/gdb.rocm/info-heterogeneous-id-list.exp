@@ -1,0 +1,221 @@
+# Copyright (C) 2026 Free Software Foundation, Inc.
+# Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+
+# This file is part of GDB.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Check the parsing of the ID argument of the "info agents",
+# "info queues" and "info dispatches" commands.  Invalid lists must be
+# reported as invalid agent/queue/dispatch IDs (not thread IDs), whether
+# or not any such entity currently exists.
+
+load_lib rocm.exp
+load_lib mi-support.exp
+set MIFLAGS "-i=mi"
+
+require allow_hip_tests
+
+standard_testfile simple.cpp
+
+if {[build_executable "failed to prepare" $testfile $srcfile {debug hip}]} {
+    return
+}
+
+# Each element is: the "info" sub-command, the entity name used in
+# error messages, and the Target ID prefix of the entity.
+set entities {
+    { agents agent "AMDGPU Agent" }
+    { queues queue "AMDGPU Queue" }
+    { dispatches dispatch "AMDGPU Dispatch" }
+}
+
+# Return the text to put before an ID list for CMD.  "info dispatches"
+# takes options, so "--" is needed to stop the option parser from
+# treating a leading "-" as an option.
+
+proc id_list_prefix {cmd} {
+    if {$cmd == "dispatches"} {
+	return "-- "
+    }
+    return ""
+}
+
+# Return the ID of the current entity of kind CMD (agents, queues or
+# dispatches), i.e. the one marked with "*" in the "info CMD" output.
+# This assumes a single inferior, so that the ID is the first column.
+# Return the empty string if no current entity is found.
+
+proc get_current_id {cmd} {
+    set id ""
+    gdb_test_multiple "info $cmd" "find current ID for info $cmd" {
+	-re "\r\n\\*\\s*(\[0-9\]+)\\s\[^\r\n\]*" {
+	    set id $expect_out(1,string)
+	    exp_continue
+	}
+	-re "\r\n$::gdb_prompt $" {
+	    gdb_assert {$id != ""} "find current ID for info $cmd"
+	}
+    }
+    return $id
+}
+
+# Check that invalid ID lists are rejected by all commands.
+
+proc test_invalid_id_lists {} {
+    foreach entity $::entities {
+	lassign $entity cmd what
+
+	# Each pair is an ID list and the token that should be reported
+	# as invalid.
+	foreach {id_list bad_tok} {
+	    "1,2"     "1,2"
+	    "foo"     "foo"
+	    "0"       "0"
+	    "-1"      "-1"
+	    "1.2.3"   "1.2.3"
+	    "1 foo"   "foo"
+	    "1 foo bar" "foo"
+	    "1-2 foo" "foo"
+	    "* foo"   "foo"
+	    "1.* foo" "foo"
+	    "2 1,2"   "1,2"
+	    "\$nonexistent"   "\$nonexistent"
+	} {
+	    gdb_test "info $cmd [id_list_prefix $cmd]$id_list" \
+		"Invalid $what ID: [string_to_regexp $bad_tok]"
+	}
+    }
+
+    # Without "--", the option parser rejects a leading "-".
+    gdb_test "info dispatches -1" "Unrecognized option at: -1"
+}
+
+# Check that valid ID lists are accepted when no entity of that kind
+# is active, and that they do not match anything.
+
+proc test_valid_id_lists_none_active {} {
+    foreach entity $::entities {
+	set cmd [lindex $entity 0]
+
+	foreach id_list {"1" "1-1" "1.1" "1.*" "*"} {
+	    gdb_test "info $cmd $id_list" \
+		"No active ${cmd} match '[string_to_regexp $id_list]'\\."
+	}
+    }
+}
+
+# Check that valid ID lists select the current entity (possibly among
+# others).
+
+proc test_valid_id_lists {} {
+    foreach entity $::entities {
+	set cmd [lindex $entity 0]
+	set target_id [lindex $entity 2]
+
+	set id [get_current_id $cmd]
+	if {$id == ""} {
+	    # get_current_id has already reported the failure.
+	    continue
+	}
+
+	foreach id_list [list $id "$id-$id" "1.$id" "1.*" "*"] {
+	    gdb_test "info $cmd $id_list" \
+		"\r\n\\*\\s*$id\\s+\[^\r\n\]*$target_id .*"
+	}
+
+	# A convenience variable holding a valid ID selects that entity.
+	gdb_test_no_output "set \$cur_id = $id" "set \$cur_id for info $cmd"
+	gdb_test "info $cmd \$cur_id" \
+	    "\r\n\\*\\s*$id\\s+\[^\r\n\]*$target_id .*"
+    }
+}
+
+# Check the MI commands that run the same checks as the CLI commands.
+
+proc test_mi_id_lists {} {
+    mi_clean_restart
+    mi_gdb_load $::binfile
+
+    foreach {mi_cmd what id_list bad_tok} {
+	"-agent-info"    agent    "foo"       "foo"
+	"-queue-info"    queue    "foo"       "foo"
+	"-queue-info"    queue    "1 foo bar" "foo"
+	"-dispatch-info" dispatch "-- -1"     "-1"
+    } {
+	mi_gdb_test "$mi_cmd $id_list" \
+	    "\\^error,msg=\"Invalid $what ID: [string_to_regexp $bad_tok]\"" \
+	    "$mi_cmd $id_list"
+    }
+
+    mi_gdb_test "-queue-info" "\\^done,queues=\\\[\\\]" \
+	"-queue-info with no argument"
+}
+
+proc do_test {} {
+    # The MI tests need no process and no GPU, so run them first.  They
+    # restart gdb in MI mode, which must happen before the CLI session
+    # below starts.
+    with_test_prefix "mi" {
+	test_mi_id_lists
+    }
+
+    clean_restart
+    gdb_load $::binfile
+
+    with_test_prefix "help" {
+	foreach entity $::entities {
+	    set cmd [lindex $entity 0]
+
+	    # Only "info dispatches" takes options.
+	    set opt_re ""
+	    if {$cmd == "dispatches"} {
+		set opt_re "\\\[OPTION\\\]\\.\\.\\. "
+	    }
+
+	    set help_re "^Display currently active heterogeneous $cmd\\.\r\n"
+	    append help_re "Usage: info $cmd $opt_re\\\[ID\\\]\\.\\.\\.\r\n"
+	    append help_re ".*a range of IDs.*"
+	    gdb_test "help info $cmd" $help_re
+	}
+    }
+
+    with_test_prefix "no process" {
+	test_invalid_id_lists
+	test_valid_id_lists_none_active
+    }
+
+    with_rocm_gpu_lock {
+	if {![runto_main]} {
+	    return
+	}
+
+	gdb_test "with breakpoint pending on -- break do_an_addition" \
+	    "Breakpoint $::decimal \\(do_an_addition\\) pending."
+
+	gdb_test "continue" \
+	    "Thread $::decimal \"do_an_addition\" hit Breakpoint $::decimal, with lane 0, do_an_addition .*"
+
+	with_test_prefix "stopped in kernel" {
+	    test_invalid_id_lists
+	    test_valid_id_lists
+	}
+
+	gdb_test "continue" \
+	    "Inferior 1 .* exited normally.*" \
+	    "continue to end"
+    }
+}
+
+do_test
