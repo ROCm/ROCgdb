@@ -1,6 +1,6 @@
 {
-  "therock_commit_ref": "b5dc19e3c7ac260a5f179ac2b68b87951ec5bf14",
-  "therock_commit_created": "2026-11-29T17:01:00Z",
+  "therock_commit_ref": "7320fe59aa1086259ad0a0719ccb18b0d43539d5",
+  "therock_commit_created": "2026-12-05T18:33:38Z",
   "build_image": "ghcr.io/rocm/therock_build_manylinux_x86_64@sha256:da97998ea04a0f24e934b6039fd477d9b5967af9d35875b24aec0e1fa5f17399",
   "build_image_created": "2026-11-24T18:28:23.404735027Z"
 }
