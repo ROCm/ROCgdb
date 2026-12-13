@@ -2763,8 +2763,10 @@ stub_hash_newfunc (struct bfd_hash_entry *entry,
 
       /* Initialize the local fields.  */
       eh = (struct elf_aarch64_stub_hash_entry *) entry;
-      memset (&eh->stub_sec, 0,
-	      (sizeof (struct elf_aarch64_stub_hash_entry)
+      memset (((char *) eh
+	       + offsetof (struct elf_aarch64_stub_hash_entry, stub_sec)),
+	      0,
+	      (sizeof (*eh)
 	       - offsetof (struct elf_aarch64_stub_hash_entry, stub_sec)));
     }
 

@@ -8278,8 +8278,11 @@ _bfd_elf_link_hash_newfunc (struct bfd_hash_entry *entry,
       ret->dynindx = -1;
       ret->got = htab->init_got_refcount;
       ret->plt = htab->init_plt_refcount;
-      memset (&ret->size, 0, (sizeof (struct elf_link_hash_entry)
-			      - offsetof (struct elf_link_hash_entry, size)));
+      memset (((char *) ret
+	       + offsetof (struct elf_link_hash_entry, size)),
+	      0,
+	      (sizeof (*ret)
+	       - offsetof (struct elf_link_hash_entry, size)));
       /* Assume that we have been called by a non-ELF symbol reader.
 	 This flag is then reset by the code which reads an ELF input
 	 file.  This ensures that a symbol created by a non-ELF symbol

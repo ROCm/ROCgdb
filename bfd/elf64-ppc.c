@@ -3457,8 +3457,10 @@ link_hash_newfunc (struct bfd_hash_entry *entry,
     {
       struct ppc_link_hash_entry *eh = (struct ppc_link_hash_entry *) entry;
 
-      memset (&eh->u.stub_cache, 0,
-	      (sizeof (struct ppc_link_hash_entry)
+      memset (((char *) eh
+	       + offsetof (struct ppc_link_hash_entry, u.stub_cache)),
+	      0,
+	      (sizeof (*eh)
 	       - offsetof (struct ppc_link_hash_entry, u.stub_cache)));
 
       /* When making function calls, old ABI code references function entry

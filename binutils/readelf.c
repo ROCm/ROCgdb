@@ -24450,8 +24450,8 @@ free_filedata (Filedata *filedata)
 
       free (filedata->section_groups);
     }
-  memset (&filedata->section_headers, 0,
-	  sizeof (Filedata) - offsetof (Filedata, section_headers));
+  memset ((char *) filedata + offsetof (Filedata, section_headers), 0,
+	  sizeof (*filedata) - offsetof (Filedata, section_headers));
 }
 
 static void

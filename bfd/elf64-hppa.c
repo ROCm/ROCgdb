@@ -265,8 +265,10 @@ hppa64_link_hash_newfunc (struct bfd_hash_entry *entry,
 
       /* Initialize our local data.  All zeros.  */
       hh = hppa_elf_hash_entry (entry);
-      memset (&hh->dlt_offset, 0,
-	      (sizeof (struct elf64_hppa_link_hash_entry)
+      memset (((char *) hh
+	       + offsetof (struct elf64_hppa_link_hash_entry, dlt_offset)),
+	      0,
+	      (sizeof (*hh)
 	       - offsetof (struct elf64_hppa_link_hash_entry, dlt_offset)));
     }
 
