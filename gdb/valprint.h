@@ -329,6 +329,64 @@ extern int build_address_symbolic (struct gdbarch *,
 				   int *line,
 				   int *unmapped);
 
+/* Limits the length of the symbol name printed in the
+   <SYMBOL+OFFSET> form of an address, and records what was printed.
+   This is for places where the room to show an address in is limited,
+   such as the TUI disassembly window.  */
+
+struct symbol_name_limit
+{
+  explicit symbol_name_limit (int max_length_)
+    : max_length (max_length_)
+  {}
+
+  /* The maximum number of characters of a symbol name to print.  A
+     value that is not positive means there is no limit.  */
+  int max_length;
+
+  /* The number of characters, and the number of bytes, printed for
+     symbol names with this limit, after any shortening.  */
+  int printed_length = 0;
+  int printed_bytes = 0;
+
+  /* The last symbol name printed with this limit, after any
+     shortening.  */
+  std::string printed_name;
+};
+
+/* Return NAME shortened to at most MAX_LENGTH characters.  NAME is
+   returned unchanged if it fits, or if MAX_LENGTH is not positive.
+
+   Otherwise, if NAME parses as a C++ name, the parameter list is
+   dropped, and then the enclosing namespaces and classes, stopping as
+   soon as the name fits.  If it still does not fit, the template
+   arguments of the function itself are dropped and "-HHHH" is
+   appended, where HHHH is a hash of NAME.  As a last resort, the name
+   is cut to a prefix followed by the same hash.
+
+   The hash makes it likely, but not certain, that two long names
+   that share a prefix can be told apart: it has 16 bits.  It is only
+   added when template arguments are dropped or the name is cut, so
+   overloads, and functions with the same name in different scopes,
+   can be shortened to the same string.  A MAX_LENGTH of 5 or less is
+   too small to hold the hash, and gives a plain prefix.  */
+
+extern std::string shorten_symbol_name (const char *name, int max_length);
+
+/* Like the print_address_symbolic declared in defs.h, but if LIMIT is
+   not nullptr, shorten the symbol name according to LIMIT and record
+   in LIMIT what was printed.  */
+
+extern int print_address_symbolic (struct gdbarch *gdbarch, CORE_ADDR addr,
+				   struct ui_file *stream, int do_demangle,
+				   const char *lead_in,
+				   symbol_name_limit *limit);
+
+/* Likewise, for print_address.  */
+
+extern void print_address (struct gdbarch *gdbarch, CORE_ADDR addr,
+			   struct ui_file *stream, symbol_name_limit *limit);
+
 /* Check to see if RECURSE is greater than or equal to the allowed
    printing max-depth (see 'set print max-depth').  If it is then print an
    ellipsis expression to STREAM and return true, otherwise return false.

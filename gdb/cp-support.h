@@ -110,6 +110,18 @@ extern gdb::unique_xmalloc_ptr<char> cp_remove_params
 extern gdb::unique_xmalloc_ptr<char> cp_remove_params_if_any
   (const char *demangled_name, bool completion_mode);
 
+/* DEMANGLED_NAME is the demangled name of a function, (optionally)
+   including parameters and (optionally) a return type.  Store in
+   NAMES the name without parameters or return type, followed by the
+   same name with each of its enclosing scopes removed in turn,
+   outermost first, so that the last element is the unqualified name.
+   If the unqualified name has template arguments, store it without
+   them in BASE_NAME, otherwise make BASE_NAME empty.  Return false,
+   with NAMES and BASE_NAME empty, if we can not parse the name.  */
+extern bool cp_function_name_suffixes (const char *demangled_name,
+				       std::vector<std::string> *names,
+				       std::string *base_name);
+
 extern std::vector<symbol *> make_symbol_overload_list (const char *,
 							const char *);
 

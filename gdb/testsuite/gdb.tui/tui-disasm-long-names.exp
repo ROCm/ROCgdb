@@ -1,0 +1,148 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test that the TUI disassembly window shortens a very long function
+# name, so that the instructions stay visible.
+
+require allow_tui_tests
+
+tuiterm_env
+
+standard_testfile
+
+if { [build_executable "failed to prepare" $testfile $srcfile \
+	  {debug quiet}] } {
+    return
+}
+
+# The start of the function's name, enough of it to not fit together
+# with an instruction in any of the windows used below.
+set long_prefix "n0123456789n0123456789n0123456789n0123456789n0123456789"
+append long_prefix $long_prefix
+
+# Matches the function's name once it has been shortened.  The
+# shortest it can get is three characters and the hash.
+set short_name_re "n01\[n0-9\]*-\[0-9a-f\]{4}"
+
+# Like Term::check_region_contents, but check that REGEXP does not
+# match.
+proc check_region_contents_not { test_name x y width height regexp } {
+    set contents [Term::get_region $x $y $width $height "\r\n"]
+    gdb_assert {![regexp -- $regexp $contents]} $test_name
+}
+
+# Check that the assembly window, which is WIDTH columns wide, shows
+# the label of an instruction in the long function with the function's
+# name shortened, followed by the instruction itself.  Return the
+# shortened name.
+proc check_asm_window { width testname } {
+    set re "<($::short_name_re)\\+\[0-9\]+(?: at \[^>\]+)?>\\s+\\S"
+
+    check_region_contents_not "$testname: no full name" \
+	1 1 [expr {$width - 2}] 12 $::long_prefix
+
+    for { set row 1 } { $row < 13 } { incr row } {
+	set line [Term::get_region 1 $row [expr {$width - 2}] 1 ""]
+	if { [regexp -- $re $line dummy name] } {
+	    pass "$testname: label and instruction"
+	    return $name
+	}
+    }
+    fail "$testname: label and instruction"
+    return ""
+}
+
+Term::clean_restart 24 80 $testfile
+
+set line [gdb_get_line_number "break here"]
+if { ![runto ${srcfile}:$line] } {
+    return
+}
+
+if { ![Term::enter_tui] } {
+    unsupported "TUI not supported"
+    return
+}
+
+Term::command "layout asm"
+Term::check_box "asm box" 0 0 80 15
+set name_80 [check_asm_window 80 "80 columns"]
+
+# The same holds in a wider and in a narrower window.  How much of
+# the name is left depends on the instructions in the window, so the
+# names are not compared.  The number of rows changes each time as
+# well, because Term::resize waits for a redraw after setting each
+# dimension.
+Term::resize 25 120
+check_asm_window 120 "120 columns"
+
+Term::resize 24 60
+check_asm_window 60 "60 columns"
+
+# Back at the first size, the name is what it was.
+Term::resize 25 70
+Term::resize 24 80
+set name [check_asm_window 80 "80 columns again"]
+gdb_assert { $name ne "" && $name eq $name_80 } \
+    "same name at the same size"
+
+# Styling does not change what fits.  The terminal starts out with
+# styling disabled.
+Term::command "set style enabled on"
+set name [check_asm_window 80 "styling"]
+gdb_assert { $name ne "" && $name eq $name_80 } \
+    "same name with styling"
+Term::command "set style enabled off"
+set name [check_asm_window 80 "no styling"]
+gdb_assert { $name ne "" && $name eq $name_80 } \
+    "same name without styling"
+
+# The name is still shortened, and the instruction still shown, when
+# the label has a file name and line number in it.
+Term::command "set filename-display basename"
+Term::command "set print symbol-filename on"
+Term::resize 25 100
+check_asm_window 100 "symbol-filename"
+Term::check_region_contents "file name in the label" 1 1 98 12 \
+    "<$short_name_re\\+\[0-9\]+ at ${srcfile}:\[0-9\]+>"
+
+# Changing "print symbol-filename" does not redraw the window, but
+# resizing it does.
+Term::command "set print symbol-filename off"
+Term::resize 24 101
+check_asm_window 101 "no symbol-filename"
+check_region_contents_not "no file name in the label" 1 1 99 12 \
+    " at ${srcfile}:"
+
+# In a window too narrow for any of these instructions to be shown in
+# full, the start of each one is still shown.  With the name at its
+# shortest, a label is an address, " <", 8 characters of name, an
+# offset of up to 3 characters and ">".  Leave the window one tab
+# stop after that, plus its borders and its 3 column margin.
+set narrow 45
+if { [regexp {(0x[0-9a-f]+) <} [Term::get_region 1 1 78 1 ""] dummy addr] } {
+    set label_size [expr {[string length $addr] + 2 + 8 + 3 + 1}]
+    set narrow [expr {($label_size / 8 + 1) * 8 + 8 + 5}]
+}
+Term::resize 25 $narrow
+check_asm_window $narrow "narrow window"
+
+# Likewise when the window has a single line, so that there is no
+# shorter instruction in it that could be shown in full.  Scroll past
+# the first line, which has no offset in its label.
+Term::command "winheight asm 3"
+Term::command "+ 1"
+Term::check_region_contents "start of the instruction in one line" \
+    1 1 [expr {$narrow - 2}] 1 "<$short_name_re\\+\[0-9\]+>\\s+\\S"

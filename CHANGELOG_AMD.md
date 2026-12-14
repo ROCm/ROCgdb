@@ -5,6 +5,12 @@ Full documentation for ROCgdb is available at
 
 ## ROCgdb-X for ROCm-next
 
+### Added
+
+- The TUI assembly window (`layout asm`) shortens long symbol names, such
+  as the names of GPU kernels, when a line would otherwise not fit in the
+  window, so that the instructions can be seen.
+
 ## ROCgdb-18.1 for ROCm-10.3
 
 ### Added

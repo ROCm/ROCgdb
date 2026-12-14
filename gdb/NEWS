@@ -3,6 +3,11 @@
 
 *** Changes since GDB 18
 
+* The TUI assembly window now shortens long symbol names when a line
+  would otherwise not fit in the window, so that the instructions can
+  be seen.  How much of a name is kept depends on the width of the
+  window.  A line can still be too long for a narrow window.
+
 * Support for Intel APX registers on amd64 GNU/Linux.
   Support displaying and modifying Intel APX registers (Extended GPRs
   $r16 - $r31) including byte, word and dword pseudo registers.

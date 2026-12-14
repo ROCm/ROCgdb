@@ -34012,6 +34012,25 @@ line and active breakpoints are displayed in this window.
 @item assembly
 The assembly window shows the disassembly output of the program.
 
+@cindex long symbol names, in the TUI assembly window
+Each instruction is shown after its address in the symbolic form
+@code{<@var{symbol}+@var{offset}>}.  When a line does not fit in the
+window because of a long symbol name, @value{GDBN} shortens that name
+so that the instruction can be seen.  How much of the name is kept
+depends on the width of the window.  A name is always allowed at least
+8 characters, although what is left of it can be shorter than that, so
+a line can still be too long for a narrow window.  @value{GDBN}
+shortens a C@t{++} name by dropping the
+function's parameter list, and then its enclosing namespaces and
+classes one at a time, stopping as soon as the name fits.  If the name
+is still too long, or is not a C@t{++} name, @value{GDBN} drops the
+function's template arguments or keeps only the start of the name, and
+appends @samp{-} and a 4-digit hexadecimal hash of the whole name,
+which helps to tell such names apart.  Only the name in front of an
+instruction is shortened, not the names within the instruction itself.
+No name is shortened while the window shows a symbol name or a file
+name with characters other than printable ASCII in it.
+
 @item register
 This window shows the processor registers.  Registers are highlighted
 when their values change.
@@ -34603,7 +34622,7 @@ Use extra bright or bold and standout mode.
 @kindex tabset
 Set the width of tab stops to be @var{nchars} characters.  This
 setting affects the display of TAB characters in the source and
-assembly windows.
+assembly windows.  @var{nchars} must be between 1 and 1024.
 
 @item set tui compact-source @r{[}on@r{|}off@r{]}
 @kindex set tui compact-source
