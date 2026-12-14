@@ -7342,8 +7342,15 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
 	    sym_sec = sec, symval = rel->r_offset;
 	  else
 	    {
-	      BFD_ASSERT (isym->st_shndx < elf_numsections (abfd));
-	      sym_sec = elf_elfsections (abfd)[isym->st_shndx]->bfd_section;
+	      if (isym->st_shndx == SHN_ABS)
+		sym_sec = bfd_abs_section_ptr;
+	      else
+		{
+		  sym_sec = bfd_section_from_elf_index (abfd, isym->st_shndx);
+		  /* Do not relax against a bad or reserved section index.  */
+		  if (sym_sec == NULL)
+		    continue;
+		}
 #if 0
 	      /* The purpose of this code is unknown.  It breaks linker scripts
 		 for embedded development that place sections at address zero.

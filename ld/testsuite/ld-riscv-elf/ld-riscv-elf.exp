@@ -198,6 +198,7 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "pcrel-relax-moving-gp-align-rv64"
     run_dump_test "c-lui"
     run_dump_test "c-lui-2"
+    run_dump_test "relax-local-abs"
     run_dump_test "disas-jalr"
     run_dump_test "pcrel-lo-addend"
     run_dump_test "pcrel-lo-addend-2a"
