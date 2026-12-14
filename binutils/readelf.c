@@ -1845,25 +1845,31 @@ symcmp (const void *p, const void *q)
 }
 
 static void
-update_all_relocations (size_t nentries)
+update_all_relocations (uint64_t nentries)
 {
-  size_t sz;
-
   if (nentries == 0 || !do_got_section_contents)
     return;
 
+  /* Make sure that the total number of relocations, and the size of the
+     array holding them, fit in a size_t.  */
+  if (nentries > SIZE_MAX / sizeof (elf_relocation) - all_relocations_count)
+    {
+      error (_("Too many relocations to record\n"));
+      xexit (1);
+    }
+
   if (!all_relocations_root)
     {
-      sz = nentries * sizeof (elf_relocation);
-      all_relocations_root = xmalloc (sz);
+      all_relocations_root = xcmalloc (nentries, sizeof (elf_relocation));
       all_relocations = all_relocations_root;
       all_relocations_count = nentries;
     }
   else
     {
       size_t orig_count = all_relocations_count;
-      sz = (orig_count + nentries) * sizeof (elf_relocation);
-      all_relocations_root = xrealloc (all_relocations_root, sz);
+      all_relocations_root = xcrealloc (all_relocations_root,
+					orig_count + nentries,
+					sizeof (elf_relocation));
       all_relocations = all_relocations_root + orig_count;
       all_relocations_count += nentries;
     }
@@ -9784,27 +9790,25 @@ process_relocs (Filedata * filedata)
 
 	  if (rel_type == reltype_relr)
 	    {
-	      if (all_relocations_count == 0)
-		{
-		  /* Count DT_RELR relocations when "-D --got-contents"
-		     is passed to readelf.  */
-		  uint64_t num_reloc;
-		  uint64_t *relrs = NULL;
-		  Elf_Internal_Shdr section = {
-		    .sh_type = SHT_RELR,
-		    .sh_offset = filedata->dynamic_info[DT_RELR],
-		    .sh_size = rel_size,
-		    .sh_entsize = rel_entsz
-		  };
-		  validate_section_info (&section, NULL, 0, filedata);
-		  num_reloc = count_relr_relocations (filedata,
-						      &section,
-						      &relrs);
-		  free (relrs);
-		  if (num_reloc == 0)
-		    continue;
-		  update_all_relocations (num_reloc);
-		}
+	      /* Count DT_RELR relocations when "-D --got-contents"
+		 is passed to readelf.  Reserve their slots even if DT_REL
+		 or DT_RELA relocations have been counted already.  */
+	      uint64_t num_reloc;
+	      uint64_t *relrs = NULL;
+	      Elf_Internal_Shdr section = {
+		.sh_type = SHT_RELR,
+		.sh_offset = filedata->dynamic_info[DT_RELR],
+		.sh_size = rel_size,
+		.sh_entsize = rel_entsz
+	      };
+	      validate_section_info (&section, NULL, 0, filedata);
+	      num_reloc = count_relr_relocations (filedata,
+						  &section,
+						  &relrs);
+	      free (relrs);
+	      if (num_reloc == 0)
+		continue;
+	      update_all_relocations (num_reloc);
 	      dump_relr_relocations (filedata,
 				     filedata->dynamic_info[DT_RELRSZ],
 				     filedata->dynamic_info[DT_RELRENT],
