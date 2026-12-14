@@ -1,0 +1,50 @@
+# Copyright 2026 Free Software Foundation, Inc.
+# Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+#
+# This file is part of GDB.
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Check that GDB can print the array bounds when debugging fortran code
+# offloaded to the GPU.
+
+load_lib rocm.exp
+
+require allow_omp_offload_fortran_tests
+
+standard_testfile .f90
+
+if {[prepare_for_testing "failed to prepare" $testfile $srcfile \
+	 {debug f90 omp-rocm additional_flags=-O0}] == -1} {
+    return -1
+}
+
+proc do_test {} {
+    with_rocm_gpu_lock {
+	if {![runto_main]} {
+	    return
+	}
+
+	delete_breakpoints
+	set bp_line [gdb_get_line_number "break here"]
+	gdb_breakpoint "$bp_line" -temporary -allow-pending
+
+	gdb_continue_to_breakpoint "m"
+
+	gdb_test "print x" "\\(0, 0, 0, 0\\)"
+	gdb_test "ptype x" "type = real\\(kind=$::decimal\\) \\(4\\)"
+    }
+}
+
+do_test

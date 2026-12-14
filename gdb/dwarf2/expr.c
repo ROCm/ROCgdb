@@ -4850,13 +4850,20 @@ dwarf_expr_context::execute_stack_op (gdb::span<const gdb_byte> expr)
 	  break;
 
 	case DW_OP_push_object_address:
-	  if (this->m_addr_info == nullptr)
-	    error (_("Location address is not set."));
+	  {
+	    if (this->m_addr_info == nullptr)
+	      error (_("Location address is not set."));
 
-	  /* Return the address of the object we are currently observing.  */
-	  result_entry
-	    = std::make_shared<dwarf_memory> (arch, this->m_addr_info->addr);
-	  break;
+	    const auto segment_addr = gdbarch_segment_address_from_core_address
+	      (arch, this->m_addr_info->addr);
+	    const auto aspace_id = gdbarch_address_space_id_from_core_address
+	      (arch, this->m_addr_info->addr);
+
+	    /* Return the address of the object we are currently observing.  */
+	    result_entry = std::make_shared<dwarf_memory> (arch, segment_addr,
+							   0, false, aspace_id);
+	    break;
+	  }
 
 	case DW_OP_LLVM_user:
 	  op_ptr = safe_read_uleb128 (op_ptr, op_end, &uoffset);
