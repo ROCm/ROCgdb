@@ -16866,8 +16866,6 @@ dump_section_as_strings (Elf_Internal_Shdr * section, Filedata * filedata)
 
       if (data < end)
 	{
-	  size_t maxlen = end - data;
-
 	  if (continuing)
 	    {
 	      printf ("            ");
@@ -16878,66 +16876,62 @@ dump_section_as_strings (Elf_Internal_Shdr * section, Filedata * filedata)
 	      printf ("  [%6tx]  ", data - start);
 	    }
 
-	  if (maxlen > 0)
+	  char c = 0;
+
+	  while (data < end)
 	    {
-	      char c = 0;
+	      c = *data++;
 
-	      while (maxlen)
+	      if (c == 0)
+		break;
+
+	      /* PR 25543: Treat new-lines as string-ending characters.  */
+	      if (c == '\n')
 		{
-		  c = *data++;
-
-		  if (c == 0)
-		    break;
-
-		  /* PR 25543: Treat new-lines as string-ending characters.  */
-		  if (c == '\n')
-		    {
-		      printf ("\\n\n");
-		      if (*data != 0)
-			continuing = true;
-		      break;
-		    }
-
-		  /* Do not print control characters directly as they can affect terminal
-		     settings.  Such characters usually appear in the names generated
-		     by the assembler for local labels.  */
-		  if (ISCNTRL (c))
-		    {
-		      printf ("^%c", c + 0x40);
-		    }
-		  else if (ISPRINT (c))
-		    {
-		      putchar (c);
-		    }
-		  else
-		    {
-		      size_t  n;
-#ifdef HAVE_MBSTATE_T
-		      wchar_t w;
-#endif
-		      /* Let printf do the hard work of displaying multibyte characters.  */
-		      printf ("%.1s", data - 1);
-#ifdef HAVE_MBSTATE_T
-		      /* Try to find out how many bytes made up the character that was
-			 just printed.  Advance the symbol pointer past the bytes that
-			 were displayed.  */
-		      n = mbrtowc (& w, (char *)(data - 1), MB_CUR_MAX, & state);
-#else
-		      n = 1;
-#endif
-		      if (n != (size_t) -1 && n != (size_t) -2 && n > 0)
-			data += (n - 1);
-		    }
+		  printf ("\\n\n");
+		  if (data < end && *data != 0)
+		    continuing = true;
+		  break;
 		}
 
-	      if (c != '\n')
-		putchar ('\n');
+	      /* Do not print control characters directly as they can affect terminal
+		 settings.  Such characters usually appear in the names generated
+		 by the assembler for local labels.  */
+	      if (ISCNTRL (c))
+		{
+		  printf ("^%c", c + 0x40);
+		}
+	      else if (ISPRINT (c))
+		{
+		  putchar (c);
+		}
+	      else
+		{
+		  size_t  n;
+#ifdef HAVE_MBSTATE_T
+		  wchar_t w;
+#endif
+		  /* Let printf do the hard work of displaying multibyte characters.  */
+		  printf ("%.1s", data - 1);
+#ifdef HAVE_MBSTATE_T
+		  /* Try to find out how many bytes made up the character that was
+		     just printed.  Advance the symbol pointer past the bytes that
+		     were displayed.  */
+		  size_t avail = end - (data - 1);
+
+		  n = mbrtowc (& w, (char *)(data - 1),
+			       avail < MB_CUR_MAX ? avail : MB_CUR_MAX,
+			       & state);
+#else
+		  n = 1;
+#endif
+		  if (n != (size_t) -1 && n != (size_t) -2 && n > 0)
+		    data += (n - 1);
+		}
 	    }
-	  else
-	    {
-	      printf (_("<corrupt>\n"));
-	      data = end;
-	    }
+
+	  if (c != '\n')
+	    putchar ('\n');
 	  some_strings_shown = true;
 	}
     }
