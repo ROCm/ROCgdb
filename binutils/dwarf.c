@@ -14660,14 +14660,35 @@ free_variable_type (variable_type *vt)
 void
 free_mapping_info_struct (void)
 {
+  /* The lists are reused for the next .debug_info section or file, so need
+     clearing.  */
   free_base_type (base_type_list.head);
+  base_type_list.head = base_type_list.tail = NULL;
+
   free_type_def (type_def_list.head);
+  type_def_list.head = type_def_list.tail = NULL;
+
   free_enum_type (enum_type_list.head);
+  enum_type_list.head = enum_type_list.tail = NULL;
+
   free_tab_type (tab_type_list.head);
+  tab_type_list.head = tab_type_list.tail = NULL;
+
   free_member_parent (struct_type_list.head);
+  struct_type_list.head = struct_type_list.tail = NULL;
+
   free_member_parent (union_type_list.head);
+  union_type_list.head = union_type_list.tail = NULL;
+
   free_type_ptr (ptr_type_list.head);
+  ptr_type_list.head = ptr_type_list.tail = NULL;
+
   free_type_ref (const_type_list.head);
+  const_type_list.head = const_type_list.tail = NULL;
+
   free_type_ref (volatile_type_list.head);
+  volatile_type_list.head = volatile_type_list.tail = NULL;
+
   free_variable_type (variable_type_list.head);
+  variable_type_list.head = variable_type_list.tail = NULL;
 }
