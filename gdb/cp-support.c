@@ -974,6 +974,111 @@ cp_remove_params_if_any (const char *demangled_name, bool completion_mode)
   return without_params;
 }
 
+/* See cp-support.h.  */
+
+bool
+cp_function_name_suffixes (const char *demangled_name,
+			   std::vector<std::string> *names,
+			   std::string *base_name)
+{
+  names->clear ();
+  base_name->clear ();
+
+  demangle_parse_info_up info = cp_demangled_name_to_comp (demangled_name);
+  if (info == nullptr)
+    return false;
+
+  /* Strip off any qualifiers, the parameters and the return type, as
+     cp_remove_params_1 does.  */
+  struct demangle_component *comp = info->tree;
+  bool done = false;
+  while (!done)
+    switch (comp->type)
+      {
+      case DEMANGLE_COMPONENT_CONST:
+      case DEMANGLE_COMPONENT_RESTRICT:
+      case DEMANGLE_COMPONENT_VOLATILE:
+      case DEMANGLE_COMPONENT_CONST_THIS:
+      case DEMANGLE_COMPONENT_RESTRICT_THIS:
+      case DEMANGLE_COMPONENT_VOLATILE_THIS:
+      case DEMANGLE_COMPONENT_VENDOR_TYPE_QUAL:
+	comp = d_left (comp);
+	break;
+      default:
+	done = true;
+	break;
+      }
+  if (comp->type == DEMANGLE_COMPONENT_TYPED_NAME)
+    comp = d_left (comp);
+
+  auto is_scoped = [] (const struct demangle_component *c)
+    {
+      return (c->type == DEMANGLE_COMPONENT_QUAL_NAME
+	      || c->type == DEMANGLE_COMPONENT_LOCAL_NAME);
+    };
+
+  /* The template arguments of the function can be attached to its
+     qualified name as a whole.  If so, keep them while removing the
+     scopes beneath them.  */
+  struct demangle_component *templ = nullptr;
+  if (comp->type == DEMANGLE_COMPONENT_TEMPLATE && is_scoped (d_left (comp)))
+    {
+      templ = comp;
+      comp = d_left (comp);
+    }
+
+  auto add_name = [&] (struct demangle_component *c)
+    {
+      gdb::unique_xmalloc_ptr<char> str = cp_comp_to_string (c, 10);
+      if (str == nullptr)
+	return false;
+      names->emplace_back (str.get ());
+      return true;
+    };
+
+  bool ok = true;
+  while (ok)
+    {
+      /* A function-local name still has the parameters of the local
+	 function in it.  */
+      if (comp->type == DEMANGLE_COMPONENT_LOCAL_NAME
+	  && d_right (comp)->type == DEMANGLE_COMPONENT_TYPED_NAME)
+	d_right (comp) = d_left (d_right (comp));
+
+      if (templ != nullptr)
+	d_left (templ) = comp;
+      ok = add_name (templ != nullptr ? templ : comp);
+      if (!ok || !is_scoped (comp))
+	break;
+
+      comp = d_right (comp);
+      if (comp->type == DEMANGLE_COMPONENT_TYPED_NAME)
+	comp = d_left (comp);
+    }
+
+  if (ok)
+    {
+      /* COMP is now the unqualified name.  Its template arguments
+	 are either attached to it, or were found above.  */
+      bool has_template_args = templ != nullptr;
+      if (comp->type == DEMANGLE_COMPONENT_TEMPLATE)
+	{
+	  has_template_args = true;
+	  comp = d_left (comp);
+	}
+      if (has_template_args)
+	{
+	  gdb::unique_xmalloc_ptr<char> str = cp_comp_to_string (comp, 10);
+	  if (str != nullptr)
+	    *base_name = str.get ();
+	}
+    }
+  else
+    names->clear ();
+
+  return ok;
+}
+
 /* Here are some random pieces of trivia to keep in mind while trying
    to take apart demangled names:
 
