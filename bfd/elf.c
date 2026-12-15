@@ -2695,7 +2695,8 @@ bfd_section_from_shdr (bfd *abfd, unsigned int shindex)
 
       /* sh_info must always point past the first symbol.  */
       if (hdr->sh_info == 0)
-	goto fail;
+	/* The HP-UX 64-bit linker sets sh_info to 0.  */
+	hdr->sh_info = 1;
 
       if (hdr->sh_info * hdr->sh_entsize > hdr->sh_size)
 	goto fail;
@@ -3647,6 +3648,7 @@ elf_fake_sections (bfd *abfd, asection *asect, void *fsarg)
       && (asect->flags & SEC_DEBUGGING) != 0
       && (asect->flags & SEC_ALLOC) == 0
       && (asect->flags & SEC_HAS_CONTENTS) != 0
+      && asect->size != 0
       && name[1] == 'd'
       && name[6] == '_')
     {

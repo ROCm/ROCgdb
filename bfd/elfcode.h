@@ -330,7 +330,7 @@ elf_swap_shdr_in (bfd *abfd,
   /* PR 23657.  Check for invalid section size, in sections with contents.
      Note - we do not set an error value here because the contents
      of this particular section might not be needed by the consumer.  */
-  if (dst->sh_type != SHT_NOBITS)
+  if (dst->sh_type != SHT_NOBITS && dst->sh_type != SHT_NULL)
     {
       ufile_ptr filesize = bfd_get_file_size (abfd);
 
