@@ -169,7 +169,8 @@ hpux_core_core_file_p (bfd *abfd)
 	case CORE_KERNEL:
 	case CORE_FORMAT:
 	  /* Just skip this.  */
-	  bfd_seek (abfd, core_header.len, SEEK_CUR);
+	  if (bfd_seek (abfd, core_header.len, SEEK_CUR) != 0)
+	    goto fail;
 	  good_sections++;
 	  break;
 	case CORE_EXEC:
@@ -177,7 +178,7 @@ hpux_core_core_file_p (bfd *abfd)
 	    struct proc_exec proc_exec;
 	    if (bfd_read (&proc_exec, core_header.len, abfd) != core_header.len)
 	      break;
-	    strncpy (core_command (abfd), proc_exec.cmd, MAXCOMLEN);
+	    memcpy (core_command (abfd), proc_exec.cmd, MAXCOMLEN);
 	    core_command (abfd)[MAXCOMLEN] = 0;
 	    good_sections++;
 	  }
@@ -271,7 +272,8 @@ hpux_core_core_file_p (bfd *abfd)
 				  (bfd_vma) core_header.addr, 2))
 	    goto fail;
 
-	  bfd_seek (abfd, (file_ptr) core_header.len, SEEK_CUR);
+	  if (bfd_seek (abfd, (file_ptr) core_header.len, SEEK_CUR) != 0)
+	    goto fail;
 	  good_sections++;
 	  break;
 
