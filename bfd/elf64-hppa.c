@@ -57,15 +57,61 @@ extern const bfd_target hppa_elf64_linux_vec;
 static char plt_stub[] = {0x53, 0x61, 0x00, 0x00, 0xe8, 0x20, 0xd0, 0x00,
 			  0x53, 0x7b, 0x00, 0x00 };
 
+#define STUB_SUFFIX ".stub"
+
+#define LONG_BRANCH_STUB_SIZE 16
+#define IMPORT_STUB_SIZE 12
+
+#define BL_R1		0xe8200000	/* b,l   .+8,%r1		*/
+#define ADDIL_R1	0x28200000	/* addil LR'XXX,%r1,%r1		*/
+#define LDO_R1_R1	0x34210000	/* ldo   RR'XXX(%r1),%r1	*/
+#define BVE_N_R1	0xe820d002	/* bve,n (%r1)			*/
+
+enum elf64_hppa_stub_type
+{
+  hppa64_stub_long_branch,
+  hppa64_stub_import,
+  hppa64_stub_none
+};
+
+struct elf64_hppa_stub_hash_entry
+{
+  /* Base hash table entry structure.  */
+  struct bfd_hash_entry bh_root;
+
+  /* The stub section.  */
+  asection *stub_sec;
+
+  /* Offset within stub_sec of the beginning of this stub.  */
+  bfd_vma stub_offset;
+
+  /* Given the symbol's value and its section we can determine its final
+     value when building the stubs (so the stub knows where to jump).  */
+  bfd_vma target_value;
+  asection *target_section;
+
+  enum elf64_hppa_stub_type stub_type;
+
+  /* The symbol table entry, if any, that this was derived from.  */
+  struct elf64_hppa_link_hash_entry *hh;
+
+  /* Where this stub is being called from, or, in the case of combined
+     stub sections, the first input section in the group.  */
+  asection *id_sec;
+};
+
 struct elf64_hppa_link_hash_entry
 {
   struct elf_link_hash_entry eh;
+
+  /* A pointer to the most recently used stub hash entry against this
+     symbol.  */
+  struct elf64_hppa_stub_hash_entry *hsh_cache;
 
   /* Offsets for this symbol in various linker sections.  */
   bfd_vma dlt_offset;
   bfd_vma plt_offset;
   bfd_vma opd_offset;
-  bfd_vma stub_offset;
 
   /* Dynamic symbols may need to have two different values.  One for
      the dynamic symbol table, one for the normal symbol table.
@@ -109,12 +155,14 @@ struct elf64_hppa_link_hash_entry
   unsigned want_dlt;
   unsigned want_plt;
   unsigned want_opd;
-  unsigned want_stub;
 };
 
 struct elf64_hppa_link_hash_table
 {
   struct elf_link_hash_table root;
+
+  /* The stub hash table.  */
+  struct bfd_hash_table bstab;
 
   /* Shortcuts to get to the various linker defined sections.  */
   asection *dlt_sec;
@@ -128,10 +176,35 @@ struct elf64_hppa_link_hash_table
      single DP relative instructions to load values out of the PLT.  */
   bfd_vma gp_offset;
 
-  /* Note this is not strictly correct.  We should create a stub section for
-     each input section with calls.  The stub section should be placed before
-     the section with the call.  */
-  asection *stub_sec;
+  /* Linker stub bfd.  */
+  bfd *stub_bfd;
+
+  /* Linker call-backs.  */
+  asection * (*add_stub_section) (const char *, asection *);
+  void (*layout_sections_again) (void);
+
+  /* Array to keep track of which stub sections have been created, and
+     information on stub grouping.  */
+  struct map_stub
+  {
+    /* This is the section to which stubs in the group will be
+       attached.  */
+    asection *link_sec;
+    /* The stub section.  */
+    asection *stub_sec;
+  } *stub_group;
+
+  /* Assorted information used by elf64_hppa_size_stubs.  */
+  unsigned int bfd_count;
+  unsigned int top_index;
+  asection **input_list;
+  Elf_Internal_Sym **all_local_syms;
+
+  /* Flags set when various size branches are detected.  Used to
+     select suitable defaults for the stub group size.  */
+  unsigned int has_12bit_branch:1;
+  unsigned int has_17bit_branch:1;
+  unsigned int has_22bit_branch:1;
 
   bfd_vma text_segment_base;
   bfd_vma data_segment_base;
@@ -157,6 +230,16 @@ struct elf64_hppa_link_hash_table
 
 #define hppa_elf_hash_entry(ent) \
   ((struct elf64_hppa_link_hash_entry *)(ent))
+
+#define hppa_stub_hash_entry(ent) \
+  ((struct elf64_hppa_stub_hash_entry *)(ent))
+
+#define hppa_stub_hash_lookup(table, string, create, copy) \
+  ((struct elf64_hppa_stub_hash_entry *) \
+   bfd_hash_lookup ((table), (string), (create), (copy)))
+
+#define hh_name(hh) \
+  (hh ? hh->eh.root.root.string : "<undef>")
 
 #define eh_name(eh) \
   (eh ? eh->root.root.string : "<undef>")
@@ -209,19 +292,6 @@ static bool allocate_global_data_dlt
 static bool allocate_global_data_plt
   (struct elf_link_hash_entry *, void *);
 
-static bool allocate_global_data_stub
-  (struct elf_link_hash_entry *, void *);
-
-static bool allocate_global_data_opd
-  (struct elf_link_hash_entry *, void *);
-
-static bool count_dyn_reloc
-  (bfd *, struct elf64_hppa_link_hash_entry *,
-   int, asection *, int, bfd_vma, bfd_vma);
-
-static bool allocate_dynrel_entries
-  (struct elf_link_hash_entry *, void *);
-
 static bool elf64_hppa_finalize_dynreloc
   (struct elf_link_hash_entry *, void *);
 
@@ -234,11 +304,45 @@ static bool get_plt
 static bool get_dlt
   (struct bfd_link_info *, struct elf64_hppa_link_hash_table *);
 
-static bool get_stub
-  (struct bfd_link_info *, struct elf64_hppa_link_hash_table *);
-
 static int elf64_hppa_elf_get_symbol_type
   (Elf_Internal_Sym *, int);
+
+/* Initialize an entry in the stub hash table.  */
+
+static struct bfd_hash_entry *
+stub_hash_newfunc (struct bfd_hash_entry *entry,
+		   struct bfd_hash_table *table,
+		   const char *string)
+{
+  /* Allocate the structure if it has not already been allocated by a
+     subclass.  */
+  if (entry == NULL)
+    {
+      entry = bfd_hash_allocate (table,
+				 sizeof (struct elf64_hppa_stub_hash_entry));
+      if (entry == NULL)
+	return entry;
+    }
+
+  /* Call the allocation method of the superclass.  */
+  entry = bfd_hash_newfunc (entry, table, string);
+  if (entry != NULL)
+    {
+      struct elf64_hppa_stub_hash_entry *hsh;
+
+      /* Initialize the local fields.  */
+      hsh = hppa_stub_hash_entry (entry);
+      hsh->stub_sec = NULL;
+      hsh->stub_offset = 0;
+      hsh->target_value = 0;
+      hsh->target_section = NULL;
+      hsh->stub_type = hppa64_stub_long_branch;
+      hsh->hh = NULL;
+      hsh->id_sec = NULL;
+    }
+
+  return entry;
+}
 
 /* Initialize an entry in the link hash table.  */
 
@@ -266,13 +370,25 @@ hppa64_link_hash_newfunc (struct bfd_hash_entry *entry,
       /* Initialize our local data.  All zeros.  */
       hh = hppa_elf_hash_entry (entry);
       memset (((char *) hh
-	       + offsetof (struct elf64_hppa_link_hash_entry, dlt_offset)),
+	       + offsetof (struct elf64_hppa_link_hash_entry, hsh_cache)),
 	      0,
 	      (sizeof (*hh)
-	       - offsetof (struct elf64_hppa_link_hash_entry, dlt_offset)));
+	       - offsetof (struct elf64_hppa_link_hash_entry, hsh_cache)));
     }
 
   return entry;
+}
+
+/* Free the derived linker hash table.  */
+
+static void
+elf64_hppa_link_hash_table_free (bfd *obfd)
+{
+  struct elf64_hppa_link_hash_table *htab
+    = (struct elf64_hppa_link_hash_table *) obfd->link.hash;
+
+  bfd_hash_table_free (&htab->bstab);
+  _bfd_elf_link_hash_table_free (obfd);
 }
 
 /* Create the derived linker hash table.  The PA64 ELF port uses this
@@ -297,11 +413,348 @@ elf64_hppa_hash_table_create (bfd *abfd)
       return NULL;
     }
 
+  /* Init the stub hash table too.  */
+  if (!bfd_hash_table_init (&htab->bstab, stub_hash_newfunc,
+			    sizeof (struct elf64_hppa_stub_hash_entry)))
+    {
+      _bfd_elf_link_hash_table_free (abfd);
+      return NULL;
+    }
+  htab->root.root.hash_table_free = elf64_hppa_link_hash_table_free;
   htab->root.dt_pltgot_required = true;
   htab->text_segment_base = (bfd_vma) -1;
   htab->data_segment_base = (bfd_vma) -1;
 
   return &htab->root.root;
+}
+
+/* Initialize the linker stubs BFD so that we can use it for linker
+   created dynamic sections.  */
+
+void
+elf64_hppa_init_stub_bfd (bfd *abfd,
+			  struct bfd_link_info *info ATTRIBUTE_UNUSED)
+{
+  elf_elfheader (abfd)->e_ident[EI_CLASS] = ELFCLASS64;
+}
+
+/* Build a name for an entry in the stub hash table.  */
+
+static char *
+hppa64_stub_name (const asection *input_section,
+		  const asection *sym_sec,
+		  const struct elf64_hppa_link_hash_entry *hh,
+		  const Elf_Internal_Rela *rela)
+{
+  char *stub_name;
+  bfd_size_type len;
+
+  if (hh)
+    {
+      len = 8 + 1 + strlen (hh_name (hh)) + 1 + 16 + 1;
+      stub_name = bfd_malloc (len);
+      if (stub_name != NULL)
+	sprintf (stub_name, "%08x_%s+%" PRIx64,
+		 input_section->id & 0xffffffff,
+		 hh_name (hh),
+		 (uint64_t) rela->r_addend);
+    }
+  else
+    {
+      len = 8 + 1 + 8 + 1 + 8 + 1 + 16 + 1;
+      stub_name = bfd_malloc (len);
+      if (stub_name != NULL)
+	sprintf (stub_name, "%08x_%x:%x+%" PRIx64,
+		 input_section->id & 0xffffffff,
+		 sym_sec->id & 0xffffffff,
+		 (int) ELF64_R_SYM (rela->r_info) & 0xffffffff,
+		 (uint64_t) rela->r_addend);
+    }
+  return stub_name;
+}
+
+/* Look up an entry in the stub hash.  Stub entries are cached because
+   creating the stub name takes a bit of time.  */
+
+static struct elf64_hppa_stub_hash_entry *
+hppa64_get_stub_entry (const asection *input_section,
+		       const asection *sym_sec,
+		       struct elf64_hppa_link_hash_entry *hh,
+		       const Elf_Internal_Rela *rela,
+		       struct elf64_hppa_link_hash_table *htab)
+{
+  struct elf64_hppa_stub_hash_entry *hsh_entry;
+  const asection *id_sec;
+
+  id_sec = htab->stub_group[input_section->id].link_sec;
+  if (id_sec == NULL)
+    return NULL;
+
+  if (hh != NULL && hh->hsh_cache != NULL
+      && hh->hsh_cache->hh == hh
+      && hh->hsh_cache->id_sec == id_sec)
+    {
+      hsh_entry = hh->hsh_cache;
+    }
+  else
+    {
+      char *stub_name;
+
+      stub_name = hppa64_stub_name (id_sec, sym_sec, hh, rela);
+      if (stub_name == NULL)
+	return NULL;
+
+      hsh_entry = hppa_stub_hash_lookup (&htab->bstab,
+					  stub_name, false, false);
+      if (hh != NULL)
+	hh->hsh_cache = hsh_entry;
+
+      free (stub_name);
+    }
+
+  return hsh_entry;
+}
+
+/* Add a new stub entry to the stub hash.  Not all fields of the new
+   stub entry are initialised.  */
+
+static struct elf64_hppa_stub_hash_entry *
+hppa64_add_stub (const char *stub_name,
+		 asection *section,
+		 struct elf64_hppa_link_hash_table *htab)
+{
+  asection *link_sec;
+  asection *stub_sec;
+  struct elf64_hppa_stub_hash_entry *hsh;
+
+  link_sec = htab->stub_group[section->id].link_sec;
+  stub_sec = htab->stub_group[section->id].stub_sec;
+  if (stub_sec == NULL)
+    {
+      stub_sec = htab->stub_group[link_sec->id].stub_sec;
+      if (stub_sec == NULL)
+	{
+	  size_t namelen;
+	  bfd_size_type len;
+	  char *s_name;
+
+	  namelen = strlen (link_sec->name);
+	  len = namelen + sizeof (STUB_SUFFIX);
+	  s_name = bfd_alloc (htab->stub_bfd, len);
+	  if (s_name == NULL)
+	    return NULL;
+
+	  memcpy (s_name, link_sec->name, namelen);
+	  memcpy (s_name + namelen, STUB_SUFFIX, sizeof (STUB_SUFFIX));
+	  stub_sec = (*htab->add_stub_section) (s_name, link_sec);
+	  if (stub_sec == NULL)
+	    return NULL;
+	  htab->stub_group[link_sec->id].stub_sec = stub_sec;
+	}
+      htab->stub_group[section->id].stub_sec = stub_sec;
+    }
+
+  /* Enter this entry into the linker stub hash table.  */
+  hsh = hppa_stub_hash_lookup (&htab->bstab, stub_name, true, true);
+  if (hsh == NULL)
+    {
+      /* xgettext:c-format */
+      _bfd_error_handler (_("%pB: cannot create stub entry %s"),
+			  section->owner, stub_name);
+      return NULL;
+    }
+
+  hsh->stub_sec = stub_sec;
+  hsh->stub_offset = 0;
+  hsh->id_sec = link_sec;
+  return hsh;
+}
+
+/* Determine the type of stub needed, if any, for a call.  */
+
+static enum elf64_hppa_stub_type
+hppa64_type_of_stub (asection *input_sec,
+		     const Elf_Internal_Rela *rela,
+		     struct elf64_hppa_link_hash_entry *hh,
+		     bfd_vma destination,
+		     struct bfd_link_info *info)
+{
+  bfd_vma location;
+  bfd_vma branch_offset;
+  bfd_vma max_branch_offset;
+  unsigned int r_type;
+
+  if (hh != NULL
+      && hh->want_plt
+      && elf64_hppa_dynamic_symbol_p (&hh->eh, info))
+    return hppa64_stub_import;
+
+  if (destination == (bfd_vma) -1)
+    return hppa64_stub_none;
+
+  /* Determine where the call point is.  */
+  location = (input_sec->output_offset
+	      + input_sec->output_section->vma
+	      + rela->r_offset);
+
+  branch_offset = destination - location - 8;
+  r_type = ELF64_R_TYPE (rela->r_info);
+
+  /* Determine if a long branch stub is needed.  PA-RISC branch offsets
+     are relative to the second instruction past the branch, ie. +8
+     bytes on from the branch instruction location.  The offset is
+     signed and counts in units of 4 bytes.  */
+  if (r_type == (unsigned int) R_PARISC_PCREL17F)
+    max_branch_offset = (1 << (17 - 1)) << 2;
+  else if (r_type == (unsigned int) R_PARISC_PCREL12F)
+    max_branch_offset = (1 << (12 - 1)) << 2;
+  else /* R_PARISC_PCREL22F.  */
+    max_branch_offset = (1 << (22 - 1)) << 2;
+
+  if (branch_offset + max_branch_offset >= 2 * max_branch_offset)
+    return hppa64_stub_long_branch;
+
+  return hppa64_stub_none;
+}
+
+/* Build one linker stub as defined by the stub hash table entry BH.
+   IN_ARG contains the link info pointer.  */
+
+static bool
+hppa64_build_one_stub (struct bfd_hash_entry *bh, void *in_arg)
+{
+  struct elf64_hppa_stub_hash_entry *hsh;
+  struct bfd_link_info *info;
+  struct elf64_hppa_link_hash_table *hppa_info;
+  asection *stub_sec;
+  bfd *stub_bfd;
+  bfd_byte *loc;
+  bfd_vma sym_value;
+  bfd_vma insn;
+  int val;
+  int size;
+
+  hsh = hppa_stub_hash_entry (bh);
+  info = (struct bfd_link_info *) in_arg;
+  hppa_info = hppa_link_hash_table (info);
+  if (hppa_info == NULL)
+    return false;
+
+  stub_sec = hsh->stub_sec;
+  hsh->stub_offset = stub_sec->size;
+  loc = stub_sec->contents + hsh->stub_offset;
+  stub_bfd = stub_sec->owner;
+
+  switch (hsh->stub_type)
+    {
+    case hppa64_stub_long_branch:
+      if (hsh->target_section->output_section == NULL
+	  && info->non_contiguous_regions)
+	info->callbacks->fatal (_("%P: Could not assign `%pA' to an output "
+				  "section. Retry without "
+				  "--enable-non-contiguous-regions.\n"),
+				hsh->target_section);
+
+      /* Target address.  */
+      sym_value = (hsh->target_value
+		   + hsh->target_section->output_offset
+		   + hsh->target_section->output_section->vma);
+
+      /* Subtract stub address; b,l .+8,%r1 puts stub_vma + 8 into %r1.  */
+      sym_value -= (hsh->stub_offset
+		    + stub_sec->output_offset
+		    + stub_sec->output_section->vma);
+
+      bfd_put_32 (stub_bfd, (bfd_vma) BL_R1, loc);
+      val = hppa_field_adjust (sym_value, (bfd_signed_vma) -8, e_lrsel);
+      insn = hppa_rebuild_insn ((int) ADDIL_R1, val, 21);
+      bfd_put_32 (stub_bfd, insn, loc + 4);
+
+      val = hppa_field_adjust (sym_value, (bfd_signed_vma) -8, e_rrsel);
+      insn = hppa_rebuild_insn ((int) LDO_R1_R1, val, 14);
+      bfd_put_32 (stub_bfd, insn, loc + 8);
+
+      bfd_put_32 (stub_bfd, (bfd_vma) BVE_N_R1, loc + 12);
+      size = LONG_BRANCH_STUB_SIZE;
+      break;
+
+    case hppa64_stub_import:
+      {
+	bfd_vma value;
+	int insn32;
+	unsigned int max_offset;
+
+	memcpy (loc, plt_stub, sizeof (plt_stub));
+	value = hsh->hh->plt_offset - hppa_info->gp_offset;
+
+	insn32 = bfd_get_32 (stub_bfd, loc);
+	if (info->output_bfd->arch_info->mach >= 25)
+	  {
+	    max_offset = 32768;
+	    insn32 &= ~0xfff1;
+	    insn32 |= re_assemble_16 ((int) value);
+	  }
+	else
+	  {
+	    max_offset = 8192;
+	    insn32 &= ~0x3ff1;
+	    insn32 |= re_assemble_14 ((int) value);
+	  }
+
+	if ((value & 7) || value + max_offset >= 2 * max_offset - 8)
+	  {
+	    _bfd_error_handler
+	      /* xgettext:c-format */
+	      (_("stub entry for %s cannot load .plt, dp offset = %" PRId64),
+	       hsh->hh->eh.root.root.string, (int64_t) value);
+	    return false;
+	  }
+
+	bfd_put_32 (stub_bfd, (bfd_vma) insn32, loc);
+
+	/* Fix up the second ldd instruction.  */
+	value += 8;
+	insn32 = bfd_get_32 (stub_bfd, loc + 8);
+	if (info->output_bfd->arch_info->mach >= 25)
+	  {
+	    insn32 &= ~0xfff1;
+	    insn32 |= re_assemble_16 ((int) value);
+	  }
+	else
+	  {
+	    insn32 &= ~0x3ff1;
+	    insn32 |= re_assemble_14 ((int) value);
+	  }
+	bfd_put_32 (stub_bfd, (bfd_vma) insn32, loc + 8);
+	size = IMPORT_STUB_SIZE;
+      }
+      break;
+
+    default:
+      BFD_FAIL ();
+      return false;
+    }
+
+  stub_sec->size += size;
+  return true;
+}
+
+/* As above, but don't actually build the stub.  Just bump offset so
+   we know stub section sizes.  */
+
+static bool
+hppa64_size_one_stub (struct bfd_hash_entry *bh, void *in_arg ATTRIBUTE_UNUSED)
+{
+  struct elf64_hppa_stub_hash_entry *hsh = hppa_stub_hash_entry (bh);
+  int size;
+
+  if (hsh->stub_type == hppa64_stub_long_branch)
+    size = LONG_BRANCH_STUB_SIZE;
+  else
+    size = IMPORT_STUB_SIZE;
+
+  hsh->stub_sec->size += size;
+  return true;
 }
 
 /* Return nonzero if ABFD represents a PA2.0 ELF64 file.
@@ -421,6 +874,473 @@ get_reloc_section (bfd *abfd,
     }
 
   hppa_info->other_rel_sec = srel;
+  return true;
+}
+
+/* Set up various things so that we can make a list of input sections
+   for each output section included in the link.  Returns -1 on error,
+   0 when no stubs will be needed, and 1 on success.  */
+
+int
+elf64_hppa_setup_section_lists (bfd *output_bfd, struct bfd_link_info *info)
+{
+  bfd *input_bfd;
+  unsigned int bfd_count;
+  unsigned int top_id, top_index;
+  asection *section;
+  asection **input_list;
+  size_t amt;
+  struct elf64_hppa_link_hash_table *htab = hppa_link_hash_table (info);
+
+  if (htab == NULL)
+    return -1;
+
+  /* Count the number of input BFDs and find the top input section id.  */
+  for (input_bfd = info->input_bfds, bfd_count = 0, top_id = 0;
+       input_bfd != NULL;
+       input_bfd = input_bfd->link.next)
+    {
+      bfd_count += 1;
+      for (section = input_bfd->sections;
+	   section != NULL;
+	   section = section->next)
+	{
+	  if (top_id < section->id)
+	    top_id = section->id;
+	}
+    }
+  htab->bfd_count = bfd_count;
+
+  amt = sizeof (struct map_stub) * (top_id + 1);
+  htab->stub_group = bfd_zmalloc (amt);
+  if (htab->stub_group == NULL)
+    return -1;
+
+  /* We can't use output_bfd->section_count here to find the top output
+     section index as some sections may have been removed, and
+     strip_excluded_output_sections doesn't renumber the indices.  */
+  for (section = output_bfd->sections, top_index = 0;
+       section != NULL;
+       section = section->next)
+    {
+      if (top_index < section->index)
+	top_index = section->index;
+    }
+
+  htab->top_index = top_index;
+  amt = sizeof (asection *) * (top_index + 1);
+  input_list = bfd_malloc (amt);
+  htab->input_list = input_list;
+  if (input_list == NULL)
+    return -1;
+
+  memset (input_list, 0, amt);
+
+  return 1;
+}
+
+/* The linker repeatedly calls this function for each input section,
+   in the order that input sections are linked into output sections.
+   Build lists of input sections to determine groupings between which
+   we may insert linker stubs.  */
+
+void
+elf64_hppa_next_input_section (struct bfd_link_info *info, asection *isec)
+{
+  struct elf64_hppa_link_hash_table *htab = hppa_link_hash_table (info);
+
+  if (htab == NULL)
+    return;
+
+  if (isec->output_section->index <= htab->top_index)
+    {
+      asection **list = htab->input_list + isec->output_section->index;
+      if (*list != bfd_abs_section_ptr)
+	{
+	  /* Steal the link_sec pointer for our list.  */
+#define PREV_SEC(sec) (htab->stub_group[(sec)->id].link_sec)
+	  /* This happens to make the list in reverse order,
+	     which is what we want.  */
+	  PREV_SEC (isec) = *list;
+	  *list = isec;
+	}
+    }
+}
+
+/* See whether we can group stub sections together.  Grouping stub
+   sections may result in fewer stubs.  */
+
+static void
+group_sections (struct elf64_hppa_link_hash_table *htab,
+		bfd_size_type stub_group_size,
+		bool stubs_always_before_branch)
+{
+  asection **list = htab->input_list + htab->top_index;
+  do
+    {
+      asection *tail = *list;
+      if (tail == bfd_abs_section_ptr)
+	continue;
+      while (tail != NULL)
+	{
+	  asection *curr;
+	  asection *prev;
+	  bfd_size_type total;
+	  bool big_sec;
+
+	  curr = tail;
+	  total = tail->size;
+	  big_sec = total >= stub_group_size;
+
+	  while ((prev = PREV_SEC (curr)) != NULL
+		 && ((total += curr->output_offset - prev->output_offset)
+		     < stub_group_size))
+	    curr = prev;
+
+	  do
+	    {
+	      prev = PREV_SEC (tail);
+	      /* Set up this stub group.  */
+	      htab->stub_group[tail->id].link_sec = curr;
+	    }
+	  while (tail != curr && (tail = prev) != NULL);
+
+	  if (!stubs_always_before_branch && !big_sec)
+	    {
+	      total = 0;
+	      while (prev != NULL
+		     && ((total += tail->output_offset - prev->output_offset)
+			 < stub_group_size))
+		{
+		  tail = prev;
+		  prev = PREV_SEC (tail);
+		  htab->stub_group[tail->id].link_sec = curr;
+		}
+	    }
+	  tail = prev;
+	}
+    }
+  while (list-- != htab->input_list);
+  free (htab->input_list);
+#undef PREV_SEC
+}
+
+/* Read in all local syms for all input bfds.
+   Returns -1 on error, 0 otherwise.  */
+
+static int
+get_local_syms (bfd *input_bfd, struct bfd_link_info *info)
+{
+  unsigned int bfd_indx;
+  Elf_Internal_Sym *local_syms, **all_local_syms;
+  struct elf64_hppa_link_hash_table *htab = hppa_link_hash_table (info);
+
+  if (htab == NULL)
+    return -1;
+
+  size_t amt = sizeof (Elf_Internal_Sym *) * htab->bfd_count;
+  all_local_syms = bfd_zmalloc (amt);
+  htab->all_local_syms = all_local_syms;
+  if (all_local_syms == NULL)
+    return -1;
+
+  for (bfd_indx = 0;
+       input_bfd != NULL;
+       input_bfd = input_bfd->link.next, bfd_indx++)
+    {
+      Elf_Internal_Shdr *symtab_hdr;
+
+      symtab_hdr = &elf_symtab_hdr (input_bfd);
+      if (symtab_hdr->sh_info == 0)
+	continue;
+
+      local_syms = (Elf_Internal_Sym *) symtab_hdr->contents;
+      if (local_syms == NULL)
+	{
+	  local_syms = bfd_elf_get_elf_syms (input_bfd, symtab_hdr,
+					     symtab_hdr->sh_info, 0,
+					     NULL, NULL, NULL);
+	  symtab_hdr->contents = (unsigned char *) local_syms;
+	}
+      if (local_syms == NULL)
+	return -1;
+
+      all_local_syms[bfd_indx] = local_syms;
+    }
+
+  return 0;
+}
+
+/* Determine and set the size of the stub section for a final link.  */
+
+bool
+elf64_hppa_size_stubs
+  (bfd *output_bfd, bfd *stub_bfd, struct bfd_link_info *info,
+   bfd_signed_vma group_size,
+   asection * (*add_stub_section) (const char *, asection *),
+   void (*layout_sections_again) (void))
+{
+  bfd_size_type stub_group_size;
+  bool stubs_always_before_branch;
+  bool stub_changed;
+  struct elf64_hppa_link_hash_table *htab = hppa_link_hash_table (info);
+
+  if (htab == NULL)
+    return false;
+
+  htab->stub_bfd = stub_bfd;
+  htab->add_stub_section = add_stub_section;
+  htab->layout_sections_again = layout_sections_again;
+  stubs_always_before_branch = group_size < 0;
+  if (group_size < 0)
+    stub_group_size = -group_size;
+  else
+    stub_group_size = group_size;
+  if (stub_group_size == 1)
+    {
+      /* Default values.  */
+      if (stubs_always_before_branch)
+	{
+	  stub_group_size = 7680000;
+	  if (htab->has_17bit_branch)
+	    stub_group_size = 240000;
+	  if (htab->has_12bit_branch)
+	    stub_group_size = 7500;
+	}
+      else
+	{
+	  stub_group_size = 3840000;
+	  if (htab->has_17bit_branch)
+	    stub_group_size = 217856;
+	  if (htab->has_12bit_branch)
+	    stub_group_size = 6808;
+	}
+    }
+
+  group_sections (htab, stub_group_size, stubs_always_before_branch);
+
+  if (get_local_syms (info->input_bfds, info) < 0)
+    {
+      free (htab->all_local_syms);
+      return false;
+    }
+
+  stub_changed = false;
+  while (1)
+    {
+      bfd *input_bfd;
+      unsigned int bfd_indx;
+      asection *stub_sec;
+
+      for (input_bfd = info->input_bfds, bfd_indx = 0;
+	   input_bfd != NULL;
+	   input_bfd = input_bfd->link.next, bfd_indx++)
+	{
+	  Elf_Internal_Shdr *symtab_hdr;
+	  asection *section;
+	  Elf_Internal_Sym *local_syms;
+
+	  symtab_hdr = &elf_symtab_hdr (input_bfd);
+	  local_syms = htab->all_local_syms[bfd_indx];
+
+	  for (section = input_bfd->sections;
+	       section != NULL;
+	       section = section->next)
+	    {
+	      Elf_Internal_Rela *internal_relocs, *irelaend, *irela;
+
+	      if ((section->flags & SEC_ALLOC) == 0
+		  || (section->flags & SEC_LOAD) == 0
+		  || (section->flags & SEC_CODE) == 0
+		  || section->reloc_count == 0)
+		continue;
+
+	      if (section->output_section == NULL
+		  || section->output_section->owner != output_bfd)
+		continue;
+
+	      internal_relocs
+		= _bfd_elf_link_read_relocs (input_bfd, section, NULL, NULL,
+					     info->keep_memory);
+	      if (internal_relocs == NULL)
+		goto error_ret_free_local;
+
+	      irela = internal_relocs;
+	      irelaend = irela + section->reloc_count;
+	      for (; irela < irelaend; irela++)
+		{
+		  unsigned int r_type, r_indx;
+		  enum elf64_hppa_stub_type stub_type;
+		  struct elf64_hppa_stub_hash_entry *hsh;
+		  asection *sym_sec;
+		  bfd_vma sym_value;
+		  bfd_vma destination;
+		  struct elf64_hppa_link_hash_entry *hh;
+		  char *stub_name;
+		  const asection *id_sec;
+
+		  r_type = ELF64_R_TYPE (irela->r_info);
+		  r_indx = ELF64_R_SYM (irela->r_info);
+
+		  if (r_type >= (unsigned int) R_PARISC_UNIMPLEMENTED)
+		    {
+		      bfd_set_error (bfd_error_bad_value);
+		    error_ret_free_internal:
+		      if (elf_section_data (section)->relocs == NULL)
+			free (internal_relocs);
+		      goto error_ret_free_local;
+		    }
+
+		  /* Only look for stubs on call instructions.  */
+		  if (r_type != (unsigned int) R_PARISC_PCREL12F
+		      && r_type != (unsigned int) R_PARISC_PCREL17F
+		      && r_type != (unsigned int) R_PARISC_PCREL22F)
+		    continue;
+
+		  sym_sec = NULL;
+		  sym_value = 0;
+		  destination = -1;
+		  hh = NULL;
+		  if (r_indx < symtab_hdr->sh_info)
+		    {
+		      Elf_Internal_Sym *sym;
+		      Elf_Internal_Shdr *hdr;
+		      unsigned int shndx;
+
+		      sym = local_syms + r_indx;
+		      if (ELF_ST_TYPE (sym->st_info) != STT_SECTION)
+			sym_value = sym->st_value;
+		      shndx = sym->st_shndx;
+		      if (shndx < elf_numsections (input_bfd))
+			{
+			  hdr = elf_elfsections (input_bfd)[shndx];
+			  sym_sec = hdr->bfd_section;
+			  destination = (sym_value + irela->r_addend
+					 + sym_sec->output_offset
+					 + sym_sec->output_section->vma);
+			}
+		    }
+		  else
+		    {
+		      int e_indx = r_indx - symtab_hdr->sh_info;
+		      hh = hppa_elf_hash_entry (elf_sym_hashes (input_bfd)[e_indx]);
+
+		      while (hh->eh.root.type == bfd_link_hash_indirect
+			     || hh->eh.root.type == bfd_link_hash_warning)
+			hh = hppa_elf_hash_entry (hh->eh.root.u.i.link);
+
+		      if (hh->eh.root.type == bfd_link_hash_defined
+			  || hh->eh.root.type == bfd_link_hash_defweak)
+			{
+			  sym_sec = hh->eh.root.u.def.section;
+			  sym_value = hh->eh.root.u.def.value;
+			  if (sym_sec->output_section != NULL)
+			    destination = (sym_value + irela->r_addend
+					   + sym_sec->output_offset
+					   + sym_sec->output_section->vma);
+			}
+		      else if (hh->eh.root.type == bfd_link_hash_undefweak)
+			{
+			  if (!bfd_link_pic (info))
+			    continue;
+			}
+		      else if (hh->eh.root.type == bfd_link_hash_undefined)
+			{
+			  if (!(info->unresolved_syms_in_objects == RM_IGNORE
+				&& (ELF_ST_VISIBILITY (hh->eh.other)
+				    == STV_DEFAULT)
+				&& hh->eh.type != STT_PARISC_MILLI))
+			    continue;
+			}
+		      else
+			{
+			  bfd_set_error (bfd_error_bad_value);
+			  goto error_ret_free_internal;
+			}
+		    }
+
+		  stub_type = hppa64_type_of_stub (section, irela, hh,
+						   destination, info);
+		  if (stub_type == hppa64_stub_none)
+		    continue;
+
+		  id_sec = htab->stub_group[section->id].link_sec;
+		  stub_name = hppa64_stub_name (id_sec, sym_sec, hh, irela);
+		  if (!stub_name)
+		    goto error_ret_free_internal;
+
+		  hsh = hppa_stub_hash_lookup (&htab->bstab,
+					       stub_name, false, false);
+		  if (hsh != NULL)
+		    {
+		      free (stub_name);
+		      continue;
+		    }
+
+		  hsh = hppa64_add_stub (stub_name, section, htab);
+		  free (stub_name);
+		  if (hsh == NULL)
+		    goto error_ret_free_internal;
+
+		  hsh->target_value = sym_value;
+		  hsh->target_section = sym_sec;
+		  hsh->stub_type = stub_type;
+		  hsh->hh = hh;
+		  stub_changed = true;
+		}
+
+	      if (elf_section_data (section)->relocs == NULL)
+		free (internal_relocs);
+	    }
+	}
+
+      if (!stub_changed)
+	break;
+
+      for (stub_sec = htab->stub_bfd->sections;
+	   stub_sec != NULL;
+	   stub_sec = stub_sec->next)
+	if ((stub_sec->flags & SEC_LINKER_CREATED) == 0)
+	  stub_sec->size = 0;
+
+      bfd_hash_traverse (&htab->bstab, hppa64_size_one_stub, htab);
+      (*htab->layout_sections_again) ();
+      stub_changed = false;
+    }
+
+  free (htab->all_local_syms);
+  return true;
+
+ error_ret_free_local:
+  free (htab->all_local_syms);
+  return false;
+}
+
+/* Build all the stubs associated with the current output file.  */
+
+bool
+elf64_hppa_build_stubs (struct bfd_link_info *info)
+{
+  asection *stub_sec;
+  struct elf64_hppa_link_hash_table *htab = hppa_link_hash_table (info);
+
+  if (htab == NULL)
+    return false;
+
+  for (stub_sec = htab->stub_bfd->sections;
+       stub_sec != NULL;
+       stub_sec = stub_sec->next)
+    if ((stub_sec->flags & SEC_LINKER_CREATED) == 0
+	&& stub_sec->size != 0)
+      {
+	stub_sec->contents = bfd_zalloc (htab->stub_bfd, stub_sec->size);
+	if (stub_sec->contents == NULL)
+	  return false;
+	stub_sec->alloced = 1;
+	stub_sec->size = 0;
+      }
+
+  bfd_hash_traverse (&htab->bstab, hppa64_build_one_stub, info);
   return true;
 }
 
@@ -614,7 +1534,6 @@ elf64_hppa_check_relocs (bfd *abfd,
 	{
 	  NEED_DLT = 1,
 	  NEED_PLT = 2,
-	  NEED_STUB = 4,
 	  NEED_OPD = 8,
 	  NEED_DYNREL = 16,
 	};
@@ -689,16 +1608,25 @@ elf64_hppa_check_relocs (bfd *abfd,
 	   may need to make a stub for them.  The stub uses the PLT, so we
 	   need to create PLT entries for these symbols too.  */
 	case R_PARISC_PCREL12F:
+	  hppa_info->has_12bit_branch = 1;
+	  goto branch_common;
+
 	case R_PARISC_PCREL17F:
+	case R_PARISC_PCREL17C:
+	  hppa_info->has_17bit_branch = 1;
+	  goto branch_common;
+
 	case R_PARISC_PCREL22F:
+	case R_PARISC_PCREL22C:
+	  hppa_info->has_22bit_branch = 1;
+	  /* Fall through.  */
+	branch_common:
 	case R_PARISC_PCREL32:
 	case R_PARISC_PCREL64:
 	case R_PARISC_PCREL21L:
 	case R_PARISC_PCREL17R:
-	case R_PARISC_PCREL17C:
 	case R_PARISC_PCREL14R:
 	case R_PARISC_PCREL14F:
-	case R_PARISC_PCREL22C:
 	case R_PARISC_PCREL14WR:
 	case R_PARISC_PCREL14DR:
 	case R_PARISC_PCREL16F:
@@ -710,7 +1638,7 @@ elf64_hppa_check_relocs (bfd *abfd,
 	      && (hh->eh.type == STT_FUNC
 		  || hh->eh.type == STT_PARISC_MILLI
 		  || hh->eh.type == STT_NOTYPE))
-	    need_entry = (NEED_PLT | NEED_STUB);
+	    need_entry = NEED_PLT;
 	  else
 	    need_entry = 0;
 	  break;
@@ -837,15 +1765,6 @@ elf64_hppa_check_relocs (bfd *abfd,
 	      local_plt_refcounts = local_dlt_refcounts + symtab_hdr->sh_info;
 	      local_plt_refcounts[r_symndx] += 1;
 	    }
-	}
-
-      if (need_entry & NEED_STUB)
-	{
-	  if (! hppa_info->stub_sec
-	      && ! get_stub (info, hppa_info))
-	    goto err_out;
-	  if (hh)
-	    hh->want_stub = 1;
 	}
 
       if (need_entry & NEED_OPD)
@@ -984,6 +1903,11 @@ elf64_hppa_dynamic_symbol_p (struct elf_link_hash_entry *eh,
   if (eh->type == STT_PARISC_MILLI)
     return false;
 
+  if (info->output_bfd->xvec == &hppa_elf64_vec
+      && !bfd_link_pic (info)
+      && eh->root.type == bfd_link_hash_undefweak)
+    return false;
+
   /* ??? What, if anything, needs to happen wrt STV_PROTECTED symbols
      and relocations that retrieve a function descriptor?  Assume the
      worst for now.  */
@@ -1070,27 +1994,6 @@ allocate_global_data_plt (struct elf_link_hash_entry *eh, void *data)
   else
     hh->want_plt = 0;
 
-  return true;
-}
-
-/* Allocate space for a STUB entry.  */
-
-static bool
-allocate_global_data_stub (struct elf_link_hash_entry *eh, void *data)
-{
-  struct elf64_hppa_link_hash_entry *hh = hppa_elf_hash_entry (eh);
-  struct elf64_hppa_allocate_data *x = (struct elf64_hppa_allocate_data *)data;
-
-  /* Allocate a stub if the function is dynamic.  Currently, we
-    only have one stub section, so there is no point in allocating
-    PLT entries and stubs for long branch support.  */
-  if (hh->want_stub && elf64_hppa_dynamic_symbol_p (eh, x->info))
-    {
-      hh->stub_offset = x->ofs;
-      x->ofs += sizeof (plt_stub);
-    }
-  else
-    hh->want_stub = 0;
   return true;
 }
 
@@ -1268,41 +2171,6 @@ get_dlt (struct bfd_link_info *info,
   return true;
 }
 
-/* Create the stubs section.  */
-
-static bool
-get_stub (struct bfd_link_info *info,
-	  struct elf64_hppa_link_hash_table *hppa_info)
-{
-  asection *stub;
-  bfd *dynobj;
-
-  stub = hppa_info->stub_sec;
-  if (!stub)
-    {
-      dynobj = _bfd_elf_link_dynobj (info);
-      if (!dynobj)
-	return false;
-
-      stub = bfd_make_section_anyway_with_flags (dynobj, ".stub",
-						 (SEC_ALLOC | SEC_LOAD
-						  | SEC_HAS_CONTENTS
-						  | SEC_IN_MEMORY
-						  | SEC_READONLY
-						  | SEC_LINKER_CREATED));
-      if (!stub
-	  || !bfd_set_section_alignment (stub, 3))
-	{
-	  BFD_ASSERT (0);
-	  return false;
-	}
-
-      hppa_info->stub_sec = stub;
-    }
-
-  return true;
-}
-
 /* Create sections necessary for dynamic linking.  This is only a rough
    cut and will likely change as we learn more about the somewhat
    unusual dynamic linking scheme HP uses.
@@ -1363,9 +2231,6 @@ elf64_hppa_create_dynamic_sections (bfd *abfd,
       if (!bfd_set_section_flags (s, flags))
 	return false;
     }
-
-  if (! get_stub (info, hppa_info))
-    return false;
 
   if (! get_dlt (info, hppa_info))
     return false;
@@ -1469,7 +2334,9 @@ allocate_dynrel_entries (struct elf_link_hash_entry *eh, void *data)
   /* Discard relocs on undefined syms with non-default visibility.  */
   else if ((eh->root.type == bfd_link_hash_undefined
 	    && ELF_ST_VISIBILITY (eh->other) != STV_DEFAULT)
-	   || UNDEFWEAK_NO_DYNAMIC_RELOC (info, eh))
+	   || UNDEFWEAK_NO_DYNAMIC_RELOC (info, eh)
+	   || (info->output_bfd->xvec == &hppa_elf64_vec
+	       && !shared && eh->root.type == bfd_link_hash_undefweak))
     hh->reloc_entries = NULL;
 
   if (hh->reloc_entries == NULL)
@@ -1887,14 +2754,6 @@ elf64_hppa_late_size_sections (struct bfd_link_info *info)
       hppa_info->root.splt->size = data.ofs;
     }
 
-  if (hppa_info->stub_sec)
-    {
-      data.ofs = 0x0;
-      elf_link_hash_traverse (&hppa_info->root,
-			      allocate_global_data_stub, &data);
-      hppa_info->stub_sec->size = data.ofs;
-    }
-
   /* Allocate space for entries in the .opd section.  */
   if (hppa_info->opd_sec)
     {
@@ -1929,7 +2788,6 @@ elf64_hppa_late_size_sections (struct bfd_link_info *info)
 	}
       else if (strcmp (name, ".opd") == 0
 	       || startswith (name, ".dlt")
-	       || strcmp (name, ".stub") == 0
 	       || strcmp (name, ".got") == 0)
 	{
 	  /* Strip this section if we don't need it; see the comment below.  */
@@ -2081,12 +2939,11 @@ elf64_hppa_finish_dynamic_symbol (struct bfd_link_info *info,
 				  Elf_Internal_Sym *sym)
 {
   struct elf64_hppa_link_hash_entry *hh = hppa_elf_hash_entry (eh);
-  asection *stub, *splt, *sopd, *spltrel;
+  asection *splt, *sopd, *spltrel;
   struct elf64_hppa_link_hash_table *hppa_info;
 
   hppa_info = hppa_link_hash_table (info);
 
-  stub = hppa_info->stub_sec;
   splt = hppa_info->root.splt;
   sopd = hppa_info->opd_sec;
   spltrel = hppa_info->root.srelplt;
@@ -2169,78 +3026,6 @@ elf64_hppa_finish_dynamic_symbol (struct bfd_link_info *info,
       loc = spltrel->contents;
       loc += spltrel->reloc_count++ * sizeof (Elf64_External_Rela);
       bfd_elf64_swap_reloca_out (info->output_bfd, &rel, loc);
-    }
-
-  /* Initialize an external call stub entry if requested.  */
-  if (hh->want_stub)
-    {
-      bfd_vma value;
-      int insn;
-      unsigned int max_offset;
-
-      BFD_ASSERT (stub != NULL);
-
-      /* Install the generic stub template.
-
-	 We are modifying the contents of the stub section, so we do not
-	 need to include the stub section's output_offset here.  */
-      memcpy (stub->contents + hh->stub_offset, plt_stub, sizeof (plt_stub));
-
-      /* Fix up the first ldd instruction.
-
-	 We are modifying the contents of the STUB section in memory,
-	 so we do not need to include its output offset in this computation.
-
-	 Note the plt_offset value is the value of the PLT entry relative to
-	 the start of the PLT section.  These instructions will reference
-	 data relative to the value of __gp, which may not necessarily have
-	 the same address as the start of the PLT section.
-
-	 gp_offset contains the offset of __gp within the PLT section.  */
-      value = hh->plt_offset - hppa_info->gp_offset;
-
-      insn = bfd_get_32 (stub->owner, stub->contents + hh->stub_offset);
-      if (info->output_bfd->arch_info->mach >= 25)
-	{
-	  /* Wide mode allows 16 bit offsets.  */
-	  max_offset = 32768;
-	  insn &= ~ 0xfff1;
-	  insn |= re_assemble_16 ((int) value);
-	}
-      else
-	{
-	  max_offset = 8192;
-	  insn &= ~ 0x3ff1;
-	  insn |= re_assemble_14 ((int) value);
-	}
-
-      if ((value & 7) || value + max_offset >= 2*max_offset - 8)
-	{
-	  _bfd_error_handler
-	    /* xgettext:c-format */
-	    (_("stub entry for %s cannot load .plt, dp offset = %" PRId64),
-	     hh->eh.root.root.string, (int64_t) value);
-	  return false;
-	}
-
-      bfd_put_32 (stub->owner, (bfd_vma) insn,
-		  stub->contents + hh->stub_offset);
-
-      /* Fix up the second ldd instruction.  */
-      value += 8;
-      insn = bfd_get_32 (stub->owner, stub->contents + hh->stub_offset + 8);
-      if (info->output_bfd->arch_info->mach >= 25)
-	{
-	  insn &= ~ 0xfff1;
-	  insn |= re_assemble_16 ((int) value);
-	}
-      else
-	{
-	  insn &= ~ 0x3ff1;
-	  insn |= re_assemble_14 ((int) value);
-	}
-      bfd_put_32 (stub->owner, (bfd_vma) insn,
-		  stub->contents + hh->stub_offset + 8);
     }
 
   return true;
@@ -3501,12 +4286,6 @@ elf_hppa_final_link_relocate (Elf_Internal_Rela *rel,
     case R_PARISC_PCREL16WF:
     case R_PARISC_PCREL16DF:
       {
-	/* If this is a pc-relative call to a dynamic function, then
-	   redirect the call to the local stub for this function.  */
-	if (hh && hh->want_stub)
-	  value = (hh->stub_offset + hppa_info->stub_sec->output_offset
-		   + hppa_info->stub_sec->output_section->vma);
-
 	/* Turn VALUE into a proper PC relative address.  */
 	value -= (offset + input_section->output_offset
 		  + input_section->output_section->vma);
@@ -3534,11 +4313,36 @@ elf_hppa_final_link_relocate (Elf_Internal_Rela *rel,
     case R_PARISC_PCREL17C:
     case R_PARISC_PCREL17R:
       {
-	/* If this is a pc-relative call to a dynamic function, then
-	   redirect the call to the local stub for this function.  */
-	if (hh && hh->want_stub)
-	  value = (hh->stub_offset + hppa_info->stub_sec->output_offset
-		   + hppa_info->stub_sec->output_section->vma);
+	struct elf64_hppa_stub_hash_entry *hsh = NULL;
+
+	if ((r_type == (unsigned int) R_PARISC_PCREL12F
+	     || r_type == (unsigned int) R_PARISC_PCREL17F
+	     || r_type == (unsigned int) R_PARISC_PCREL22F)
+	    && (sym_sec == NULL
+		|| sym_sec->output_section == NULL
+		|| (hh != NULL
+		    && hh->want_plt
+		    && elf64_hppa_dynamic_symbol_p (&hh->eh, info))))
+	  {
+	    hsh = hppa64_get_stub_entry (input_section, sym_sec,
+					 hh, rel, hppa_info);
+	    if (hsh != NULL)
+	      {
+		value = (hsh->stub_offset
+			 + hsh->stub_sec->output_offset
+			 + hsh->stub_sec->output_section->vma);
+		addend = 0;
+	      }
+	    else if (sym_sec == NULL && hh != NULL
+		     && hh->eh.root.type == bfd_link_hash_undefweak)
+	      {
+		value = (offset + input_section->output_offset
+			 + input_section->output_section->vma);
+		addend = 8;
+	      }
+	    else
+	      return bfd_reloc_ok;
+	  }
 
 	/* Turn VALUE into a proper PC relative address.  */
 	value -= (offset + input_section->output_offset
@@ -3552,13 +4356,32 @@ elf_hppa_final_link_relocate (Elf_Internal_Rela *rel,
 	else if (r_type == (unsigned int) R_PARISC_PCREL12F)
 	  max_branch_offset = (1 << (12-1)) << 2;
 
+	if (max_branch_offset != 0
+	    && sym_sec != NULL
+	    && hsh == NULL
+	    && value + addend + max_branch_offset >= 2 * max_branch_offset)
+	  {
+	    hsh = hppa64_get_stub_entry (input_section, sym_sec,
+					 hh, rel, hppa_info);
+	    if (hsh != NULL)
+	      {
+		value = (hsh->stub_offset
+			 + hsh->stub_sec->output_offset
+			 + hsh->stub_sec->output_section->vma
+			 - (offset + input_section->output_offset
+			    + input_section->output_section->vma));
+		addend = -8;
+	      }
+	  }
+
 	/* Make sure we can reach the branch target.  */
 	if (max_branch_offset != 0
 	    && value + addend + max_branch_offset >= 2*max_branch_offset)
 	  {
 	    _bfd_error_handler
 	      /* xgettext:c-format */
-	      (_("%pB(%pA+%#" PRIx64 "): cannot reach %s"),
+	      (_("%pB(%pA+%#" PRIx64 "): cannot reach %s, "
+		 "recompile with -ffunction-sections"),
 	      input_bfd,
 	      input_section,
 	      (uint64_t) offset,
@@ -4126,12 +4949,6 @@ elf_hppa_final_link_relocate (Elf_Internal_Rela *rel,
 
     case R_PARISC_PCREL32:
       {
-	/* If this is a pc-relative call to a dynamic function, then
-	   redirect the call to the local stub for this function.  */
-	if (hh && hh->want_stub)
-	  value = (hh->stub_offset + hppa_info->stub_sec->output_offset
-		   + hppa_info->stub_sec->output_section->vma);
-
 	/* Turn VALUE into a proper PC relative address.  */
 	value -= (offset + input_section->output_offset
 		  + input_section->output_section->vma);
@@ -4144,12 +4961,6 @@ elf_hppa_final_link_relocate (Elf_Internal_Rela *rel,
 
     case R_PARISC_PCREL64:
       {
-	/* If this is a pc-relative call to a dynamic function, then
-	   redirect the call to the local stub for this function.  */
-	if (hh && hh->want_stub)
-	  value = (hh->stub_offset + hppa_info->stub_sec->output_offset
-		   + hppa_info->stub_sec->output_section->vma);
-
 	/* Turn VALUE into a proper PC relative address.  */
 	value -= (offset + input_section->output_offset
 		  + input_section->output_section->vma);
@@ -4362,10 +5173,13 @@ elf64_hppa_relocate_section (struct bfd_link_info *info,
 
 	  eh = sym_hashes[r_symndx - symtab_hdr->sh_info];
 
-	  if (info->wrap_hash != NULL
+	  if (eh != NULL
+	      && info->wrap_hash != NULL
 	      && (input_section->flags & SEC_DEBUGGING) != 0)
 	    eh = ((struct elf_link_hash_entry *)
 		  unwrap_hash_lookup (info, input_bfd, &eh->root));
+	  if (eh == NULL)
+	    continue;
 
 	  while (eh->root.type == bfd_link_hash_indirect
 		 || eh->root.type == bfd_link_hash_warning)
@@ -4582,6 +5396,7 @@ static const struct elf_size_info hppa64_elf_size_info =
 #define elf_backend_can_gc_sections	1
 #define elf_backend_want_got_plt	0
 #define elf_backend_plt_readonly	0
+#define elf_backend_want_stub_bfd	1
 #define elf_backend_want_plt_sym	0
 #define elf_backend_got_header_size     0
 #define elf_backend_type_change_ok	true
