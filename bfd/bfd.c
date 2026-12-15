@@ -1102,7 +1102,7 @@ _bfd_doprnt (bfd_print_callback print, void *stream, const char *format,
 
   while (*ptr != '\0')
     {
-      int result;
+      int result = -1;
 
       if (*ptr != '%')
 	{
