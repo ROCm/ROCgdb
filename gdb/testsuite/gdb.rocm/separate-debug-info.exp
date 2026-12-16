@@ -1,0 +1,306 @@
+# Copyright (C) 2026 Advanced Micro Devices, Inc. All rights reserved.
+#
+# This file is part of GDB.
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test separate debug files for a HIP executable and its embedded code
+# object.  Finding a kernel's minimal symbol alone must not suffice.
+
+load_lib rocm.exp
+
+require allow_hip_tests {!is_remote host} {!is_remote target}
+require {istarget *-*-linux*}
+
+standard_testfile .cpp
+
+set objcopy $rocm_path/llvm/bin/llvm-objcopy
+set bundler $rocm_path/llvm/bin/clang-offload-bundler
+foreach program [list $objcopy $bundler] {
+    if {![file executable $program]} {
+	unsupported "missing [file tail $program]"
+	return
+    }
+}
+
+# Request a single, uncompressed image so that the stripped bundle fits
+# in the original loadable section.  Ask both linkers for a build ID.
+# Match HIP device zero even if HCC_AMDGPU_TARGET lists other GPUs first.
+set gpu [lindex [find_amdgpu_devices] 0]
+set generic [generic_target_for $gpu]
+set arch ""
+foreach target_arch [hcc_amdgpu_targets] {
+    set cpu [lindex [split $target_arch :] 0]
+    if {$cpu eq $gpu || $cpu eq $generic} {
+	set arch $target_arch
+	break
+    }
+}
+if {$arch eq ""} {
+    unsupported "no compilation target for HIP device zero ($gpu)"
+    return
+}
+set opts [list hip debug additional_flags=-O0 \
+	      additional_flags=--offload-arch=$arch \
+	      additional_flags=--no-offload-compress \
+	      ldflags=-Wl,--build-id \
+	      "additional_flags=-Xoffload-linker --build-id"]
+if {[build_executable "failed to prepare" $testfile $srcfile $opts]} {
+    return
+}
+
+# Preserve the compiler's target IDs, including any target features.
+# The host entry in a HIP fat binary is an empty placeholder.
+proc extract_image {} {
+    global objcopy bundler binfile
+
+    set bundle $binfile.hipfb
+    exec $objcopy --dump-section .hip_fatbin=$bundle $binfile
+    set targets [split [exec $bundler --type=o --list --input=$bundle] "\n"]
+    if {[llength $targets] != 2 || ![string match host-* [lindex $targets 0]]
+	|| ![string match hip*-amdgcn-* [lindex $targets 1]]} {
+	error "unexpected HIP bundle targets: $targets"
+    }
+    set ids [join $targets ,]
+    exec $bundler --type=o --unbundle --targets=$ids --input=$bundle \
+	--output=$binfile.host --output=$binfile.hsaco
+    return $ids
+}
+
+# Extract debug information from INPUT and write the stripped ELF to
+# OUTPUT.  Install the debug file only in the location under test.
+proc split_debug_info {input output method debugdir} {
+    global objcopy OBJCOPY_FOR_TARGET
+
+    set args {}
+    if {$method eq "build-id"} {
+	# The default objcopy may not support AMDGPU.
+	save_vars {OBJCOPY_FOR_TARGET} {
+	    set OBJCOPY_FOR_TARGET $objcopy
+	    set name [build_id_debug_filename_get $input]
+	}
+	if {$name eq ""} {
+	    error "missing build ID in $input"
+	}
+	set debugfile $debugdir/$name
+    } else {
+	set dir [file dirname $output]
+	switch $method {
+	    subdir { append dir /.debug }
+	    global { set dir $debugdir$dir }
+	}
+	set debugfile $dir/[file tail $output].debug
+	lappend args --add-gnu-debuglink=$debugfile
+    }
+    file mkdir [file dirname $debugfile]
+    exec $objcopy --only-keep-debug $input $debugfile
+    exec $objcopy --strip-debug {*}$args $input $output
+}
+
+# Rebuild the bundle and replace it in the stripped executable.  Keep
+# the two build-ID trees independent for the missing-file tests.
+proc prepare_image {method ids dir} {
+    global objcopy bundler binfile testfile
+
+    set exe $dir/$testfile
+    file mkdir $dir/debug
+    set hostdir $dir/debug
+    set devdir $dir/debug
+    if {$method eq "build-id"} {
+	append hostdir /host
+	append devdir /device
+    }
+    split_debug_info $binfile $exe $method $hostdir
+    split_debug_info $binfile.hsaco $exe.hsaco $method $devdir
+    exec $bundler --type=o --bundle-align=4096 --targets=$ids \
+	--input=$binfile.host --input=$exe.hsaco --output=$exe.hipfb
+    exec $objcopy --update-section .hip_fatbin=$exe.hipfb $exe
+}
+
+# Set a breakpoint and return its number, or -1 on failure.
+proc device_breakpoint {location} {
+    set number -1
+    set status [gdb_test_multiple "break $location" "break at $location" {
+	-re -wrap "Breakpoint ($::decimal) (?:at |\\().*" {
+	    set number $expect_out(1,string)
+	    pass $gdb_test_name
+	}
+    }]
+    if {$status != 0} {
+	return -1
+    }
+    return $number
+}
+
+# When a debug file is unavailable, use a minimal symbol to stop in
+# the corresponding function and check that its locals are unavailable.
+proc do_test {method dir debugdir {missing none}} {
+    global testfile srcfile hex
+
+    if {[clean_restart] == -1} {
+	fail "restart GDB"
+	return
+    }
+    if {[gdb_test_no_output "set debug-file-directory $debugdir" \
+	     "set debug file directory"] != 0} {
+	return
+    }
+    if {[gdb_load $dir/$testfile] != 0} {
+	fail "load stripped executable"
+	return
+    }
+
+    if {$missing in {host both}} {
+	if {![runto_main]} {
+	    return
+	}
+	gdb_test "info locals" "No symbol table info available\\." \
+	    "no host debug information"
+    } else {
+	set host [gdb_get_line_number "Host breakpoint"]
+	if {![runto $srcfile:$host]} {
+	    fail "stop at host source line"
+	    return
+	}
+	gdb_test "print host_value" " = 41"
+    }
+
+    # The device line may not be known until the code object is loaded.
+    if {[gdb_test_no_output "set breakpoint pending on"] != 0} {
+	return
+    }
+    if {$missing in {device both}} {
+	set location kernel
+	set frame "$hex in kernel.*"
+    } else {
+	set device [gdb_get_line_number "Device breakpoint"]
+	set location $srcfile:$device
+	set frame "kernel .* at .*[string_to_regexp $location]\r\n.*"
+    }
+    set bp [device_breakpoint $location]
+    if {$bp < 0} {
+	return
+    }
+    set hit "hit Breakpoint $bp, with lane 0, $frame"
+    set at_line false
+
+    # AIROCGDB-769: Debug link lookup retains the file:// prefix of the
+    # embedded code object.  Stop at kernel entry to distinguish missing
+    # debug information from a missed line breakpoint.  Remove this extra
+    # stop and the lookup trace when the URI handling is fixed.
+    if {$method ne "build-id"} {
+	set entry_bp [device_breakpoint kernel]
+	if {$entry_bp < 0
+	    || [gdb_test_no_output "set debug separate-debug-file on"] != 0} {
+	    return
+	}
+	set bad_lookup false
+	set correct_lookup false
+	set minimal false
+	set entry "hit Breakpoint $entry_bp, with lane 0, "
+	set path $dir/$testfile.hsaco.debug
+	if {$method eq "subdir"} {
+	    set path $dir/.debug/$testfile.hsaco.debug
+	}
+	set uri file://$path
+	if {$method eq "global"} {
+	    set uri $debugdir/$uri
+	    set path $debugdir$path
+	}
+	set wrong [string_to_regexp $uri]
+	set right [string_to_regexp $path]
+	set status [gdb_test_multiple "continue" "first kernel stop" {
+	    -re "Trying $wrong\\.\\.\\." {
+		set bad_lookup true
+		exp_continue
+	    }
+	    -re "Trying $right\\.\\.\\." {
+		set correct_lookup true
+		exp_continue
+	    }
+	    -re -wrap $hit {
+		set at_line true
+		pass $gdb_test_name
+	    }
+	    -re -wrap "$entry$hex in kernel.*" {
+		set minimal true
+		pass $gdb_test_name
+	    }
+	    -re -wrap "${entry}kernel .* at .*" {
+		pass $gdb_test_name
+	    }
+	}]
+	if {$status != 0
+	    || [gdb_test_no_output "set debug separate-debug-file off"] != 0} {
+	    return
+	}
+	if {$minimal} {
+	    set pending "<PENDING> +[string_to_regexp $location]"
+	    if {$bad_lookup && !$correct_lookup
+		&& [gdb_test "info breakpoints $bp" ".*$pending.*" \
+			"device line breakpoint remains pending"] == 0
+		&& [gdb_test "info locals" "No symbol table info available\\." \
+			"no debug information at kernel entry"] == 0} {
+		kfail "AIROCGDB-769" "stop in kernel"
+	    } else {
+		fail "stop in kernel"
+	    }
+	    gdb_continue_to_end "" continue 1
+	    return
+	}
+    }
+    if {!$at_line && [gdb_test "continue" $hit "stop in kernel"] != 0} {
+	return
+    }
+    if {$missing in {device both}} {
+	gdb_test "info locals" "No symbol table info available\\." \
+	    "no device debug information"
+    } else {
+	gdb_test "print device_value" " = 42"
+    }
+    gdb_continue_to_end "" continue 1
+}
+
+if {[catch {extract_image} ids]} {
+    verbose -log $ids
+    fail "extract embedded code object"
+    return
+}
+
+foreach_with_prefix method {build-id debuglink subdir global} {
+    set dir [standard_output_file $method]
+    if {[catch {prepare_image $method $ids $dir} msg]} {
+	verbose -log $msg
+	fail "prepare separate debug files"
+	continue
+    }
+    if {$method eq "build-id"} {
+	foreach_with_prefix missing {none host device both} {
+	    set root $dir/debug
+	    switch $missing {
+		none   { set search "$root/host:$root/device" }
+		host   { set search $root/device }
+		device { set search $root/host }
+		both   { set search $root }
+	    }
+	    with_rocm_gpu_lock {
+		do_test $method $dir $search $missing
+	    }
+	}
+    } else {
+	with_rocm_gpu_lock {
+	    do_test $method $dir $dir/debug
+	}
+    }
+}
