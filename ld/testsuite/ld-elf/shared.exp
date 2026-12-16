@@ -1723,7 +1723,7 @@ if { [istarget *-*-linux*]
     ]
 }
 
-proc mix_pic_and_non_pic {xfails cflags ldflags exe} {
+proc mix_pic_and_non_pic {xfails_undef xfails_def cflags ldflags exe} {
     run_cc_link_tests [list \
 	[list \
 	    "Build libpr19719a.so" \
@@ -1754,7 +1754,7 @@ proc mix_pic_and_non_pic {xfails cflags ldflags exe} {
     send_log "cp tmpdir/libpr19719b.so tmpdir/libpr19719.so\n"
     exec cp tmpdir/libpr19719b.so tmpdir/libpr19719.so
 
-    foreach targ $xfails {
+    foreach targ $xfails_undef {
 	setup_xfail $targ
     }
     run_ld_link_exec_tests [list \
@@ -1772,7 +1772,7 @@ proc mix_pic_and_non_pic {xfails cflags ldflags exe} {
     send_log "cp tmpdir/libpr19719a.so tmpdir/libpr19719.so\n"
     exec cp tmpdir/libpr19719a.so tmpdir/libpr19719.so
 
-    foreach targ $xfails {
+    foreach targ $xfails_def {
 	setup_xfail $targ
     }
 
@@ -1789,9 +1789,9 @@ proc mix_pic_and_non_pic {xfails cflags ldflags exe} {
     }
 }
 
-mix_pic_and_non_pic [list "arm*-*-*"] "$NOPIE_CFLAGS" "$NOPIE_LDFLAGS" "pr19719"
+mix_pic_and_non_pic [] [list "arm*-*-*"] "$NOPIE_CFLAGS" "$NOPIE_LDFLAGS" "pr19719"
 # HP-UX 11.11 dld.sl does not support PIE executables.
-mix_pic_and_non_pic [list "hppa*64*-*-hpux*"] "-fPIE" "-pie" "pr19719pie"
+mix_pic_and_non_pic [list "hppa*64*-*-hpux*"] [list "hppa*64*-*-hpux*"] "-fPIE" "-pie" "pr19719pie"
 
 set AFLAGS_PIE ""
 if { [istarget "i?86-*-*"]
