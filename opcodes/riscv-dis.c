@@ -73,6 +73,8 @@ struct riscv_private_data
   /* If set, disassemble without checking architecture string, just like what
      we did at the beginning.  */
   bool all_ext;
+  /* Whether floating-point operands use general-purpose register names.  */
+  bool has_zfinx;
 };
 
 /* Set default RISC-V disassembler options.  */
@@ -89,6 +91,17 @@ set_default_riscv_dis_options (struct disassemble_info *info)
 
 static void riscv_dis_parse_subset (struct disassemble_info *, const char *);
 
+/* Parse ISA for the resulting subset list.  */
+
+static bool
+riscv_dis_parse_isa (struct riscv_private_data *pd, const char *isa)
+{
+  bool parsed = riscv_parse_subset (&pd->riscv_rps_dis, isa);
+
+  pd->has_zfinx = riscv_subset_supports (&pd->riscv_rps_dis, "zfinx");
+  return parsed;
+}
+
 /* Disassemble according to ISA from now on.  If ISA does not parse,
    keep the previous ISA.  */
 
@@ -98,7 +111,7 @@ riscv_dis_set_arch (struct disassemble_info *info, const char *isa)
   struct riscv_private_data *pd = info->private_data;
 
   riscv_release_subset_list (pd->riscv_rps_dis.subset_list);
-  if (!riscv_parse_subset (&pd->riscv_rps_dis, isa))
+  if (!riscv_dis_parse_isa (pd, isa))
     {
       /* The subset list now holds whatever parsed before the error, and
 	 has no ISA string, so this parses the previous ISA again.  */
@@ -1169,7 +1182,7 @@ riscv_disassemble_insn (bfd_vma memaddr,
       riscv_set_xlen_from_elf (pd, info);
 
       /* If arch has the Zfinx extension, replace FPR with GPR.  */
-      if (riscv_subset_supports (&pd->riscv_rps_dis, "zfinx"))
+      if (pd->has_zfinx)
 	pd->riscv_fpr_names = pd->riscv_gpr_names;
       else
 	pd->riscv_fpr_names = pd->riscv_gpr_names == riscv_gpr_names_abi ?
@@ -1324,7 +1337,7 @@ riscv_dis_parse_subset (struct disassemble_info *info, const char *arch_new)
   if (arch_subset_list == NULL || strcmp (arch_subset_list, arch_new) != 0)
     {
       riscv_release_subset_list (pd->riscv_rps_dis.subset_list);
-      riscv_parse_subset (&pd->riscv_rps_dis, arch_new);
+      riscv_dis_parse_isa (pd, arch_new);
       riscv_arch_str (pd->xlen, pd->riscv_rps_dis.subset_list,
 		      true/* update */);
     }
