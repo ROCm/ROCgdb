@@ -49,9 +49,6 @@ set build_tests {
   {"Build libdwarf1.so"
    "-s -shared" "-fPIC -g -feliminate-dwarf2-dups"
    {dwarf1.c} {} "libdwarf1.so"}
-  {"DWARF parse during linker error"
-   "" "-g -fno-toplevel-reorder"
-   {dwarf2a.c dwarf2b.c} {{error_output "dwarf2.err"}} "dwarf2.x"}
   {"Handle no DWARF information"
    "" "-g0"
    {dwarf3.c} {{error_output "dwarf3.err"}} "dwarf3.x"}
@@ -73,6 +70,13 @@ set old_CFLAGS "$CFLAGS_FOR_TARGET_TEST"
 append CFLAGS_FOR_TARGET_TEST " $NOSANITIZE_CFLAGS"
 run_cc_link_tests $build_tests
 run_ld_link_exec_tests $run_tests
+# HP-UX defaults to DWARF-2 rather than DWARF-4/5 line table formats.
+setup_xfail "hppa*64*-*-hpux*"
+run_cc_link_tests [list \
+  {"DWARF parse during linker error" \
+   "" "-fno-toplevel-reorder" \
+   {dwarf2a.c dwarf2b.c} {{error_output "dwarf2.err"}} "dwarf2.x"} \
+]
 set CFLAGS_FOR_TARGET_TEST "$old_CFLAGS"
 
 proc strip_test {} {

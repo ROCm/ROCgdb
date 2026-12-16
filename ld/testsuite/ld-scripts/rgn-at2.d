@@ -2,6 +2,9 @@
 # source: rgn-at.s
 # ld: -T rgn-at2.t
 # objdump: -w -h
+#xfail: hppa*64*-*-hpux*
+#   FAILS on hppa64-hpux because elf64_hppa_modify_segment_map sets
+#   p_paddr to 0.
 
 .*:     file format .*
 

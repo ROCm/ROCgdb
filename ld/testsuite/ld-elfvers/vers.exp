@@ -859,6 +859,8 @@ build_vers_lib_pic "vers8" vers1.c vers8 vers8.map "" vers8.ver vers1.dsym vers1
 # This test tries to make sure that version references to versioned symbols
 # don't collide with default definitions with the same symbol.
 #
+# HP-UX dld.sl does not support GNU symbol versioning.
+setup_xfail "hppa*64*-*-hpux*"
 build_exec "vers9" vers9.c vers9 "-Wl,-export-dynamic" "" vers9.ver vers9.dsym vers9.sym
 
 
@@ -1117,6 +1119,8 @@ proc base_symbol_test { ldflags } {
 	    pass "$test_name"
 	} else {
 	    send_log "$got\n"
+	    # HP-UX dld.sl does not support GNU symbol versioning.
+	    setup_xfail "hppa*64*-*-hpux*"
 	    fail "$test_name"
 	}
     }

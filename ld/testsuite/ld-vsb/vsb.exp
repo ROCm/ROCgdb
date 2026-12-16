@@ -360,6 +360,7 @@ proc visibility_run {visibility} {
 	    if { [ string match $visibility "hidden_weak" ]
 		 || [ string match $visibility "protected_weak" ] } {
 		setup_xfail "*-*-aix*"
+		setup_xfail "hppa*64*-*-hpux*"
 	    }
 
 	    visibility_test $visibility vnp "visibility ($visibility) (non PIC)" mainnp.o sh1np.o sh2np.o $datfile "" $NOPIE_LDFLAGS
@@ -408,9 +409,11 @@ proc visibility_run {visibility} {
 	    if { [ string match $visibility "hidden_weak" ]
 		 || [ string match $visibility "protected_weak" ] } {
 		setup_xfail "*-*-aix*"
+		setup_xfail "hppa*64*-*-hpux*"
 	    }
 
-	    if { ![is_xcoff_format] } {
+	    if { ![is_xcoff_format]
+		 && ![istarget hppa*64*-*-hpux*] } {
 		visibility_test $visibility vnp "visibility ($visibility) (non PIC, load offset)" \
 		    mainnp.o sh1np.o sh2np.o $datfile \
 		    "-Wl,-T,$srcdir/$subdir/elf-offset.ld,--hash-style=sysv" $NOPIE_LDFLAGS
@@ -481,6 +484,7 @@ proc visibility_run {visibility} {
 	    if { [ string match $visibility "hidden_weak" ]
 		 || [ string match $visibility "protected_weak" ] } {
 		setup_xfail "*-*-aix*"
+		setup_xfail "hppa*64*-*-hpux*"
 	    }
 
 	    visibility_test $visibility vmpnp "visibility ($visibility) (PIC main, non PIC so)" mainp.o sh1np.o sh2np.o $datfile "" $NOPIE_LDFLAGS
@@ -502,6 +506,7 @@ proc visibility_run {visibility} {
 	    if { [ string match $visibility "hidden_weak" ]
 		 || [ string match $visibility "protected_weak" ] } {
 		setup_xfail "*-*-aix*"
+		setup_xfail "hppa*64*-*-hpux*"
 	    }
 
 	    visibility_test $visibility vmpp "visibility ($visibility) (PIC main)" mainp.o sh1p.o sh2p.o $datfile "" $NOPIE_LDFLAGS

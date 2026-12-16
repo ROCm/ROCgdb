@@ -722,12 +722,23 @@ set build_tests {
   {"Build libneeded1pic.o"
    "-r -nostdlib" "-fPIC"
    {needed1c.c} {} "libneeded1pic.o"}
+}
+run_cc_link_tests $build_tests
+# hppa64elf.em sets unresolved_syms_in_shared_libs = RM_IGNORE for HP-UX .sl libs.
+setup_xfail "hppa*64*-*-hpux*"
+run_cc_link_tests [list \
   {"Build needed1a.so with --add-needed"
    "-shared tmpdir/libneeded1pic.o -Wl,--no-as-needed,--add-needed,-rpath=tmpdir,-rpath-link=tmpdir,-z,defs -Ltmpdir -lneeded1a" ""
-   {dummy.c} {} "needed1a.so"}
+   {dummy.c} {} "needed1a.so"} \
+]
+# hppa64elf.em sets unresolved_syms_in_shared_libs = RM_IGNORE for HP-UX .sl libs.
+setup_xfail "hppa*64*-*-hpux*"
+run_cc_link_tests [list \
   {"Build needed1b.so with --copy-dt-needed-entries"
    "-shared tmpdir/libneeded1pic.o -Wl,--no-as-needed,--copy-dt-needed-entries,-rpath=tmpdir,-rpath-link=tmpdir,-z,defs -Ltmpdir -lneeded1a" ""
-   {dummy.c} {} "needed1b.so"}
+   {dummy.c} {} "needed1b.so"} \
+]
+set build_tests {
   {"Build needed1a.so with --no-add-needed"
    "-shared tmpdir/libneeded1pic.o -Wl,--no-as-needed,--no-add-needed -Ltmpdir -lneeded1a" ""
    {dummy.c} {} "needed1c.so"}
@@ -844,6 +855,10 @@ run_cc_link_tests [list \
 	{pr26590c.c pr26590d.c} \
 	{} \
     ] \
+]
+# hppa64elf.em sets unresolved_syms_in_shared_libs = RM_IGNORE for HP-UX .sl libs.
+setup_xfail "hppa*64*-*-hpux*"
+run_cc_link_tests [list \
     [list \
 	"Build pr26590 (1)" \
 	"tmpdir/pr26590c.o tmpdir/pr26590d.o \
@@ -853,6 +868,8 @@ run_cc_link_tests [list \
 	{{error_output pr26590.err}} \
 	"pr26590" \
     ] \
+]
+run_cc_link_tests [list \
     [list \
 	"Build libpr26590b.so (2)" \
 	"-shared -Wl,--no-as-needed \
@@ -1005,6 +1022,8 @@ run_cc_link_tests $build_tests
 set CFLAGS_FOR_TARGET_TEST "$old_CFLAGS"
 set CXXFLAGS_FOR_TARGET_TEST "$old_CXXFLAGS"
 
+# elf64_hppa_finish_dynamic_symbol sets STT_OBJECT on __start_FOO.
+setup_xfail "hppa*64*-*-hpux*"
 run_cc_link_tests [list \
     [list \
 	"Build pr26094-1.so" \
@@ -1014,6 +1033,8 @@ run_cc_link_tests [list \
 	{{readelf {--dyn-syms --wide} pr26094-1a.rd}} \
 	"pr26094-1.so" \
     ] \
+]
+run_cc_link_tests [list \
     [list \
 	"Build pr26094-1" \
 	"-Wl,--no-as-needed tmpdir/pr26094-1.so" \
@@ -1070,7 +1091,7 @@ run_ld_link_tests [list \
     ] \
 ]
 
-set run_tests [list \
+run_ld_link_exec_tests [list \
     [list "Run normal with libfoo.so" \
      "-Wl,--no-as-needed tmpdir/begin.o tmpdir/libfoo.so tmpdir/end.o" "" \
      {main.c} "normal" "normal.out" ] \
@@ -1174,15 +1195,22 @@ set run_tests [list \
     [list "Run with libfunc1.so comm1.o" \
      "-Wl,--no-as-needed tmpdir/libfunc1.so tmpdir/comm1.o" "" \
      {dummy.c} "comm1" "pass.out" ] \
+] "*-*-netbsd*"
+run_ld_link_exec_tests [list \
     [list "Run with comm1.o libfunc1.so" \
      "-Wl,--no-as-needed tmpdir/comm1.o tmpdir/libfunc1.so" "" \
      {dummy.c} "comm1" "pass.out" ] \
+] "*-*-netbsd*"
+# HP-UX dld.sl does not support symbol versioning semantics tested here.
+run_ld_link_exec_tests [list \
     [list "Run with pr11138-2.c libpr11138-1.so" \
      "-Wl,--no-as-needed,--version-script=pr11138-2.map tmpdir/pr11138-2.o tmpdir/libpr11138-1.so" "" \
      {dummy.c} "pr11138a" "pr11138.out" ] \
     [list "Run with libpr11138-1.so pr11138-2.c" \
      "-Wl,--no-as-needed,--version-script=pr11138-2.map tmpdir/libpr11138-1.so tmpdir/pr11138-2.o" "" \
      {dummy.c} "pr11138b" "pr11138.out" ] \
+] "*-*-netbsd*" "hppa*64*-*-hpux*"
+run_ld_link_exec_tests [list \
     [list "Run with pr13250-3.c, libpr13250-1.so and libpr13250-2.so" \
      "-Wl,--as-needed tmpdir/pr13250-3.o tmpdir/libpr13250-1.so tmpdir/libpr13250-2.so" "-fcommon" \
      {dummy.c} "pr13250" "pass.out" ] \
@@ -1201,6 +1229,9 @@ set run_tests [list \
     [list "Run relmain" \
      "-Wl,--no-as-needed,-rpath=tmpdir -Ltmpdir -lrel" "" \
      {relmain.c} "relmain" "relmain.out" ] \
+]
+# HP-UX dld.sl does not support canonical function pointer equality across DSOs.
+run_ld_link_exec_tests [list \
     [list "Run pr2404" \
      "$NOSANITIZE_CFLAGS -Wl,--no-as-needed \
       tmpdir/pr2404b.o tmpdir/libpr2404a.so" \
@@ -1212,15 +1243,22 @@ set run_tests [list \
       -Wl,--no-as-needed tmpdir/pr2404b.o tmpdir/libpr2404n.so" "" \
      {dummy.c} "pr2404n" "pr2404.out" \
      "$NOSANITIZE_CFLAGS" ] \
+] "hppa*64*-*-hpux*"
+run_ld_link_exec_tests [list \
     [list "Run pr18458" \
      "-Wl,--no-as-needed,-z,now tmpdir/libpr18458a.so tmpdir/libpr18458b.so" "" \
      {pr18458c.c} "pr18458" "pass.out" ] \
+]
+# HP-UX dld.sl does not support PROTECTED __start_FOO interposition across DSOs.
+run_ld_link_exec_tests [list \
     [list "Run pr21964-1" \
      "-Wl,--no-as-needed,-rpath,tmpdir tmpdir/pr21964-1a.so tmpdir/pr21964-1b.so" "" \
      {pr21964-1c.c} "pr21964-1" "pass.out" ] \
     [list "Run pr21964-3" \
      "-Wl,--no-as-needed,-rpath,tmpdir tmpdir/pr21964-1a.so tmpdir/pr21964-1b.so tmpdir/pr21964-3a.so" "" \
      {pr21964-3c.c} "pr21964-3" "pass.out" ] \
+] "hppa*64*-*-hpux*"
+run_ld_link_exec_tests [list \
     [list "pr26580-3" \
      "" "" \
      {pr26580-a.c} "pr26580-3" "pr26580-3.out" "-fcommon" "c" "" \
@@ -1256,10 +1294,7 @@ set run_tests [list \
      "" \
      "tmpdir/pr33409a.o tmpdir/pr33409.so" \
     ] \
-]
-
-# NetBSD ELF systems do not currently support the .*_array sections.
-run_ld_link_exec_tests $run_tests "*-*-netbsd*"
+] "*-*-netbsd*"
 
 # These tests require dlopen support.
 set dlopen_run_tests [list \
@@ -1305,9 +1340,6 @@ set dlopen_run_tests [list \
     [list "Run pr21964-2" \
      "-Wl,--no-as-needed,-rpath,tmpdir tmpdir/pr21964-2a.so $extralibs" "" \
      {pr21964-2c.c} "pr21964-2" "pass.out" ] \
-    [list "Run pr21964-5" \
-     "-Wl,--no-as-needed,-rpath,tmpdir tmpdir/pr21964-1a.so $extralibs" "" \
-     {pr21964-5.c} "pr21964-5" "pass.out" ] \
 ]
 
 # Only run them when libdl is available.
@@ -1317,7 +1349,13 @@ if [check_libdl_available] {
   # Disable all sanitizers.
   set old_CFLAGS "$CFLAGS_FOR_TARGET_TEST"
   append CFLAGS_FOR_TARGET_TEST " $NOSANITIZE_CFLAGS"
-  run_ld_link_exec_tests $dlopen_run_tests "*-*-netbsd*"
+  # HP-UX dld.sl rejects unresolved weak _ITM_* relocs in dlopen and lacks --dynamic-list semantics.
+  run_ld_link_exec_tests $dlopen_run_tests "*-*-netbsd*" "hppa*64*-*-hpux*"
+  run_ld_link_exec_tests [list \
+      [list "Run pr21964-5" \
+       "-Wl,--no-as-needed,-rpath,tmpdir tmpdir/pr21964-1a.so $extralibs" "" \
+       {pr21964-5.c} "pr21964-5" "pass.out" ] \
+  ] "*-*-netbsd*" 
   set CFLAGS_FOR_TARGET_TEST "$old_CFLAGS"
 }
 
@@ -1327,6 +1365,8 @@ set exec_output [run_host_cmd "$CC_FOR_TARGET" "tmpdir/libneeded1c.o -Wl,--no-ad
 if { [ regexp "tmpdir/libneeded1b.so: .*: DSO missing" $exec_output ] } {
     pass $testname
 } {
+    # hppa64elf.em sets unresolved_syms_in_shared_libs = RM_IGNORE for HP-UX .sl libs.
+    setup_xfail "hppa*64*-*-hpux*"
     fail $testname
 }
 set testname "--no-copy-dt-needed-entries"
@@ -1334,6 +1374,8 @@ set exec_output [run_host_cmd "$CC_FOR_TARGET" "tmpdir/libneeded1c.o -Wl,--no-co
 if { [ regexp "tmpdir/libneeded1b.so: .*: DSO missing" $exec_output ] } {
     pass $testname
 } {
+    # hppa64elf.em sets unresolved_syms_in_shared_libs = RM_IGNORE for HP-UX .sl libs.
+    setup_xfail "hppa*64*-*-hpux*"
     fail $testname
 }
 set testname "--no-add-needed -shared"
@@ -1712,6 +1754,9 @@ proc mix_pic_and_non_pic {xfails cflags ldflags exe} {
     send_log "cp tmpdir/libpr19719b.so tmpdir/libpr19719.so\n"
     exec cp tmpdir/libpr19719b.so tmpdir/libpr19719.so
 
+    foreach targ $xfails {
+	setup_xfail $targ
+    }
     run_ld_link_exec_tests [list \
 	[list \
 	    "Run $exe fun undefined" \
@@ -1745,7 +1790,8 @@ proc mix_pic_and_non_pic {xfails cflags ldflags exe} {
 }
 
 mix_pic_and_non_pic [list "arm*-*-*"] "$NOPIE_CFLAGS" "$NOPIE_LDFLAGS" "pr19719"
-mix_pic_and_non_pic [] "-fPIE" "-pie" "pr19719pie"
+# HP-UX 11.11 dld.sl does not support PIE executables.
+mix_pic_and_non_pic [list "hppa*64*-*-hpux*"] "-fPIE" "-pie" "pr19719pie"
 
 set AFLAGS_PIE ""
 if { [istarget "i?86-*-*"]

@@ -48,6 +48,8 @@ if [is_elf64 tmpdir/phdrs.o] {
 }
 
 set ldopt "$ldopt -T $srcdir/$subdir/phdrs.t tmpdir/phdrs.o"
+# elf64_hppa_modify_segment_map overrides script PHDR layout on HP-UX.
+setup_xfail "hppa*64*-*-hpux*"
 if ![ld_link $ld tmpdir/phdrs $ldopt] {
     fail $testname
 } else {

@@ -2,7 +2,8 @@
 #source: simple.s
 #ld: -r -T relocatable.t
 #readelf: -S --wide
-#xfail: hppa-*-* hppa[12]*-*-*
+#xfail: hppa-*-* hppa[12]*-*-* hppa*64*-*-hpux*
+# hppa fails since .text sections aren't merged for relocatable link.
 
 #...
   \[[ 0-9]+\] \.text.*[ \t]+PROGBITS[ \t]+0+800000[ \t0-9a-f]+AX.*

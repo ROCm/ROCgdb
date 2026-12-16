@@ -2,9 +2,11 @@
 # name: overlay size
 # objdump: --headers
 # map: overlay-size-map.d
-# notarget: rx-*-*
+# notarget: hppa*64*-*-hpux* rx-*-*
 #   FAILS on the RX because the linker has to set LMA == VMA for the
 #   Renesas loader.
+#   FAILS on hppa64-hpux because elf64_hppa_modify_segment_map sets
+#   p_paddr to 0.
 #
 # The .bss[123] LMAs are deliberately blanked out.  We can't
 # reliably map overlaid sections to segments.
