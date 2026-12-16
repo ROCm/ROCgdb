@@ -1199,6 +1199,13 @@ riscv_disassemble_insn (bfd_vma memaddr,
 		  && !(pd->has_jvt_base && op->insn_class == INSN_CLASS_ZCMT))
 		continue;
 
+	      /* Only s0 and s1 are available on RVE.  */
+	      if ((op->match == MATCH_CM_MVSA01 || op->match == MATCH_CM_MVA01S)
+		  && riscv_subset_supports (&pd->riscv_rps_dis, "e")
+		  && (EXTRACT_OPERAND (SREG1, word) > 1
+		      || EXTRACT_OPERAND (SREG2, word) > 1))
+		continue;
+
 	      if (pd->xlen == 32
 		  && riscv_subset_supports (&pd->riscv_rps_dis, "zdinx"))
 		{
