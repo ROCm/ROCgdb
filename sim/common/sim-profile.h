@@ -234,7 +234,7 @@ typedef struct {
  && CPU_PROFILE_FLAGS (cpu)[idx] != 0)
 
 /* Non-zero if --profile-<xxxx> was specified for CPU.  */
-#define PROFILE_ANY_P(cpu)	((WITH_PROFILE) && (CPU_PROFILE_DATA (cpu)->profile_any_p))
+#define PROFILE_ANY_P(cpu)	((WITH_PROFILE) != 0 && (CPU_PROFILE_DATA (cpu)->profile_any_p))
 #define PROFILE_INSN_P(cpu)	PROFILE_P (cpu, PROFILE_INSN_IDX)
 #define PROFILE_MEMORY_P(cpu)	PROFILE_P (cpu, PROFILE_MEMORY_IDX)
 #define PROFILE_MODEL_P(cpu)	PROFILE_P (cpu, PROFILE_MODEL_IDX)

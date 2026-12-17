@@ -163,7 +163,7 @@ scache_option_handler (SIM_DESC sd, sim_cpu *cpu, int opt,
       break;
 
     case OPTION_PROFILE_SCACHE :
-      if (WITH_SCACHE && WITH_PROFILE_SCACHE_P)
+      if ((WITH_SCACHE) != 0 && WITH_PROFILE_SCACHE_P)
 	{
 	  /* FIXME: handle cpu != NULL.  */
 	  return sim_profile_set_option (sd, "-scache", PROFILE_SCACHE_IDX,
