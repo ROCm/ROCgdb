@@ -1017,5 +1017,8 @@ elf_hppa_action_discarded (asection *sec)
   if (strcmp (".PARISC.unwind", sec->name) == 0)
     return 0;
 
+  if (strcmp ("__patchable_function_entries", sec->name) == 0)
+    return 0;
+
   return _bfd_elf_default_action_discarded (sec);
 }
