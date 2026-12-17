@@ -1,0 +1,49 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Check a corner case for inferior calls, calling a function pointer where:
+# - the return type of the function pointer is an incomplete type in the
+#   active CU,
+# - the CU defining the function doesn't export its completed return type
+#   because it has no debug info, and
+# - a third CU exports the completed type.
+
+require {!target_info exists gdb,cannot_call_functions}
+
+standard_testfile .c -2.c -3.c
+
+if {[prepare_for_testing_full "failed to prepare" \
+	 [list $testfile debug \
+	      $srcfile debug \
+	      $srcfile2 nodebug \
+	      $srcfile3 debug]]} {
+    return
+}
+
+if {![runto_main]} {
+    return
+}
+
+# This used to produce:
+# function has unknown return type; cast the call to its declared return type
+gdb_test "ptype (*f_ptr) ()" \
+    [multi_line \
+	 "type = struct s \{" \
+	 "    int i;" \
+	 "\}"]
+
+# This used to produce:
+# 'f' has unknown return type; cast the call to its declared return type
+gdb_test "p (*f_ptr) ()" " = \{i = 0\}"
