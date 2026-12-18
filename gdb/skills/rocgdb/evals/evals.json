@@ -1,0 +1,75 @@
+{
+  "skill_name": "rocgdb",
+  "evals": [
+    {
+      "id": 0,
+      "name": "kernel-dev-memory-fault",
+      "prompt": "My HIP app dies with 'Memory access fault by GPU node-2 ... on address (nil). Reason: Unknown.' How do I find which line and which thread caused it?",
+      "expected_output": "Recommends building with -g -O0, running under rocgdb with 'set amdgpu precise-memory on' before run, explains SIGSEGV stop on the wave, uses bt, info lanes -active (spotting outlier argument values), lane apply to evaluate the index, x/2i $pc-8 to see the faulting instruction before the PC. Mentions debug agent with --precise-memory as a no-debugger alternative.",
+      "assertions": ["mentions precise-memory", "mentions instruction before pc", "uses lane apply or info lanes"]
+    },
+    {
+      "id": 1,
+      "name": "kernel-dev-one-workitem",
+      "prompt": "output[4242] of my 1-D kernel (blockDim 256) is wrong. How do I stop exactly at that work-item in rocgdb and step through?",
+      "expected_output": "Computes blockIdx.x=16, threadIdx.x=146; uses set breakpoint pending on, set language hip, break kernel if blockIdx.x==16 && threadIdx.x==146, run, verify p $_lane/threadIdx, next/display, compare with neighbouring lanes via lane apply. Mentions scheduler-locking step.",
+      "assertions": ["blockIdx.x == 16", "threadIdx.x == 146", "pending"]
+    },
+    {
+      "id": 2,
+      "name": "no-lane-flag",
+      "prompt": "I tried 'break -lane 5 mykernel' in rocgdb and got 'invalid explicit location argument'. What do I do?",
+      "expected_output": "Explains the installed build lacks -lane; use 'break mykernel if $_lane == 5' (optionally with blockIdx conditions).",
+      "assertions": ["$_lane == 5"]
+    },
+    {
+      "id": 3,
+      "name": "core-dump-merge",
+      "prompt": "Our CI job crashed on MI300 and left core.12345 and core.12345.gpu. How do I analyze them?",
+      "expected_output": "roccoremerge combined core.12345 core.12345.gpu; rocgdb ./app combined; explains SIGABRT process vs wave SIGSEGV line; triage commands info threads/dispatches/bt/info lanes/x/2i $pc-8; sysroot/solib-search-path if on another machine; recommends HSA_ENABLE_DEBUG=1 and precise memory for future runs.",
+      "assertions": ["roccoremerge", "order: output host gpu"]
+    },
+    {
+      "id": 4,
+      "name": "framework-async-error",
+      "prompt": "PyTorch on ROCm: 'RuntimeError: HIP error: an illegal memory access was encountered' shows up on a random op. How do I find the real kernel?",
+      "expected_output": "AMD_SERIALIZE_KERNEL=3 / HIP_LAUNCH_BLOCKING=1 to make it synchronous; debug agent HSA_TOOLS_LIB=librocm-debug-agent.so.2 with ROCM_DEBUG_AGENT_OPTIONS='--precise-memory --output=agent.%p.log' to get the kernel name and faulting instruction; optionally rocgdb --args python with precise-memory and catch hiperr; warns not to combine debug agent with rocgdb.",
+      "assertions": ["AMD_SERIALIZE_KERNEL", "librocm-debug-agent", "precise"]
+    },
+    {
+      "id": 5,
+      "name": "framework-hang-rccl",
+      "prompt": "An 8-GPU torchrun job hangs in an all-reduce. How can I see what the GPU waves are doing?",
+      "expected_output": "Attach rocgdb -p to the stuck rank (with HSA_ENABLE_DEBUG=1 at launch), info dispatches, thread apply all -s -- bt; or debug agent + kill -QUIT for a snapshot of all waves; compare ranks; NCCL_DEBUG=INFO.",
+      "assertions": ["rocgdb -p", "SIGQUIT or kill -QUIT"]
+    },
+    {
+      "id": 6,
+      "name": "mathlib-asm-kernel",
+      "prompt": "A Tensile GEMM kernel (no debug info, loaded from a .co file) writes garbage for M=1023. How do I debug it with rocgdb?",
+      "expected_output": "Debug agent with -p -s to save code object; rocgdb break on kernel symbol (pending), dispatch find, info dispatches -full for Kernel Args address and LDS size, x/gx kernargs to decode pointers/sizes, stepi with display/i $pc and scheduler-locking step, inspect VGPRs per lane p/x $vN[lane], AccVGPRs $aN, LDS via local#; notes buffer OOB returns 0 without faulting.",
+      "assertions": ["info dispatches -full", "stepi", "local#"]
+    },
+    {
+      "id": 7,
+      "name": "fp-nan-origin",
+      "prompt": "My kernel produces NaNs somewhere. Can rocgdb stop at the instruction that first creates the NaN?",
+      "expected_output": "Enable EXCP_EN.INVALID in $mode at kernel entry (clear DX10_CLAMP on gfx9; $trap_ctrl on gfx12), continue to SIGFPE, inspect $trapsts and x/2i $pc-8; note per-wave nature and precise-alu-exceptions availability.",
+      "assertions": ["$mode", "SIGFPE", "$trapsts"]
+    },
+    {
+      "id": 8,
+      "name": "runtime-dev-dbgapi-log",
+      "prompt": "I'm working on ROCr and rocgdb says 'amd-dbgapi: warning: At least one agent is busy'. How do I investigate?",
+      "expected_output": "Explains another debugger/dbgapi client (or debug agent, profiler) or device limits (gfx908); check processes using the GPU, HIP_VISIBLE_DEVICES/containers to partition; enable set debug amd-dbgapi-lib log-level verbose, set debug amd-dbgapi on with logging redirect; show amdgpu version.",
+      "assertions": ["amd-dbgapi-lib log-level"]
+    },
+    {
+      "id": 9,
+      "name": "lds-inspection",
+      "prompt": "How do I look at the __shared__ tile array contents of a particular workgroup in rocgdb?",
+      "expected_output": "Select a wave of that workgroup (thread N; check $_dispatch_pos), p tile / p &tile shows local#0x0, x/16wx local#0x0, explain local is per work-group and private_lane per lane, info dispatches -full shows Shared bytes.",
+      "assertions": ["local#", "work-group"]
+    }
+  ]
+}
