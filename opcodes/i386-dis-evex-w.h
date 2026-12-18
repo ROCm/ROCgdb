@@ -7,10 +7,6 @@
   {
     { "%XEvpunpckldq",	{ XM, Vex, EXx }, PREFIX_DATA },
   },
-  /* EVEX_W_0F66 */
-  {
-    { "vpcmpgtd",	{ MaskG, Vex, EXx }, PREFIX_DATA },
-  },
   /* EVEX_W_0F6A */
   {
     { "%XEvpunpckhdq",	{ XM, Vex, EXx }, PREFIX_DATA },
@@ -44,22 +40,10 @@
     { "vmovdqu8",	{ XM, EXEvexXNoBcst }, 0 },
     { "vmovdqu16",	{ XM, EXEvexXNoBcst }, 0 },
   },
-  /* EVEX_W_0F70_P_2 */
-  {
-    { "%XEvpshufd",	{ XM, EXx, Ib }, 0 },
-  },
-  /* EVEX_W_0F72_R_2 */
-  {
-    { "%MEvpsrld",	{ Vex, EXx, Ib }, PREFIX_DATA },
-  },
   /* EVEX_W_0F72_R_4 */
   {
     { "%MEvpsrad",	{ Vex, EXx, Ib }, PREFIX_DATA },
     { "vpsraq",	{ Vex, EXx, Ib }, PREFIX_DATA },
-  },
-  /* EVEX_W_0F72_R_6 */
-  {
-    { "%MEvpslld",	{ Vex, EXx, Ib }, PREFIX_DATA },
   },
   /* EVEX_W_0F73_R_2 */
   {
@@ -70,10 +54,6 @@
   {
     { Bad_Opcode },
     { "%MEvpsllq",	{ Vex, EXx, Ib }, PREFIX_DATA },
-  },
-  /* EVEX_W_0F76 */
-  {
-    { "vpcmpeqd",	{ MaskG, Vex, EXx }, PREFIX_DATA },
   },
   /* EVEX_W_0F78_P_0 */
   {
@@ -135,10 +115,6 @@
     { "vmovdqu8",	{ EXxS, XM }, 0 },
     { "vmovdqu16",	{ EXxS, XM }, 0 },
   },
-  /* EVEX_W_0FD2 */
-  {
-    { "%XEvpsrld",	{ XM, Vex, EXxmm }, PREFIX_DATA },
-  },
   /* EVEX_W_0FD3 */
   {
     { Bad_Opcode },
@@ -168,10 +144,6 @@
   {
     { "%XEvmovntdq",	{ Mx, XM }, PREFIX_DATA },
   },
-  /* EVEX_W_0FF2 */
-  {
-    { "%XEvpslld",		{ XM, Vex, EXxmm }, PREFIX_DATA },
-  },
   /* EVEX_W_0FF3 */
   {
     { Bad_Opcode },
@@ -182,18 +154,10 @@
     { Bad_Opcode },
     { "%XEvpmuludq",	{ XM, Vex, EXx }, PREFIX_DATA },
   },
-  /* EVEX_W_0FFA */
-  {
-    { "%XEvpsubd",		{ XM, Vex, EXx }, PREFIX_DATA },
-  },
   /* EVEX_W_0FFB */
   {
     { Bad_Opcode },
     { "%XEvpsubq",		{ XM, Vex, EXx }, PREFIX_DATA },
-  },
-  /* EVEX_W_0FFE */
-  {
-    { "%XEvpaddd",		{ XM, Vex, EXx }, PREFIX_DATA },
   },
   /* EVEX_W_0F3810_P_1 */
   {
@@ -248,10 +212,6 @@
   {
     { "vbroadcastf32x8",	{ XM, Mymm }, PREFIX_DATA },
     { "vbroadcastf64x4",	{ XM, Mymm }, PREFIX_DATA },
-  },
-  /* EVEX_W_0F381E */
-  {
-    { "%XEvpabsd",	{ XM, EXx }, PREFIX_DATA },
   },
   /* EVEX_W_0F381F */
   {
@@ -374,22 +334,6 @@
   {
     { "vbroadcasti32x8",	{ XM, Mymm }, PREFIX_DATA },
     { "vbroadcasti64x4",	{ XM, Mymm }, PREFIX_DATA },
-  },
-  /* EVEX_W_0F385E_X86_64_L_2_P_0 */
-  {
-    { "top4buud",	{ TMM, Ux, Vex }, 0 },
-  },
-  /* EVEX_W_0F385E_X86_64_L_2_P_1 */
-  {
-    { "top4bsud",	{ TMM, Ux, Vex }, 0 },
-  },
-  /* EVEX_W_0F385E_X86_64_L_2_P_2 */
-  {
-    { "top4busd",	{ TMM, Ux, Vex }, 0 },
-  },
-  /* EVEX_W_0F385E_X86_64_L_2_P_3 */
-  {
-    { "top4bssd",	{ TMM, Ux, Vex }, 0 },
   },
   /* EVEX_W_0F386D_X86_64 */
   {
