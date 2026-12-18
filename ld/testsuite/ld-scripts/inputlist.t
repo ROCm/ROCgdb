@@ -1,0 +1,1 @@
+INPUT(tmpdir/inputlist.o @)

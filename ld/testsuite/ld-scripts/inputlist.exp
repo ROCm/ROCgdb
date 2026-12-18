@@ -1,0 +1,52 @@
+# Test invalid characters inside INPUT and GROUP file lists.
+#   Copyright (C) 2026 Free Software Foundation, Inc.
+#
+# This file is part of the GNU Binutils.
+#
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 51 Franklin Street - Fifth Floor, Boston,
+# MA 02110-1301, USA.
+
+if { ![is_elf_format] } {
+    return
+}
+
+set testname1 "INPUT list invalid character"
+set testname2 "INPUT list invalid character, assumed script"
+
+if { ![ld_assemble $as $srcdir/$subdir/pr14962a.s tmpdir/inputlist.o] } {
+    unsupported $testname1
+    unsupported $testname2
+    return
+}
+
+# An explicit script warns and ignores the character, as elsewhere in
+# a script.
+set exec_output [run_host_cmd "$ld" "-r -o tmpdir/inputlist1.o\
+				      -T $srcdir/$subdir/inputlist.t"]
+if { [regexp "ignoring invalid character `@' in script" $exec_output] } {
+    pass $testname1
+} else {
+    fail $testname1
+}
+
+# An input file that is not an object is read as a script only while
+# it parses as one.
+set exec_output [run_host_cmd "$ld" \
+		     "-r -o tmpdir/inputlist2.o $srcdir/$subdir/inputlist.t"]
+if { [regexp "file not recognized" $exec_output] } {
+    pass $testname2
+} else {
+    fail $testname2
+}
