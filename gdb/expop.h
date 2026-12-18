@@ -398,58 +398,27 @@ public:
 
   bool uses_objfile (struct objfile *objfile) const override
   {
-    return do_check_objfile<0, Arg...> (objfile, m_storage);
+    return std::apply ([&] (const auto &... args)
+      {
+	return (check_objfile (args, objfile) || ...);
+      },
+      m_storage);
   }
 
   void dump (struct ui_file *stream, int depth) const override
   {
     dump_for_expression (stream, depth, opcode ());
-    do_dump<0, Arg...> (stream, depth + 1, m_storage);
+    std::apply ([&] (const auto &... args)
+      {
+	(dump_for_expression (stream, depth + 1, args), ...);
+      },
+      m_storage);
   }
 
 protected:
 
   /* Storage for the data.  */
   std::tuple<Arg...> m_storage;
-
-private:
-
-  /* do_dump does the work of dumping the data.  */
-  template<int I, typename... T>
-  typename std::enable_if<I == sizeof... (T), void>::type
-  do_dump (struct ui_file *stream, int depth, const std::tuple<T...> &value)
-    const
-  {
-  }
-
-  template<int I, typename... T>
-  typename std::enable_if<I < sizeof... (T), void>::type
-  do_dump (struct ui_file *stream, int depth, const std::tuple<T...> &value)
-    const
-  {
-    dump_for_expression (stream, depth, std::get<I> (value));
-    do_dump<I + 1, T...> (stream, depth, value);
-  }
-
-  /* do_check_objfile does the work of checking whether this object
-     refers to OBJFILE.  */
-  template<int I, typename... T>
-  typename std::enable_if<I == sizeof... (T), bool>::type
-  do_check_objfile (struct objfile *objfile, const std::tuple<T...> &value)
-    const
-  {
-    return false;
-  }
-
-  template<int I, typename... T>
-  typename std::enable_if<I < sizeof... (T), bool>::type
-  do_check_objfile (struct objfile *objfile, const std::tuple<T...> &value)
-    const
-  {
-    if (check_objfile (std::get<I> (value), objfile))
-      return true;
-    return do_check_objfile<I + 1, T...> (objfile, value);
-  }
 };
 
 /* The check_constant overloads are used to decide whether a given
@@ -546,25 +515,11 @@ public:
 
   bool constant_p () const override
   {
-    return do_check_constant<0, Arg...> (this->m_storage);
-  }
-
-private:
-
-  template<int I, typename... T>
-  typename std::enable_if<I == sizeof... (T), bool>::type
-  do_check_constant (const std::tuple<T...> &value) const
-  {
-    return true;
-  }
-
-  template<int I, typename... T>
-  typename std::enable_if<I < sizeof... (T), bool>::type
-  do_check_constant (const std::tuple<T...> &value) const
-  {
-    if (!check_constant (std::get<I> (value)))
-      return false;
-    return do_check_constant<I + 1, T...> (value);
+    return std::apply ([] (const auto &... args)
+      {
+	return (check_constant (args) && ...);
+      },
+      this->m_storage);
   }
 };
 
