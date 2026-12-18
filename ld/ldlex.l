@@ -734,7 +734,7 @@ lex_warn_invalid (char *where, char *what)
 
   if (! ISPRINT (*what))
     {
-      sprintf (buf, "\\%03o", *(unsigned char *) what);
+      sprintf (buf, "0x%02x", *(unsigned char *) what);
       what = buf;
     }
 

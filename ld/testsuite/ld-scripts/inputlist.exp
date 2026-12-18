@@ -24,10 +24,12 @@ if { ![is_elf_format] } {
 
 set testname1 "INPUT list invalid character"
 set testname2 "INPUT list invalid character, assumed script"
+set testname3 "INPUT list invalid control character"
 
 if { ![ld_assemble $as $srcdir/$subdir/pr14962a.s tmpdir/inputlist.o] } {
     unsupported $testname1
     unsupported $testname2
+    unsupported $testname3
     return
 }
 
@@ -49,4 +51,20 @@ if { [regexp "file not recognized" $exec_output] } {
     pass $testname2
 } else {
     fail $testname2
+}
+
+# A character that cannot be printed is shown in hex.
+if [is_remote host] {
+    unsupported $testname3
+    return
+}
+set fd [open tmpdir/inputlist3.t w]
+puts $fd "INPUT(tmpdir/inputlist.o \001)"
+close $fd
+set exec_output [run_host_cmd "$ld" "-r -o tmpdir/inputlist3.o\
+				      -T tmpdir/inputlist3.t"]
+if { [regexp "ignoring invalid character `0x01' in script" $exec_output] } {
+    pass $testname3
+} else {
+    fail $testname3
 }
