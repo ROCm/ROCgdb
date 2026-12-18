@@ -3594,7 +3594,11 @@ loongarch_elf_relocate_section (struct bfd_link_info *info,
 	 should be reported instead of continuing to the next relocation.  */
       howto = loongarch_elf_rtype_to_howto (input_bfd, r_type);
       if (howto == NULL)
-	return _bfd_unrecognized_reloc (input_bfd, input_section, r_type);
+	{
+	  _bfd_unrecognized_reloc (input_bfd, input_section, r_type);
+	  fatal = true;
+	  break;
+	}
 
       if (r_type == R_LARCH_GNU_VTINHERIT || r_type == R_LARCH_GNU_VTENTRY)
 	continue;
@@ -5030,10 +5034,12 @@ loongarch_elf_relocate_section (struct bfd_link_info *info,
 	}
 
       fatal = true;
+      break;
     }
 
-  bool ret = loongarch_resolve_pcrel_lo_relocs (&pcrel_relocs);
-  fatal = !ret;
+  if (!fatal)
+    loongarch_resolve_pcrel_lo_relocs (&pcrel_relocs);
+
   loongarch_free_pcrel_reloc (&pcrel_relocs);
 
   return !fatal;
