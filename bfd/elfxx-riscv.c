@@ -1286,7 +1286,7 @@ static const struct riscv_implicit_subset riscv_implicit_subsets[] =
   {"xsfvfnrclipxfqf", "+zve32f", check_implicit_always},
 
   {"xsmtvdot", "+zve32x", check_implicit_always},
-  {"xsmtvdotii", "+xsmtvdot", check_implicit_always},
+  {"xsmtvdotii", "+xsmtvdot,+zve32x", check_implicit_always},
 
   {"xtheadvector", "+zicsr", check_implicit_always},
   {"xtheadzvamo", "+zaamo", check_implicit_always},
