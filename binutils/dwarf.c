@@ -57,6 +57,12 @@
 #define DO_TYPES       0x2
 #define DO_GLOBAL_VARS 0x4
 
+/* bfd_printf allows use of C99 features such as the 'z' and 't' length
+   modifiers that may not be supported by the system printf.
+   bfd_printf supports a maximum of 9 arguments after the format string.  */
+#undef printf
+#define printf bfd_printf
+
 #define PRINT_SPACE(n) do { \
   int _i; \
   for (_i = 0; _i < (n); ++_i) \

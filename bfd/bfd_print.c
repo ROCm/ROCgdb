@@ -595,3 +595,99 @@ bfd_print (void *print_func, void *stream,
   _bfd_doprnt_scan (fmt, ap, args);
   return _bfd_doprnt (print_func, stream, fmt, args);
 }
+
+/*
+FUNCTION
+	bfd_fprintf
+
+SYNOPSIS
+	int bfd_fprintf (void *stream, const char *fmt, ...) ATTRIBUTE_PRINTF_2;
+
+DESCRIPTION
+	A wrapper for fprintf using _bfd_print.
+*/
+
+int
+bfd_fprintf (void *stream, const char *fmt, ...)
+{
+  va_list args;
+  int nc;
+
+  va_start (args, fmt);
+  nc = bfd_print (fprintf, stream, fmt, args);
+  va_end (args);
+  return nc;
+}
+
+/*
+FUNCTION
+	bfd_printf
+
+SYNOPSIS
+	int bfd_printf (const char *fmt, ...) ATTRIBUTE_PRINTF_1;
+
+DESCRIPTION
+	A wrapper for printf using _bfd_print.
+*/
+
+int
+bfd_printf (const char *fmt, ...)
+{
+  va_list args;
+  int nc;
+
+  va_start (args, fmt);
+  nc = bfd_print (fprintf, stdout, fmt, args);
+  va_end (args);
+  return nc;
+}
+
+struct buf_stream
+{
+  char *ptr;
+  size_t left;
+};
+
+static int
+snprintf_handler (struct buf_stream *s, const char *fmt, ...)
+{
+  va_list ap;
+
+  va_start (ap, fmt);
+  int nc = vsnprintf (s->ptr, s->left, fmt, ap);
+  va_end (ap);
+  if (nc > 0)
+    {
+      unsigned int inc = nc;
+      if (inc > s->left)
+	inc = s->left;
+      s->ptr += inc;
+      s->left -= inc;
+    }
+  return nc;
+}
+
+/*
+FUNCTION
+	bfd_snprintf
+
+SYNOPSIS
+	int bfd_snprintf (char *buf, size_t size, const char *fmt, ...)
+	   ATTRIBUTE_PRINTF_3;
+
+DESCRIPTION
+	A wrapper for snprintf using _bfd_print.
+*/
+
+int
+bfd_snprintf (char *buf, size_t size, const char *fmt, ...)
+{
+  va_list args;
+  int nc;
+  struct buf_stream s = {buf, size};
+
+  va_start (args, fmt);
+  nc = bfd_print (snprintf_handler, &s, fmt, args);
+  va_end (args);
+  return nc;
+}

@@ -177,6 +177,12 @@
 #include "safe-ctype.h"
 #include "filenames.h"
 
+/* bfd_printf allows use of C99 features such as the 'z' and 't' length
+   modifiers that may not be supported by the system printf.
+   bfd_printf supports a maximum of 9 arguments after the format string.  */
+#undef printf
+#define printf bfd_printf
+
 #ifndef offsetof
 #define offsetof(TYPE, MEMBER) ((size_t) &(((TYPE *) 0)->MEMBER))
 #endif
@@ -20305,8 +20311,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 	      && data + ent - pltgot + addr_size <= data_end
 	      && byte_get (data + ent - pltgot, addr_size) == 0)
 	    {
-	      printf (_(" Reserved entries:\n"));
-	      printf (_("  %*s %10s %*s\n"),
+	      printf (_(" Reserved entries:\n  %*s %10s %*s\n"),
 		      addr_size * 2, _("Address"), _("Access"),
 		      addr_size * 2, _("Value"));
 	      ent = print_mips_got_entry (data, pltgot, ent, data_end);
@@ -20335,8 +20340,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 
 	  if (data != NULL && ent < end)
 	    {
-	      printf (_(" Local entries:\n"));
-	      printf ("  %*s %10s %*s\n",
+	      printf (_(" Local entries:\n  %*s %10s %*s\n"),
 		      addr_size * 2, _("Address"), _("Access"),
 		      addr_size * 2, _("Value"));
 	      while (ent < end)
@@ -20875,8 +20879,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
       print_vma (pltgot + 0x7ff0, LONG_HEX);
       printf ("\n\n");
 
-      printf (_(" Reserved entries:\n"));
-      printf (_("  %*s %10s %*s Purpose\n"),
+      printf (_(" Reserved entries:\n  %*s %10s %*s Purpose\n"),
 	      addr_size * 2, _("Address"), _("Access"),
 	      addr_size * 2, _("Initial"));
       ent = print_mips_got_entry (data, pltgot, ent, data_end);
@@ -20903,8 +20906,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 
       if (data != NULL && ent < local_end)
 	{
-	  printf (_(" Local entries:\n"));
-	  printf ("  %*s %10s %*s\n",
+	  printf (_(" Local entries:\n  %*s %10s %*s\n"),
 		  addr_size * 2, _("Address"), _("Access"),
 		  addr_size * 2, _("Initial"));
 	  while (ent < local_end)
@@ -20921,15 +20923,15 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 	{
 	  int sym_width;
 
-	  printf (_(" Global entries:\n"));
-	  printf ("  %*s %10s %*s %*s %-7s %3s %s\n",
+	  printf (_(" Global entries:\n"
+		    "  %*s %10s %*s %*s %-7s %3s Name\n"),
 		  addr_size * 2, _("Address"),
 		  _("Access"),
 		  addr_size * 2, _("Initial"),
 		  addr_size * 2, _("Sym.Val."),
 		  _("Type"),
 		  /* Note for translators: "Ndx" = abbreviated form of "Index".  */
-		  _("Ndx"), _("Name"));
+		  _("Ndx"));
 
 	  sym_width = (is_32bit_elf ? 80 : 160) - 28 - addr_size * 6 - 1;
 
@@ -21010,8 +21012,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 	}
 
       printf ("\nPLT GOT:\n\n");
-      printf (_(" Reserved entries:\n"));
-      printf (_("  %*s %*s Purpose\n"),
+      printf (_(" Reserved entries:\n  %*s %*s Purpose\n"),
 	      addr_size * 2, _("Address"), addr_size * 2, _("Initial"));
       ent = print_mips_pltgot_entry (data, mips_pltgot, ent);
       printf (_(" PLT lazy resolver\n"));
@@ -21019,11 +21020,10 @@ process_mips_specific (Filedata * filedata, bool dump_got)
       printf (_(" Module pointer\n"));
       printf ("\n");
 
-      printf (_(" Entries:\n"));
-      printf ("  %*s %*s %*s %-7s %3s %s\n",
+      printf (_(" Entries:\n  %*s %*s %*s %-7s %3s Name\n"),
 	      addr_size * 2, _("Address"),
 	      addr_size * 2, _("Initial"),
-	      addr_size * 2, _("Sym.Val."), _("Type"), _("Ndx"), _("Name"));
+	      addr_size * 2, _("Sym.Val."), _("Type"), _("Ndx"));
       sym_width = (is_32bit_elf ? 80 : 160) - 17 - addr_size * 6 - 1;
       for (i = 0; i < count; i++)
 	{
