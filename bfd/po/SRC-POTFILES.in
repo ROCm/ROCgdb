@@ -11,6 +11,7 @@ archive.c
 archive64.c
 archures.c
 bfd.c
+bfd_print.c
 bfdio.c
 binary.c
 btf.c
