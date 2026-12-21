@@ -161,7 +161,7 @@ as_info (unsigned int indent, const char *format, ...)
   char buffer[2000];
 
   va_start (args, format);
-  vsnprintf (buffer, sizeof (buffer), format, args);
+  bfd_vsnprintf (buffer, sizeof (buffer), format, args);
   va_end (args);
   as_info_internal (NULL, 0, indent, buffer);
 }
@@ -180,7 +180,7 @@ as_info_where (const char *file, unsigned int line, unsigned int indent,
   char buffer[2000];
 
   va_start (args, format);
-  vsnprintf (buffer, sizeof (buffer), format, args);
+  bfd_vsnprintf (buffer, sizeof (buffer), format, args);
   va_end (args);
   as_info_internal (file, line, indent, buffer);
 }
@@ -234,7 +234,7 @@ as_warn (const char *format, ...)
       ++warning_count;
 
       va_start (args, format);
-      vsnprintf (buffer, sizeof (buffer), format, args);
+      bfd_vsnprintf (buffer, sizeof (buffer), format, args);
       va_end (args);
       as_warn_internal (NULL, 0, buffer);
     }
@@ -255,7 +255,7 @@ as_warn_where (const char *file, unsigned int line, const char *format, ...)
       ++warning_count;
 
       va_start (args, format);
-      vsnprintf (buffer, sizeof (buffer), format, args);
+      bfd_vsnprintf (buffer, sizeof (buffer), format, args);
       va_end (args);
       as_warn_internal (file, line, buffer);
     }
@@ -274,7 +274,7 @@ as_tsktsk (const char *format, ...)
   char buffer[2000];
 
   va_start (args, format);
-  vsnprintf (buffer, sizeof (buffer), format, args);
+  bfd_vsnprintf (buffer, sizeof (buffer), format, args);
   va_end (args);
   as_warn_internal (NULL, 0, buffer);
 }
@@ -326,7 +326,7 @@ as_bad (const char *format, ...)
   char buffer[2000];
 
   va_start (args, format);
-  vsnprintf (buffer, sizeof (buffer), format, args);
+  bfd_vsnprintf (buffer, sizeof (buffer), format, args);
   va_end (args);
 
   as_bad_internal (NULL, 0, buffer);
@@ -343,7 +343,7 @@ as_bad_where (const char *file, unsigned int line, const char *format, ...)
   char buffer[2000];
 
   va_start (args, format);
-  vsnprintf (buffer, sizeof (buffer), format, args);
+  bfd_vsnprintf (buffer, sizeof (buffer), format, args);
   va_end (args);
 
   as_bad_internal (file, line, buffer);
@@ -362,7 +362,7 @@ as_fatal (const char *format, ...)
   as_show_where ();
   va_start (args, format);
   fprintf (stderr, _("Fatal error: "));
-  vfprintf (stderr, format, args);
+  bfd_print (fprintf, stderr, format, args);
   (void) putc ('\n', stderr);
   va_end (args);
   as_report_context ();

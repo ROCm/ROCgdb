@@ -2863,6 +2863,9 @@ int bfd_printf (const char *fmt, ...) ATTRIBUTE_PRINTF_1;
 int bfd_snprintf (char *buf, size_t size, const char *fmt, ...)
 ATTRIBUTE_PRINTF_3;
 
+int bfd_vsnprintf (char *buf, size_t size, const char *fmt, va_list ap)
+ATTRIBUTE_PRINTF(3, 0);
+
 /* Extracted from bfdio.c.  */
 bfd_size_type bfd_read (void *, bfd_size_type, bfd *)
 ATTRIBUTE_WARN_UNUSED_RESULT;

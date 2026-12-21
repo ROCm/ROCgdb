@@ -691,3 +691,23 @@ bfd_snprintf (char *buf, size_t size, const char *fmt, ...)
   va_end (args);
   return nc;
 }
+
+/*
+FUNCTION
+	bfd_vsnprintf
+
+SYNOPSIS
+	int bfd_vsnprintf (char *buf, size_t size, const char *fmt, va_list ap)
+	   ATTRIBUTE_PRINTF(3, 0);
+
+DESCRIPTION
+	A wrapper for vsnprintf using bfd_print.
+*/
+
+int
+bfd_vsnprintf (char *buf, size_t size, const char *fmt, va_list ap)
+{
+  struct buf_stream s = {buf, size};
+
+  return bfd_print (snprintf_handler, &s, fmt, ap);
+}
