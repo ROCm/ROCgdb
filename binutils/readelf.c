@@ -20431,8 +20431,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 	    {
 	      Elf32_Lib liblist;
 	      time_t atime;
-	      char timebuf[128];
-	      struct tm * tmp;
+	      struct tm *tmp;
 
 	      liblist.l_name = BYTE_GET (elib[cnt].l_name);
 	      atime = BYTE_GET (elib[cnt].l_time_stamp);
@@ -20440,19 +20439,17 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 	      liblist.l_version = BYTE_GET (elib[cnt].l_version);
 	      liblist.l_flags = BYTE_GET (elib[cnt].l_flags);
 
-	      tmp = gmtime (&atime);
-	      snprintf (timebuf, sizeof (timebuf),
-			"%04u-%02u-%02uT%02u:%02u:%02u",
-			tmp->tm_year + 1900, tmp->tm_mon + 1, tmp->tm_mday,
-			tmp->tm_hour, tmp->tm_min, tmp->tm_sec);
-
 	      printf ("%3zu: ", cnt);
 	      if (valid_dynamic_name (filedata, liblist.l_name))
 		print_symbol_name (20, get_dynamic_name (filedata, liblist.l_name));
 	      else
 		printf (_("<corrupt: %9ld>"), liblist.l_name);
-	      printf (" %s %#10lx %-7ld", timebuf, liblist.l_checksum,
-		      liblist.l_version);
+
+	      tmp = gmtime (&atime);
+	      printf (" %04u-%02u-%02uT%02u:%02u:%02u %#10lx %-7ld",
+		      tmp->tm_year + 1900, tmp->tm_mon + 1, tmp->tm_mday,
+		      tmp->tm_hour, tmp->tm_min, tmp->tm_sec,
+		      liblist.l_checksum, liblist.l_version);
 
 	      if (liblist.l_flags == 0)
 		puts (_(" NONE"));
@@ -21413,20 +21410,13 @@ process_gnu_liblist (Filedata * filedata)
 	    {
 	      Elf32_Lib liblist;
 	      time_t atime;
-	      char timebuf[128];
-	      struct tm * tmp;
+	      struct tm *tmp;
 
 	      liblist.l_name = BYTE_GET (elib[cnt].l_name);
 	      atime = BYTE_GET (elib[cnt].l_time_stamp);
 	      liblist.l_checksum = BYTE_GET (elib[cnt].l_checksum);
 	      liblist.l_version = BYTE_GET (elib[cnt].l_version);
 	      liblist.l_flags = BYTE_GET (elib[cnt].l_flags);
-
-	      tmp = gmtime (&atime);
-	      snprintf (timebuf, sizeof (timebuf),
-			"%04u-%02u-%02uT%02u:%02u:%02u",
-			tmp->tm_year + 1900, tmp->tm_mon + 1, tmp->tm_mday,
-			tmp->tm_hour, tmp->tm_min, tmp->tm_sec);
 
 	      printf ("%3zu: ", cnt);
 	      if (do_wide)
@@ -21435,8 +21425,12 @@ process_gnu_liblist (Filedata * filedata)
 	      else
 		printf ("%-20.20s", liblist.l_name < strtab_size
 			? strtab + liblist.l_name : _("<corrupt>"));
-	      printf (" %s %#010lx %-7ld %-7ld\n", timebuf, liblist.l_checksum,
-		      liblist.l_version, liblist.l_flags);
+
+	      tmp = gmtime (&atime);
+	      printf (" %04u-%02u-%02uT%02u:%02u:%02u %#010lx %-7ld %-7ld\n",
+		      tmp->tm_year + 1900, tmp->tm_mon + 1, tmp->tm_mday,
+		      tmp->tm_hour, tmp->tm_min, tmp->tm_sec,
+		      liblist.l_checksum, liblist.l_version, liblist.l_flags);
 	    }
 
 	  free (elib);
