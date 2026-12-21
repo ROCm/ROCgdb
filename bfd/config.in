@@ -24,6 +24,9 @@
    language is requested. */
 #undef ENABLE_NLS
 
+/* Define if printf supports C99 format specifiers. */
+#undef HAVE_C99_PRINTF
+
 /* Define to 1 if you have the Mac OS X function
    CFLocaleCopyPreferredLanguages in the CoreFoundation framework. */
 #undef HAVE_CFLOCALECOPYPREFERREDLANGUAGES

@@ -15963,6 +15963,54 @@ fi
 
 
 
+{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for C99-compliant printf" >&5
+$as_echo_n "checking for C99-compliant printf... " >&6; }
+if ${ac_cv_func_printf_c99+:} false; then :
+  $as_echo_n "(cached) " >&6
+else
+  if test "$cross_compiling" = yes; then :
+  ac_cv_func_printf_c99=no # conservative fallback when cross-compiling
+
+else
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+      #include <stdio.h>
+      #include <stddef.h>
+
+int
+main ()
+{
+
+      char buf[32];
+      char *p = buf + 2;
+      size_t z = 4;
+      int n = sprintf (buf, "%zu%tu", z, p - buf);
+      return n != 2 || buf[0] != '4' || buf[1] != '2' || buf[2] != 0;
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_run "$LINENO"; then :
+  ac_cv_func_printf_c99=yes
+else
+  ac_cv_func_printf_c99=no
+fi
+rm -f core *.core core.conftest.* gmon.out bb.out conftest$ac_exeext \
+  conftest.$ac_objext conftest.beam conftest.$ac_ext
+fi
+
+fi
+{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_func_printf_c99" >&5
+$as_echo "$ac_cv_func_printf_c99" >&6; }
+
+if test "x$ac_cv_func_printf_c99" = "xyes"; then
+
+$as_echo "#define HAVE_C99_PRINTF 1" >>confdefs.h
+
+fi
+
 # target stuff:
 
 # Canonicalize the secondary target names.

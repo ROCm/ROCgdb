@@ -258,9 +258,15 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 		    result = print (stream, specifier, args[arg_no].ll);
 		    break;
 		  case wSizeT:
+#ifndef HAVE_C99_PRINTF
+		    sptr[-2] = 'l';
+#endif
 		    result = print (stream, specifier, args[arg_no].z);
 		    break;
 		  case wPtrDiffT:
+#ifndef HAVE_C99_PRINTF
+		    sptr[-2] = 'l';
+#endif
 		    result = print (stream, specifier, args[arg_no].t);
 		    break;
 		  }
