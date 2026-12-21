@@ -24,7 +24,7 @@
 #include "elf-bfd.h"
 #include "coff-bfd.h"
 
-/* Maximum number of _bfd_print args.  */
+/* Maximum number of bfd_print args.  */
 #define MAX_ARGS 9
 
 /* Support for positional parameters.  */
@@ -85,10 +85,9 @@ enum length_mod {
    extended to handle '%pA', '%pB' and positional parameters.  */
 
 static int
-_bfd_doprnt (void *print_func, void *stream, const char *format,
+_bfd_doprnt (bfd_print_callback print, void *stream, const char *format,
 	     union _bfd_doprnt_args *args)
 {
-  int (*print) (void *, const char *, ...) = print_func;
   const char *ptr = format;
   char specifier[128];
   int total_printed = 0;
@@ -575,7 +574,7 @@ FUNCTION
 	bfd_print
 
 SYNOPSIS
-	int bfd_print (void *print_func, void *stream,
+	int bfd_print (bfd_print_callback print_func, void *stream,
 		       const char *fmt, va_list ap) ATTRIBUTE_PRINTF(3, 0);
 
 DESCRIPTION
@@ -587,7 +586,7 @@ DESCRIPTION
 */
 
 int
-bfd_print (void *print_func, void *stream,
+bfd_print (bfd_print_callback print_func, void *stream,
 	   const char *fmt, va_list ap)
 {
   union _bfd_doprnt_args args[MAX_ARGS];
@@ -604,7 +603,7 @@ SYNOPSIS
 	int bfd_fprintf (void *stream, const char *fmt, ...) ATTRIBUTE_PRINTF_2;
 
 DESCRIPTION
-	A wrapper for fprintf using _bfd_print.
+	A wrapper for fprintf using bfd_print.
 */
 
 int
@@ -614,7 +613,7 @@ bfd_fprintf (void *stream, const char *fmt, ...)
   int nc;
 
   va_start (args, fmt);
-  nc = bfd_print (fprintf, stream, fmt, args);
+  nc = bfd_print ((bfd_print_callback) fprintf, stream, fmt, args);
   va_end (args);
   return nc;
 }
@@ -627,7 +626,7 @@ SYNOPSIS
 	int bfd_printf (const char *fmt, ...) ATTRIBUTE_PRINTF_1;
 
 DESCRIPTION
-	A wrapper for printf using _bfd_print.
+	A wrapper for printf using bfd_print.
 */
 
 int
@@ -637,7 +636,7 @@ bfd_printf (const char *fmt, ...)
   int nc;
 
   va_start (args, fmt);
-  nc = bfd_print (fprintf, stdout, fmt, args);
+  nc = bfd_print ((bfd_print_callback) fprintf, stdout, fmt, args);
   va_end (args);
   return nc;
 }
@@ -649,8 +648,9 @@ struct buf_stream
 };
 
 static int
-snprintf_handler (struct buf_stream *s, const char *fmt, ...)
+snprintf_handler (void *stream, const char *fmt, ...)
 {
+  struct buf_stream *s = stream;
   va_list ap;
 
   va_start (ap, fmt);
@@ -676,7 +676,7 @@ SYNOPSIS
 	   ATTRIBUTE_PRINTF_3;
 
 DESCRIPTION
-	A wrapper for snprintf using _bfd_print.
+	A wrapper for snprintf using bfd_print.
 */
 
 int

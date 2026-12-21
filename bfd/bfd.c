@@ -1040,11 +1040,16 @@ CODE_FRAGMENT
 static const char *_bfd_error_program_name;
 
 /*
+CODE_FRAGMENT
+.typedef int (*bfd_print_callback) (void *, const char *, ...);
+*/
+
+/*
 FUNCTION
 	bfd_print_error
 
 SYNOPSIS
-	void bfd_print_error (void *print_func, void *stream,
+	void bfd_print_error (bfd_print_callback print_func, void *stream,
 			      const char *fmt, va_list ap);
 
 DESCRIPTION
@@ -1057,11 +1062,10 @@ DESCRIPTION
 */
 
 void
-bfd_print_error (void *print_func, void *stream,
+bfd_print_error (bfd_print_callback print_func, void *stream,
 		 const char *fmt, va_list ap)
 {
-  int (*print) (void *, const char *, ...) = print_func;
-  print (stream, "%s: ", _bfd_get_error_program_name ());
+  print_func (stream, "%s: ", _bfd_get_error_program_name ());
   bfd_print (print_func, stream, fmt, ap);
 }
 
@@ -1073,7 +1077,7 @@ error_handler_fprintf (const char *fmt, va_list ap)
   /* PR 4992: Don't interrupt output being sent to stdout.  */
   fflush (stdout);
 
-  bfd_print_error (fprintf, stderr, fmt, ap);
+  bfd_print_error ((bfd_print_callback) fprintf, stderr, fmt, ap);
 
   /* On AIX, putc is implemented as a macro that triggers a -Wunused-value
      warning, so use the fputc function to avoid it.  */
@@ -1091,8 +1095,9 @@ struct buf_stream
 /* An fprintf like function that instead prints to a string buffer.  */
 
 static int
-err_sprintf (struct buf_stream *s, const char *fmt, ...)
+err_sprintf (void *stream, const char *fmt, ...)
 {
+  struct buf_stream *s = stream;
   va_list ap;
 
   va_start (ap, fmt);

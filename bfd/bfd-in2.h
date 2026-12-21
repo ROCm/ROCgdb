@@ -2662,7 +2662,8 @@ void bfd_perror (const char *message);
 
 typedef void (*bfd_error_handler_type) (const char *, va_list);
 
-void bfd_print_error (void *print_func, void *stream,
+typedef int (*bfd_print_callback) (void *, const char *, ...);
+void bfd_print_error (bfd_print_callback print_func, void *stream,
     const char *fmt, va_list ap);
 
 void _bfd_error_handler (const char *fmt, ...) ATTRIBUTE_PRINTF_1;
@@ -2852,7 +2853,7 @@ char *bfd_demangle (bfd *, const char *, int);
 asymbol *bfd_group_signature (asection *group, asymbol **isympp);
 
 /* Extracted from bfd_print.c.  */
-int bfd_print (void *print_func, void *stream,
+int bfd_print (bfd_print_callback print_func, void *stream,
     const char *fmt, va_list ap) ATTRIBUTE_PRINTF(3, 0);
 
 int bfd_fprintf (void *stream, const char *fmt, ...) ATTRIBUTE_PRINTF_2;

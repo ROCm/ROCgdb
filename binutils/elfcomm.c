@@ -61,7 +61,7 @@ error (const char *message, ...)
 
   va_start (args, message);
   fprintf (stderr, _("%s: Error: "), program_name);
-  bfd_print (fprintf, stderr, message, args);
+  bfd_print ((bfd_print_callback) fprintf, stderr, message, args);
   va_end (args);
 }
 
@@ -75,7 +75,7 @@ warn (const char *message, ...)
 
   va_start (args, message);
   fprintf (stderr, _("%s: Warning: "), program_name);
-  bfd_print (fprintf, stderr, message, args);
+  bfd_print ((bfd_print_callback) fprintf, stderr, message, args);
   va_end (args);
 }
 
@@ -89,7 +89,7 @@ inform (const char *message, ...)
 
   va_start (args, message);
   fprintf (stderr, _("%s: Info: "), program_name);
-  bfd_print (fprintf, stderr, message, args);
+  bfd_print ((bfd_print_callback) fprintf, stderr, message, args);
   va_end (args);
 }
 
