@@ -1076,15 +1076,8 @@ enum length_mod {
    without changing the code handling positional parameters.  */
 #define MAX_ARGS 9
 
-/* This macro and _bfd_doprnt taken from libiberty _doprnt.c, tidied a
-   little and extended to handle '%pA', '%pB' and positional parameters.  */
-
-#define PRINT_TYPE(TYPE, FIELD) \
-  do								\
-    {								\
-      TYPE value = (TYPE) args[arg_no].FIELD;			\
-      result = print (stream, specifier, value);		\
-    } while (0)
+/* _bfd_doprnt is taken from libiberty _doprnt.c, tidied a little and
+   extended to handle '%pA', '%pB' and positional parameters.  */
 
 static int
 _bfd_doprnt (void *print_func, void *stream, const char *format,
@@ -1252,10 +1245,10 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 		switch (width)
 		  {
 		  case wInt:
-		    PRINT_TYPE (int, i);
+		    result = print (stream, specifier, args[arg_no].i);
 		    break;
 		  case wLong:
-		    PRINT_TYPE (long, l);
+		    result = print (stream, specifier, args[arg_no].l);
 		    break;
 		  case wLongLong:
 		    if (sizeof PRId64 == sizeof "I64d")
@@ -1269,10 +1262,10 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 		      }
 		    /* Fall through.  */
 		  case wI64:
-		    PRINT_TYPE (long long, ll);
+		    result = print (stream, specifier, args[arg_no].ll);
 		    break;
 		  case wSizeT:
-		    PRINT_TYPE (size_t, z);
+		    result = print (stream, specifier, args[arg_no].z);
 		    break;
 		  }
 	      }
@@ -1282,15 +1275,13 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 	    case 'E':
 	    case 'g':
 	    case 'G':
-	      {
-		if (width == wInt)
-		  PRINT_TYPE (double, d);
-		else
-		  PRINT_TYPE (long double, ld);
-	      }
+	      if (width == wInt)
+		result = print (stream, specifier, args[arg_no].d);
+	      else
+		result = print (stream, specifier, args[arg_no].ld);
 	      break;
 	    case 's':
-	      PRINT_TYPE (char *, p);
+	      result = print (stream, specifier, (char *) args[arg_no].p);
 	      break;
 	    case 'p':
 	      if (*ptr == 'A')
@@ -1341,7 +1332,7 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 		    result = print (stream, "%s", bfd_get_filename (abfd));
 		}
 	      else
-		PRINT_TYPE (void *, p);
+		result = print (stream, specifier, args[arg_no].p);
 	      break;
 	    default:
 	      abort();
