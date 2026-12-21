@@ -1040,7 +1040,29 @@ CODE_FRAGMENT
 
 static const char *_bfd_error_program_name;
 
+/* Maximum number of _bfd_print args.  */
+#define MAX_ARGS 9
+
 /* Support for positional parameters.  */
+
+static inline unsigned int
+positional_arg (unsigned int arg_no, const char **ptr)
+{
+  const char *p = *ptr;
+  if (*p != '0' && ISDIGIT (*p)
+      && (p[1] == '$' || (MAX_ARGS > 9 && ISDIGIT (p[1]) && p[2] == '$')))
+    {
+      arg_no = *p - '1';
+      p += 2;
+      if (MAX_ARGS > 9 && p[-1] != '$')
+	{
+	  arg_no = arg_no * 10 + p[-1] - '1';
+	  p++;
+	}
+      *ptr = p;
+    }
+  return arg_no;
+}
 
 union _bfd_doprnt_args
 {
@@ -1074,10 +1096,6 @@ enum length_mod {
   wSizeT,
   wPtrDiffT
 };
-
-/* Maximum number of _bfd_error_handler args.  Don't increase this
-   without changing the code handling positional parameters.  */
-#define MAX_ARGS 9
 
 /* _bfd_doprnt is taken from libiberty _doprnt.c, tidied a little and
    extended to handle '%pA', '%pB' and positional parameters.  */
@@ -1123,12 +1141,7 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 	  *sptr++ = *ptr++;
 
 	  /* Check for a positional parameter.  */
-	  arg_no = -1u;
-	  if (*ptr != '0' && ISDIGIT (*ptr) && ptr[1] == '$')
-	    {
-	      arg_no = *ptr - '1';
-	      ptr += 2;
-	    }
+	  arg_no = positional_arg (-1u, &ptr);
 
 	  /* There is a clash between Microsoft's non-standard I64
 	     and I32 integer length modifiers and glibc's
@@ -1146,12 +1159,7 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 	      unsigned int arg_index;
 
 	      ptr++;
-	      arg_index = arg_count;
-	      if (*ptr != '0' && ISDIGIT (*ptr) && ptr[1] == '$')
-		{
-		  arg_index = *ptr - '1';
-		  ptr += 2;
-		}
+	      arg_index = positional_arg (arg_count, &ptr);
 	      value = abs (args[arg_index].i);
 	      arg_count++;
 	      sptr += sprintf (sptr, "%d", value);
@@ -1172,12 +1180,7 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 		  unsigned int arg_index;
 
 		  ptr++;
-		  arg_index = arg_count;
-		  if (*ptr != '0' && ISDIGIT (*ptr) && ptr[1] == '$')
-		    {
-		      arg_index = *ptr - '1';
-		      ptr += 2;
-		    }
+		  arg_index = positional_arg (arg_count, &ptr);
 		  value = abs (args[arg_index].i);
 		  arg_count++;
 		  sptr += sprintf (sptr, "%d", value);
@@ -1386,12 +1389,7 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 	  ptr++;
 
 	  /* Check for a positional parameter.  */
-	  arg_no = -1u;
-	  if (*ptr != '0' && ISDIGIT (*ptr) && ptr[1] == '$')
-	    {
-	      arg_no = *ptr - '1';
-	      ptr += 2;
-	    }
+	  arg_no = positional_arg (-1u, &ptr);
 
 	  /* There is a clash between Microsoft's non-standard I64
 	     and I32 integer length modifiers and glibc's
@@ -1408,12 +1406,7 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 	      unsigned int arg_index;
 
 	      ptr++;
-	      arg_index = arg_count;
-	      if (*ptr != '0' && ISDIGIT (*ptr) && ptr[1] == '$')
-		{
-		  arg_index = *ptr - '1';
-		  ptr += 2;
-		}
+	      arg_index = positional_arg (arg_count, &ptr);
 	      if (arg_index >= MAX_ARGS)
 		abort ();
 	      args[arg_index].type = Int;
@@ -1433,12 +1426,7 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 		  unsigned int arg_index;
 
 		  ptr++;
-		  arg_index = arg_count;
-		  if (*ptr != '0' && ISDIGIT (*ptr) && ptr[1] == '$')
-		    {
-		      arg_index = *ptr - '1';
-		      ptr += 2;
-		    }
+		  arg_index = positional_arg (arg_count, &ptr);
 		  if (arg_index >= MAX_ARGS)
 		    abort ();
 		  args[arg_index].type = Int;
