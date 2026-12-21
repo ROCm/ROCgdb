@@ -1048,6 +1048,7 @@ union _bfd_doprnt_args
   long l;
   long long ll;
   size_t z;
+  ptrdiff_t t;
   double d;
   long double ld;
   void *p;
@@ -1058,6 +1059,7 @@ union _bfd_doprnt_args
     Long,
     LongLong,
     SizeT,
+    PtrDiffT,
     Double,
     LongDouble,
     Ptr
@@ -1069,7 +1071,8 @@ enum length_mod {
   wLong,
   wLongLong,
   wI64,
-  wSizeT
+  wSizeT,
+  wPtrDiffT
 };
 
 /* Maximum number of _bfd_error_handler args.  Don't increase this
@@ -1201,6 +1204,9 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 		case 'z':
 		  width = wSizeT;
 		  continue;
+		case 't':
+		  width = wPtrDiffT;
+		  continue;
 		case 'I':
 		  if (sizeof PRId64 == sizeof "I64d")
 		    {
@@ -1266,6 +1272,9 @@ _bfd_doprnt (void *print_func, void *stream, const char *format,
 		    break;
 		  case wSizeT:
 		    result = print (stream, specifier, args[arg_no].z);
+		    break;
+		  case wPtrDiffT:
+		    result = print (stream, specifier, args[arg_no].t);
 		    break;
 		  }
 	      }
@@ -1456,6 +1465,9 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 		case 'z':
 		  width = wSizeT;
 		  continue;
+		case 't':
+		  width = wPtrDiffT;
+		  continue;
 		case 'I':
 		  if (sizeof PRId64 == sizeof "I64d")
 		    {
@@ -1507,6 +1519,9 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 		  case wSizeT:
 		    arg_type = SizeT;
 		    break;
+		  case wPtrDiffT:
+		    arg_type = PtrDiffT;
+		    break;
 		  }
 	      }
 	      break;
@@ -1556,6 +1571,9 @@ _bfd_doprnt_scan (const char *format, va_list ap, union _bfd_doprnt_args *args)
 	  break;
 	case SizeT:
 	  args[i].z = va_arg (ap, size_t);
+	  break;
+	case PtrDiffT:
+	  args[i].t = va_arg (ap, ptrdiff_t);
 	  break;
 	case Double:
 	  args[i].d = va_arg (ap, double);
