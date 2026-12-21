@@ -197,7 +197,7 @@ typedef struct elf_section_list
 #define RELOC_DUMP      (1 << 4)	/* The -R command line switch.  */
 #define CTF_DUMP	(1 << 5)	/* The --ctf command line switch.  */
 #define SFRAME_DUMP	(1 << 6)	/* The --sframe command line switch.  */
-#define AUTO_DUMP       (1 << 7)        /* The -j command line switch.  */
+#define AUTO_DUMP       (1 << 7)	/* The -j command line switch.  */
 
 typedef unsigned char dump_type;
 
@@ -1399,14 +1399,14 @@ slurp_rela_relocs (Filedata *filedata,
       Elf32_External_Rela * erelas;
 
       erelas = (Elf32_External_Rela *) get_data (NULL, filedata, rel_offset, 1,
-                                                 rel_size, _("32-bit relocation data"));
+						 rel_size, _("32-bit relocation data"));
       if (!erelas)
 	return false;
 
       nrelas = rel_size / sizeof (Elf32_External_Rela);
 
       relas = (Elf_Internal_Rela *) cmalloc (nrelas,
-                                             sizeof (Elf_Internal_Rela));
+					     sizeof (Elf_Internal_Rela));
 
       if (relas == NULL)
 	{
@@ -1429,14 +1429,14 @@ slurp_rela_relocs (Filedata *filedata,
       Elf64_External_Rela * erelas;
 
       erelas = (Elf64_External_Rela *) get_data (NULL, filedata, rel_offset, 1,
-                                                 rel_size, _("64-bit relocation data"));
+						 rel_size, _("64-bit relocation data"));
       if (!erelas)
 	return false;
 
       nrelas = rel_size / sizeof (Elf64_External_Rela);
 
       relas = (Elf_Internal_Rela *) cmalloc (nrelas,
-                                             sizeof (Elf_Internal_Rela));
+					     sizeof (Elf_Internal_Rela));
 
       if (relas == NULL)
 	{
@@ -1461,10 +1461,10 @@ slurp_rela_relocs (Filedata *filedata,
 		 accordingly.  */
 	      uint64_t inf = relas[i].r_info;
 	      inf = (((inf & 0xffffffff) << 32)
-		      | ((inf >> 56) & 0xff)
-		      | ((inf >> 40) & 0xff00)
-		      | ((inf >> 24) & 0xff0000)
-		      | ((inf >> 8) & 0xff000000));
+		     | ((inf >> 56) & 0xff)
+		     | ((inf >> 40) & 0xff00)
+		     | ((inf >> 24) & 0xff0000)
+		     | ((inf >> 8) & 0xff000000));
 	      relas[i].r_info = inf;
 	    }
 	}
@@ -1499,7 +1499,7 @@ slurp_rel_relocs (Filedata *filedata,
       Elf32_External_Rel * erels;
 
       erels = (Elf32_External_Rel *) get_data (NULL, filedata, rel_offset, 1,
-                                               rel_size, _("32-bit relocation data"));
+					       rel_size, _("32-bit relocation data"));
       if (!erels)
 	return false;
 
@@ -1528,7 +1528,7 @@ slurp_rel_relocs (Filedata *filedata,
       Elf64_External_Rel * erels;
 
       erels = (Elf64_External_Rel *) get_data (NULL, filedata, rel_offset, 1,
-                                               rel_size, _("64-bit relocation data"));
+					       rel_size, _("64-bit relocation data"));
       if (!erels)
 	return false;
 
@@ -2600,9 +2600,9 @@ dump_relocations (Filedata *          filedata,
 	  rtype = elf_visium_reloc_type (type);
 	  break;
 
-        case EM_BPF:
-          rtype = elf_bpf_reloc_type (type);
-          break;
+	case EM_BPF:
+	  rtype = elf_bpf_reloc_type (type);
+	  break;
 
 	case EM_ADAPTEVA_EPIPHANY:
 	  rtype = elf_epiphany_reloc_type (type);
@@ -3891,7 +3891,7 @@ get_machine_name (unsigned e_machine)
     case EM_TMM_GPP:		return "Thompson Multimedia General Purpose Processor";
     case EM_NS32K:		return "National Semiconductor 32000 series";
     case EM_TPC:		return "Tenor Network TPC processor";
-    case EM_SNP1K:	        return "Trebia SNP 1000 processor";
+    case EM_SNP1K:		return "Trebia SNP 1000 processor";
       /* 100 */
     case EM_ST200:		return "STMicroelectronics ST200 microcontroller";
     case EM_IP2K_OLD:
@@ -3917,7 +3917,7 @@ get_machine_name (unsigned e_machine)
     case EM_DSPIC30F:		return "Microchip Technology dsPIC30F Digital Signal Controller";
     case EM_CE:			return "Freescale Communication Engine RISC core";
       /* 120 */
-    case EM_M32C:	        return "Renesas M32c";
+    case EM_M32C:		return "Renesas M32c";
       /* 130 */
     case EM_TSK3000:		return "Altium TSK3000 core";
     case EM_RS08:		return "Freescale RS08 embedded processor";
@@ -3998,12 +3998,12 @@ get_machine_name (unsigned e_machine)
       /* 220 */
     case EM_Z80:		return "Zilog Z80";
     case EM_VISIUM:		return "CDS VISIUMcore processor";
-    case EM_FT32:               return "FTDI Chip FT32";
-    case EM_MOXIE:              return "Moxie";
-    case EM_AMDGPU: 	 	return "AMD GPU";
+    case EM_FT32:		return "FTDI Chip FT32";
+    case EM_MOXIE:		return "Moxie";
+    case EM_AMDGPU:		return "AMD GPU";
       /* 230 (all reserved) */
       /* 240 */
-    case EM_RISCV: 	 	return "RISC-V";
+    case EM_RISCV:		return "RISC-V";
     case EM_LANAI:		return "Lanai 32-bit processor";
     case EM_CEVA:		return "CEVA Processor Architecture Family";
     case EM_CEVA_X2:		return "CEVA X2 Processor Family";
@@ -4023,18 +4023,18 @@ get_machine_name (unsigned e_machine)
     case EM_KF32:		return "ChipON KungFu32";
 
       /* Large numbers...  */
-    case EM_MT:                 return "Morpho Techologies MT processor";
+    case EM_MT:			return "Morpho Techologies MT processor";
     case EM_ALPHA:		return "Alpha";
     case EM_WEBASSEMBLY:	return "Web Assembly";
     case EM_DLX:		return "OpenDLX";
     case EM_XSTORMY16:		return "Sanyo XStormy16 CPU core";
-    case EM_IQ2000:       	return "Vitesse IQ2000";
+    case EM_IQ2000:		return "Vitesse IQ2000";
     case EM_M32C_OLD:
     case EM_NIOS32:		return "Altera Nios";
-    case EM_CYGNUS_MEP:         return "Toshiba MeP Media Engine";
+    case EM_CYGNUS_MEP:		return "Toshiba MeP Media Engine";
     case EM_ADAPTEVA_EPIPHANY:	return "Adapteva EPIPHANY";
     case EM_CYGNUS_FRV:		return "Fujitsu FR-V";
-    case EM_S12Z:               return "Freescale S12Z";
+    case EM_S12Z:		return "Freescale S12Z";
 
     default:
       snprintf (buff, sizeof (buff), _("<unknown>: 0x%x"), e_machine);
@@ -4080,9 +4080,9 @@ decode_ARC_machine_flags (char *out, unsigned e_flags, unsigned e_machine)
       break;
 
       /* The only times we should end up here are (a) A corrupt ELF, (b) A
-         new ELF with new architecture being read by an old version of
-         readelf, or (c) An ELF built with non-GNU compiler that does not
-         set the architecture in the e_flags.  */
+	 new ELF with new architecture being read by an old version of
+	 readelf, or (c) An ELF built with non-GNU compiler that does not
+	 set the architecture in the e_flags.  */
     default:
       if (e_machine == EM_ARC_COMPACT)
 	out = stpcpy (out, ", Unknown ARCompact");
@@ -5862,7 +5862,7 @@ get_osabi_name (Filedata * filedata, unsigned int osabi)
     case ELFOSABI_FENIXOS:	return "FenixOS";
     case ELFOSABI_CLOUDABI:	return "Nuxi CloudABI";
     case ELFOSABI_OPENVOS:	return "Stratus Technologies OpenVOS";
-    case ELFOSABI_CUDA:         return "CUDA";
+    case ELFOSABI_CUDA:		return "CUDA";
     default:
       if (osabi >= 64)
 	switch (filedata->file_header.e_machine)
@@ -5923,7 +5923,7 @@ get_aarch64_segment_type (unsigned long type)
   switch (type)
     {
     case PT_AARCH64_ARCHEXT:    return "AARCH64_ARCHEXT";
-    case PT_AARCH64_MEMTAG_MTE:	return "AARCH64_MEMTAG_MTE";
+    case PT_AARCH64_MEMTAG_MTE: return "AARCH64_MEMTAG_MTE";
     default:                    return NULL;
     }
 }
@@ -5970,7 +5970,7 @@ get_parisc_segment_type (unsigned long type)
     case PT_PARISC_ARCHEXT:	return "PARISC_ARCHEXT";
     case PT_PARISC_UNWIND:	return "PARISC_UNWIND";
     case PT_PARISC_WEAKORDER:	return "PARISC_WEAKORDER";
-    default:                    return NULL;
+    default:			return NULL;
     }
 }
 
@@ -5981,7 +5981,7 @@ get_ia64_segment_type (unsigned long type)
     {
     case PT_IA_64_ARCHEXT:	return "IA_64_ARCHEXT";
     case PT_IA_64_UNWIND:	return "IA_64_UNWIND";
-    default:                    return NULL;
+    default:			return NULL;
     }
 }
 
@@ -6034,7 +6034,7 @@ get_hpux_segment_type (unsigned long type, unsigned e_machine)
   if (e_machine == EM_IA_64)
     switch (type)
       {
-      case PT_HP_TLS:	 	 return "HP_TLS";
+      case PT_HP_TLS:		 return "HP_TLS";
       case PT_IA_64_HP_OPT_ANOT: return "HP_OPT_ANNOT";
       case PT_IA_64_HP_HSL_ANOT: return "HP_HSL_ANNOT";
       case PT_IA_64_HP_STACK:	 return "HP_STACK";
@@ -6274,7 +6274,7 @@ get_parisc_section_type_name (unsigned int sh_type)
     case SHT_PARISC_DLKM:	return "PARISC_DLKM";
     case SHT_PARISC_SYMEXTN:	return "PARISC_SYMEXTN";
     case SHT_PARISC_STUBS:	return "PARISC_STUBS";
-    default:             	return NULL;
+    default:			return NULL;
     }
 }
 
@@ -6719,68 +6719,68 @@ enum long_option_values
 
 static struct option options[] =
 {
- /* Note - This table is alpha-sorted on the 'val'
-    field in order to make adding new options easier.  */
-  {"arch-specific",    no_argument, 0, 'A'},
-  {"all",	       no_argument, 0, 'a'},
-  {"demangle",         optional_argument, 0, 'C'},
-  {"archive-index",    no_argument, 0, 'c'},
-  {"use-dynamic",      no_argument, 0, 'D'},
-  {"dynamic",	       no_argument, 0, 'd'},
-  {"headers",	       no_argument, 0, 'e'},
-  {"section-groups",   no_argument, 0, 'g'},
-  {"help",	       no_argument, 0, 'H'},
-  {"file-header",      no_argument, 0, 'h'},
-  {"histogram",	       no_argument, 0, 'I'},
-  {"display-section",  required_argument, 0, 'j'},
-  {"lint",             no_argument, 0, 'L'},
-  {"enable-checks",    no_argument, 0, 'L'},
-  {"program-headers",  no_argument, 0, 'l'},
-  {"segments",	       no_argument, 0, 'l'},
-  {"full-section-name",no_argument, 0, 'N'},
-  {"notes",	       no_argument, 0, 'n'},
-  {"process-links",    no_argument, 0, 'P'},
-  {"string-dump",      required_argument, 0, 'p'},
-  {"relocated-dump",   required_argument, 0, 'R'},
-  {"relocs",	       no_argument, 0, 'r'},
-  {"section-headers",  no_argument, 0, 'S'},
-  {"sections",	       no_argument, 0, 'S'},
-  {"symbols",	       no_argument, 0, 's'},
-  {"syms",	       no_argument, 0, 's'},
-  {"silent-truncation",no_argument, 0, 'T'},
-  {"section-details",  no_argument, 0, 't'},
-  {"unicode",          required_argument, NULL, 'U'},
-  {"unwind",	       no_argument, 0, 'u'},
-  {"version-info",     no_argument, 0, 'V'},
-  {"version",	       no_argument, 0, 'v'},
-  {"wide",	       no_argument, 0, 'W'},
-  {"extra-sym-info",   no_argument, 0, 'X'},
-  {"hex-dump",	       required_argument, 0, 'x'},
-  {"decompress",       no_argument, 0, 'z'},
+  /* Note - This table is alpha-sorted on the 'val'
+     field in order to make adding new options easier.  */
+  {"arch-specific",	no_argument, 0, 'A'},
+  {"all",		no_argument, 0, 'a'},
+  {"demangle",		optional_argument, 0, 'C'},
+  {"archive-index",	no_argument, 0, 'c'},
+  {"use-dynamic",	no_argument, 0, 'D'},
+  {"dynamic",		no_argument, 0, 'd'},
+  {"headers",		no_argument, 0, 'e'},
+  {"section-groups",	no_argument, 0, 'g'},
+  {"help",		no_argument, 0, 'H'},
+  {"file-header",	no_argument, 0, 'h'},
+  {"histogram",		no_argument, 0, 'I'},
+  {"display-section",	required_argument, 0, 'j'},
+  {"lint",		no_argument, 0, 'L'},
+  {"enable-checks",	no_argument, 0, 'L'},
+  {"program-headers",	no_argument, 0, 'l'},
+  {"segments",		no_argument, 0, 'l'},
+  {"full-section-name",	no_argument, 0, 'N'},
+  {"notes",		no_argument, 0, 'n'},
+  {"process-links",	no_argument, 0, 'P'},
+  {"string-dump",	required_argument, 0, 'p'},
+  {"relocated-dump",	required_argument, 0, 'R'},
+  {"relocs",		no_argument, 0, 'r'},
+  {"section-headers",	no_argument, 0, 'S'},
+  {"sections",		no_argument, 0, 'S'},
+  {"symbols",		no_argument, 0, 's'},
+  {"syms",		no_argument, 0, 's'},
+  {"silent-truncation",	no_argument, 0, 'T'},
+  {"section-details",	no_argument, 0, 't'},
+  {"unicode",		required_argument, NULL, 'U'},
+  {"unwind",		no_argument, 0, 'u'},
+  {"version-info",	no_argument, 0, 'V'},
+  {"version",		no_argument, 0, 'v'},
+  {"wide",		no_argument, 0, 'W'},
+  {"extra-sym-info",	no_argument, 0, 'X'},
+  {"hex-dump",		required_argument, 0, 'x'},
+  {"decompress",	no_argument, 0, 'z'},
 
-  {"no-demangle",      no_argument, 0, OPTION_NO_DEMANGLING},
-  {"no-extra-sym-info",no_argument, 0, OPTION_NO_EXTRA_SYM_INFO},
-  {"recurse-limit",    no_argument, NULL, OPTION_RECURSE_LIMIT},
-  {"no-recurse-limit", no_argument, NULL, OPTION_NO_RECURSE_LIMIT},
+  {"no-demangle",	no_argument, 0, OPTION_NO_DEMANGLING},
+  {"no-extra-sym-info",	no_argument, 0, OPTION_NO_EXTRA_SYM_INFO},
+  {"recurse-limit",	no_argument, NULL, OPTION_RECURSE_LIMIT},
+  {"no-recurse-limit",	no_argument, NULL, OPTION_NO_RECURSE_LIMIT},
   {"no-recursion-limit", no_argument, NULL, OPTION_NO_RECURSE_LIMIT},
-  {"dyn-syms",	       no_argument, 0, OPTION_DYN_SYMS},
-  {"lto-syms",         no_argument, 0, OPTION_LTO_SYMS},
-  {"debug-dump",       optional_argument, 0, OPTION_DEBUG_DUMP},
-  {"dwarf-depth",      required_argument, 0, OPTION_DWARF_DEPTH},
-  {"dwarf-start",      required_argument, 0, OPTION_DWARF_START},
-  {"dwarf-check",      no_argument, 0, OPTION_DWARF_CHECK},
-  {"debug-dir",        required_argument, NULL, OPTION_DEBUG_DIR},
+  {"dyn-syms",		no_argument, 0, OPTION_DYN_SYMS},
+  {"lto-syms",		no_argument, 0, OPTION_LTO_SYMS},
+  {"debug-dump",	optional_argument, 0, OPTION_DEBUG_DUMP},
+  {"dwarf-depth",	required_argument, 0, OPTION_DWARF_DEPTH},
+  {"dwarf-start",	required_argument, 0, OPTION_DWARF_START},
+  {"dwarf-check",	no_argument, 0, OPTION_DWARF_CHECK},
+  {"debug-dir",		required_argument, NULL, OPTION_DEBUG_DIR},
 #ifdef ENABLE_LIBCTF
-  {"ctf",	       required_argument, 0, OPTION_CTF_DUMP},
-  {"ctf-symbols",      required_argument, 0, OPTION_CTF_SYMBOLS},
-  {"ctf-strings",      required_argument, 0, OPTION_CTF_STRINGS},
-  {"ctf-parent",       required_argument, 0, OPTION_CTF_PARENT},
+  {"ctf",		required_argument, 0, OPTION_CTF_DUMP},
+  {"ctf-symbols",	required_argument, 0, OPTION_CTF_SYMBOLS},
+  {"ctf-strings",	required_argument, 0, OPTION_CTF_STRINGS},
+  {"ctf-parent",	required_argument, 0, OPTION_CTF_PARENT},
 #endif
-  {"sframe",	       optional_argument, 0, OPTION_SFRAME_DUMP},
-  {"sym-base",	       optional_argument, 0, OPTION_SYM_BASE},
-  {"got-contents",     no_argument, 0, OPTION_GOT_CONTENTS},
+  {"sframe",		optional_argument, 0, OPTION_SFRAME_DUMP},
+  {"sym-base",		optional_argument, 0, OPTION_SYM_BASE},
+  {"got-contents",	no_argument, 0, OPTION_GOT_CONTENTS},
 
-  {0,		       no_argument, 0, 0}
+  {0,			no_argument, 0, 0}
 };
 
 static void
@@ -6970,7 +6970,7 @@ request_dump_bynumber (struct dump_data *dumpdata,
       dump_type * new_dump_sects;
 
       new_dump_sects = (dump_type *) calloc (section + 1,
-                                             sizeof (* new_dump_sects));
+					     sizeof (* new_dump_sects));
 
       if (new_dump_sects == NULL)
 	error (_("Out of memory allocating dump request table.\n"));
@@ -7002,7 +7002,7 @@ request_dump_byname (const char * section, dump_type type)
   struct dump_list_entry * new_request;
 
   new_request = (struct dump_list_entry *)
-      malloc (sizeof (struct dump_list_entry));
+    malloc (sizeof (struct dump_list_entry));
   if (!new_request)
     error (_("Out of memory allocating dump request table.\n"));
 
@@ -7311,15 +7311,15 @@ parse_args (struct dump_data *dumpdata, int argc, char ** argv)
 	      sym_base = strtoul (optarg, NULL, 0);
 	      switch (sym_base)
 		{
-		  case 0:
-		  case 8:
-		  case 10:
-		  case 16:
-		    break;
+		case 0:
+		case 8:
+		case 10:
+		case 16:
+		  break;
 
-		  default:
-		    sym_base = 0;
-		    break;
+		default:
+		  sym_base = 0;
+		  break;
 		}
 	    }
 	  break;
@@ -8479,10 +8479,10 @@ process_section_headers (Filedata * filedata)
 	  && (startswith (name, ".debug_")
 	      || startswith (name, ".zdebug_")))
 	{
-          if (name[1] == 'z')
-            name += sizeof (".zdebug_") - 1;
-          else
-            name += sizeof (".debug_") - 1;
+	  if (name[1] == 'z')
+	    name += sizeof (".zdebug_") - 1;
+	  else
+	    name += sizeof (".debug_") - 1;
 
 	  if (do_debugging
 	      || (do_debug_info     && startswith (name, "info"))
@@ -8524,10 +8524,10 @@ process_section_headers (Filedata * filedata)
 	request_dump_bynumber (&filedata->dump, i, DEBUG_DUMP);
       /* Trace sections for Itanium VMS.  */
       else if ((do_debugging || do_trace_info || do_trace_abbrevs
-                || do_trace_aranges)
+		|| do_trace_aranges)
 	       && startswith (name, ".trace_"))
 	{
-          name += sizeof (".trace_") - 1;
+	  name += sizeof (".trace_") - 1;
 
 	  if (do_debugging
 	      || (do_trace_info     && streq (name, "info"))
@@ -8659,7 +8659,7 @@ process_section_headers (Filedata * filedata)
 
 	default:
 	  /* FIXME: Add support for target specific section types.  */
-#if 0 	  /* Currently we do not check other section types as there are too
+#if 0	  /* Currently we do not check other section types as there are too
 	     many special cases.  Stab sections for example have a type
 	     of SHT_PROGBITS but an sh_link field that links to the .stabstr
 	     section.  */
@@ -8759,10 +8759,10 @@ process_section_headers (Filedata * filedata)
 
 	  print_vma (section->sh_addr, LONG_HEX);
 
-	  printf ( " %6.6lx %6.6lx %2.2lx",
-		   (unsigned long) section->sh_offset,
-		   (unsigned long) section->sh_size,
-		   (unsigned long) section->sh_entsize);
+	  printf (" %6.6lx %6.6lx %2.2lx",
+		  (unsigned long) section->sh_offset,
+		  (unsigned long) section->sh_size,
+		  (unsigned long) section->sh_entsize);
 
 	  if (do_section_details)
 	    fputs ("  ", stdout);
@@ -8932,7 +8932,8 @@ process_section_headers (Filedata * filedata)
 
       if (do_section_details)
 	{
-	  printf ("       %s\n", get_elf_section_flags (filedata, section->sh_flags));
+	  printf ("       %s\n",
+		  get_elf_section_flags (filedata, section->sh_flags));
 	  if ((section->sh_flags & SHF_COMPRESSED) != 0)
 	    {
 	      /* Minimum section size is 12 bytes for 32-bit compression
@@ -9263,8 +9264,8 @@ process_section_groups (Filedata * filedata)
 	    }
 
 	  start = (unsigned char *) get_data (NULL, filedata, section->sh_offset,
-                                              1, section->sh_size,
-                                              _("section data"));
+					      1, section->sh_size,
+					      _("section data"));
 	  if (start == NULL)
 	    continue;
 
@@ -9385,7 +9386,7 @@ struct ia64_vms_dynimgrela
 static bool
 dump_ia64_vms_dynamic_fixups (Filedata *                  filedata,
 			      struct ia64_vms_dynfixup *  fixup,
-                              const char *                strtab,
+			      const char *                strtab,
 			      unsigned int                strtab_sz)
 {
   Elf64_External_VMS_IMAGE_FIXUP * imfs;
@@ -9464,9 +9465,9 @@ dump_ia64_vms_dynamic_relocs (Filedata * filedata, struct ia64_vms_dynimgrela *i
       type = BYTE_GET (imrs [i].type);
       rtype = elf_ia64_reloc_type (type);
       if (rtype == NULL)
-        printf ("0x%08x                      ", type);
+	printf ("0x%08x                      ", type);
       else
-        printf ("%-31s ", rtype);
+	printf ("%-31s ", rtype);
       print_vma (BYTE_GET (imrs [i].addend), FULL_HEX);
       printf ("%3u ", (unsigned) BYTE_GET (imrs [i].sym_seg));
       printf ("%08" PRIx64 "\n", BYTE_GET (imrs [i].sym_offset));
@@ -9498,48 +9499,48 @@ process_ia64_vms_dynamic_relocs (Filedata * filedata)
        entry++)
     {
       switch (entry->d_tag)
-        {
-        case DT_IA_64_VMS_STRTAB_OFFSET:
-          strtab_off = entry->d_un.d_val;
-          break;
-        case DT_STRSZ:
-          strtab_sz = entry->d_un.d_val;
-          if (strtab == NULL)
+	{
+	case DT_IA_64_VMS_STRTAB_OFFSET:
+	  strtab_off = entry->d_un.d_val;
+	  break;
+	case DT_STRSZ:
+	  strtab_sz = entry->d_un.d_val;
+	  if (strtab == NULL)
 	    strtab = get_data (NULL, filedata,
 			       filedata->dynamic_addr + strtab_off,
-                               1, strtab_sz, _("dynamic string section"));
+			       1, strtab_sz, _("dynamic string section"));
 	  if (strtab == NULL)
 	    strtab_sz = 0;
-          break;
+	  break;
 
-        case DT_IA_64_VMS_NEEDED_IDENT:
-          fixup.needed_ident = entry->d_un.d_val;
-          break;
-        case DT_NEEDED:
-          fixup.needed = entry->d_un.d_val;
-          break;
-        case DT_IA_64_VMS_FIXUP_NEEDED:
-          fixup.fixup_needed = entry->d_un.d_val;
-          break;
-        case DT_IA_64_VMS_FIXUP_RELA_CNT:
-          fixup.fixup_rela_cnt = entry->d_un.d_val;
-          break;
-        case DT_IA_64_VMS_FIXUP_RELA_OFF:
-          fixup.fixup_rela_off = entry->d_un.d_val;
-          if (! dump_ia64_vms_dynamic_fixups (filedata, &fixup, strtab, strtab_sz))
+	case DT_IA_64_VMS_NEEDED_IDENT:
+	  fixup.needed_ident = entry->d_un.d_val;
+	  break;
+	case DT_NEEDED:
+	  fixup.needed = entry->d_un.d_val;
+	  break;
+	case DT_IA_64_VMS_FIXUP_NEEDED:
+	  fixup.fixup_needed = entry->d_un.d_val;
+	  break;
+	case DT_IA_64_VMS_FIXUP_RELA_CNT:
+	  fixup.fixup_rela_cnt = entry->d_un.d_val;
+	  break;
+	case DT_IA_64_VMS_FIXUP_RELA_OFF:
+	  fixup.fixup_rela_off = entry->d_un.d_val;
+	  if (! dump_ia64_vms_dynamic_fixups (filedata, &fixup, strtab, strtab_sz))
 	    res = false;
-          break;
-        case DT_IA_64_VMS_IMG_RELA_CNT:
+	  break;
+	case DT_IA_64_VMS_IMG_RELA_CNT:
 	  imgrela.img_rela_cnt = entry->d_un.d_val;
-          break;
-        case DT_IA_64_VMS_IMG_RELA_OFF:
+	  break;
+	case DT_IA_64_VMS_IMG_RELA_OFF:
 	  imgrela.img_rela_off = entry->d_un.d_val;
-          if (! dump_ia64_vms_dynamic_relocs (filedata, &imgrela))
+	  if (! dump_ia64_vms_dynamic_relocs (filedata, &imgrela))
 	    res = false;
-          break;
+	  break;
 
-        default:
-          break;
+	default:
+	  break;
 	}
     }
 
@@ -10123,7 +10124,7 @@ slurp_ia64_unwind_table (Filedata *                  filedata,
   if (filedata->file_header.e_phnum)
     {
       if (! get_program_headers (filedata))
-	  return false;
+	return false;
 
       for (seg = filedata->program_headers;
 	   seg < filedata->program_headers + filedata->file_header.e_phnum;
@@ -10144,7 +10145,7 @@ slurp_ia64_unwind_table (Filedata *                  filedata,
   /* Second, build the unwind table from the contents of the unwind section:  */
   size = sec->sh_size;
   table = (unsigned char *) get_data (NULL, filedata, sec->sh_offset, 1, size,
-                                      _("unwind table"));
+				      _("unwind table"));
   if (!table)
     return false;
 
@@ -10582,7 +10583,7 @@ slurp_hppa_unwind_table (Filedata *                  filedata,
      section.  */
   size = sec->sh_size;
   table = (unsigned char *) get_data (NULL, filedata, sec->sh_offset, 1, size,
-                                      _("unwind table"));
+				      _("unwind table"));
   if (!table)
     return false;
 
@@ -10592,7 +10593,7 @@ slurp_hppa_unwind_table (Filedata *                  filedata,
 
   aux->table_len = nentries;
   tep = aux->table = (struct hppa_unw_table_entry *)
-      xcmalloc (nentries, sizeof (aux->table[0]));
+    xcmalloc (nentries, sizeof (aux->table[0]));
 
   for (tp = table; tp < table + size; tp += unw_ent_size, ++tep)
     {
@@ -10768,7 +10769,7 @@ hppa_process_unwind (Filedata * filedata)
 		  sec->sh_offset,
 		  num_unwind);
 
-          if (! slurp_hppa_unwind_table (filedata, &aux, sec))
+	  if (! slurp_hppa_unwind_table (filedata, &aux, sec))
 	    res = false;
 
 	  if (res && aux.table_len > 0)
@@ -10863,7 +10864,7 @@ get_unwind_section_word (Filedata *                 filedata,
 			 struct arm_unw_aux_info *  aux,
 			 struct arm_section *       arm_sec,
 			 Elf_Internal_Shdr *        sec,
-			 uint64_t 		    word_offset,
+			 uint64_t		    word_offset,
 			 unsigned int *             wordp,
 			 struct absaddr *           addr,
 			 uint64_t *		    sym_name)
@@ -11016,7 +11017,7 @@ get_unwind_section_word (Filedata *                 filedata,
 	    }
 
 	  if (streq (relname, "R_ARM_NONE"))
-	      continue;
+	    continue;
 
 	  if (! streq (relname, "R_ARM_PREL31"))
 	    {
@@ -11604,9 +11605,9 @@ decode_arm_unwind (Filedata *                 filedata,
 
 	 An exception-handling table entry for the compact model looks like:
 
-           31 30-28 27-24 23-0
+	   31 30-28 27-24 23-0
 	   -- ----- ----- ----
-            1   0   index Data for personalityRoutine[index]    */
+	    1   0   index Data for personalityRoutine[index]    */
 
       if (filedata->file_header.e_machine == EM_ARM
 	  && (word & 0x70000000))
@@ -11726,7 +11727,8 @@ dump_arm_unwind (Filedata *                 filedata,
 
       /* ARM EHABI, Section 5:
 	 An index table entry consists of 2 words.
-         The first word contains a prel31 offset to the start of a function, with bit 31 clear.  */
+	 The first word contains a prel31 offset to the start of a function,
+	 with bit 31 clear.  */
       if (exidx_fn & 0x80000000)
 	{
 	  warn (_("corrupt index table entry: %x\n"), exidx_fn);
@@ -12021,7 +12023,7 @@ dynamic_section_mips_val (Filedata * filedata, Elf_Internal_Dyn * entry)
     default:
       print_vma (entry->d_un.d_ptr, PREFIX_HEX);
     }
-    putchar ('\n');
+  putchar ('\n');
 }
 
 static void
@@ -12134,35 +12136,35 @@ dynamic_section_ia64_val (Elf_Internal_Dyn * entry)
     case DT_IA_64_VMS_LNKFLAGS:
       print_vma (entry->d_un.d_ptr, PREFIX_HEX);
       if (entry->d_un.d_val & VMS_LF_CALL_DEBUG)
-        printf (" CALL_DEBUG");
+	printf (" CALL_DEBUG");
       if (entry->d_un.d_val & VMS_LF_NOP0BUFS)
-        printf (" NOP0BUFS");
+	printf (" NOP0BUFS");
       if (entry->d_un.d_val & VMS_LF_P0IMAGE)
-        printf (" P0IMAGE");
+	printf (" P0IMAGE");
       if (entry->d_un.d_val & VMS_LF_MKTHREADS)
-        printf (" MKTHREADS");
+	printf (" MKTHREADS");
       if (entry->d_un.d_val & VMS_LF_UPCALLS)
-        printf (" UPCALLS");
+	printf (" UPCALLS");
       if (entry->d_un.d_val & VMS_LF_IMGSTA)
-        printf (" IMGSTA");
+	printf (" IMGSTA");
       if (entry->d_un.d_val & VMS_LF_INITIALIZE)
-        printf (" INITIALIZE");
+	printf (" INITIALIZE");
       if (entry->d_un.d_val & VMS_LF_MAIN)
-        printf (" MAIN");
+	printf (" MAIN");
       if (entry->d_un.d_val & VMS_LF_EXE_INIT)
-        printf (" EXE_INIT");
+	printf (" EXE_INIT");
       if (entry->d_un.d_val & VMS_LF_TBK_IN_IMG)
-        printf (" TBK_IN_IMG");
+	printf (" TBK_IN_IMG");
       if (entry->d_un.d_val & VMS_LF_DBG_IN_IMG)
-        printf (" DBG_IN_IMG");
+	printf (" DBG_IN_IMG");
       if (entry->d_un.d_val & VMS_LF_TBK_IN_DSF)
-        printf (" TBK_IN_DSF");
+	printf (" TBK_IN_DSF");
       if (entry->d_un.d_val & VMS_LF_DBG_IN_DSF)
-        printf (" DBG_IN_DSF");
+	printf (" DBG_IN_DSF");
       if (entry->d_un.d_val & VMS_LF_SIGNATURES)
-        printf (" SIGNATURES");
+	printf (" SIGNATURES");
       if (entry->d_un.d_val & VMS_LF_REL_SEG_OFF)
-        printf (" REL_SEG_OFF");
+	printf (" REL_SEG_OFF");
       break;
 
     default:
@@ -13352,8 +13354,8 @@ process_version_sections (Filedata * filedata)
 		    printable_section_name_from_index (filedata, section->sh_link, NULL));
 
 	    edefs = (Elf_External_Verdef *)
-                get_data (NULL, filedata, section->sh_offset, 1,section->sh_size,
-                          _("version definition section"));
+	      get_data (NULL, filedata, section->sh_offset, 1,section->sh_size,
+			_("version definition section"));
 	    if (!edefs)
 	      break;
 	    endbuf = (char *) edefs + section->sh_size;
@@ -13498,9 +13500,9 @@ process_version_sections (Filedata * filedata)
 		    printable_section_name_from_index (filedata, section->sh_link, NULL));
 
 	    eneed = (Elf_External_Verneed *) get_data (NULL, filedata,
-                                                       section->sh_offset, 1,
-                                                       section->sh_size,
-                                                       _("Version Needs section"));
+						       section->sh_offset, 1,
+						       section->sh_size,
+						       _("Version Needs section"));
 	    if (!eneed)
 	      break;
 	    endbuf = (char *) eneed + section->sh_size;
@@ -13633,8 +13635,8 @@ process_version_sections (Filedata * filedata)
 	    string_sec = filedata->section_headers + link_section->sh_link;
 
 	    strtab = (char *) get_data (NULL, filedata, string_sec->sh_offset, 1,
-                                        string_sec->sh_size,
-                                        _("version string table"));
+					string_sec->sh_size,
+					_("version string table"));
 	    if (!strtab)
 	      {
 		free (symbols);
@@ -13707,11 +13709,11 @@ process_version_sections (Filedata * filedata)
 				   data[cnt + j] & VERSYM_HIDDEN ? 'h' : ' ');
 
 		      /* If this index value is greater than the size of the symbols
-		         array, break to avoid an out-of-bounds read.  */
+			 array, break to avoid an out-of-bounds read.  */
 		      if (cnt + j >= num_syms)
-		        {
-		          warn (_("invalid index into symbol array\n"));
-		          break;
+			{
+			  warn (_("invalid index into symbol array\n"));
+			  break;
 			}
 
 		      name = NULL;
@@ -14030,58 +14032,58 @@ get_ia64_symbol_other (Filedata * filedata, unsigned int other)
 
       /* Function types is for images and .STB files only.  */
       switch (filedata->file_header.e_type)
-        {
-        case ET_DYN:
-        case ET_EXEC:
-          switch (VMS_ST_FUNC_TYPE (other))
-            {
-            case VMS_SFT_CODE_ADDR:
-              strcat (res, " CA");
-              break;
-            case VMS_SFT_SYMV_IDX:
-              strcat (res, " VEC");
-              break;
-            case VMS_SFT_FD:
-              strcat (res, " FD");
-              break;
-            case VMS_SFT_RESERVE:
-              strcat (res, " RSV");
-              break;
-            default:
+	{
+	case ET_DYN:
+	case ET_EXEC:
+	  switch (VMS_ST_FUNC_TYPE (other))
+	    {
+	    case VMS_SFT_CODE_ADDR:
+	      strcat (res, " CA");
+	      break;
+	    case VMS_SFT_SYMV_IDX:
+	      strcat (res, " VEC");
+	      break;
+	    case VMS_SFT_FD:
+	      strcat (res, " FD");
+	      break;
+	    case VMS_SFT_RESERVE:
+	      strcat (res, " RSV");
+	      break;
+	    default:
 	      warn (_("Unrecognized IA64 VMS ST Function type: %d\n"),
 		    VMS_ST_FUNC_TYPE (other));
 	      strcat (res, " <unknown>");
 	      break;
-            }
-          break;
-        default:
-          break;
-        }
+	    }
+	  break;
+	default:
+	  break;
+	}
       switch (VMS_ST_LINKAGE (other))
-        {
-        case VMS_STL_IGNORE:
-          strcat (res, " IGN");
-          break;
-        case VMS_STL_RESERVE:
-          strcat (res, " RSV");
-          break;
-        case VMS_STL_STD:
-          strcat (res, " STD");
-          break;
-        case VMS_STL_LNK:
-          strcat (res, " LNK");
-          break;
-        default:
+	{
+	case VMS_STL_IGNORE:
+	  strcat (res, " IGN");
+	  break;
+	case VMS_STL_RESERVE:
+	  strcat (res, " RSV");
+	  break;
+	case VMS_STL_STD:
+	  strcat (res, " STD");
+	  break;
+	case VMS_STL_LNK:
+	  strcat (res, " LNK");
+	  break;
+	default:
 	  warn (_("Unrecognized IA64 VMS ST Linkage: %d\n"),
 		VMS_ST_LINKAGE (other));
 	  strcat (res, " <unknown>");
 	  break;
-        }
+	}
 
       if (res[0] != 0)
-        return res + 1;
+	return res + 1;
       else
-        return res;
+	return res;
     }
   return NULL;
 }
@@ -14703,7 +14705,7 @@ display_lto_symtab (Filedata *           filedata,
 	      unsigned int sec_kind = * ext_data ++;
 
 	      printf ("  %10s %10s %11s %08" PRIx64 "  %08" PRIx64 " %9s %08x _",
-		      * comdat_key == 0 ? "-" : (char *) comdat_key,
+		      *comdat_key == 0 ? "-" : (char *) comdat_key,
 		      get_lto_kind (kind),
 		      get_lto_visibility (visibility),
 		      size,
@@ -14722,7 +14724,7 @@ display_lto_symtab (Filedata *           filedata,
       else
 	{
 	  printf ("  %10s %10s %11s %08" PRIx64 "  %08" PRIx64 " _",
-		  * comdat_key == 0 ? "-" : (char *) comdat_key,
+		  *comdat_key == 0 ? "-" : (char *) comdat_key,
 		  get_lto_kind (kind),
 		  get_lto_visibility (visibility),
 		  size,
@@ -14917,24 +14919,20 @@ process_symbol_table (Filedata * filedata)
       uint64_t si;
 
       if (filedata->is_separate)
-	{
-	  printf (ngettext ("\nIn linked file '%s' the dynamic symbol table"
-			    " contains %" PRIu64 " entry:\n",
-			    "\nIn linked file '%s' the dynamic symbol table"
-			    " contains %" PRIu64 " entries:\n",
-			    filedata->num_dynamic_syms),
-		  filedata->file_name,
-		  filedata->num_dynamic_syms);
-	}
+	printf (ngettext ("\nIn linked file '%s' the dynamic symbol table"
+			  " contains %" PRIu64 " entry:\n",
+			  "\nIn linked file '%s' the dynamic symbol table"
+			  " contains %" PRIu64 " entries:\n",
+			  filedata->num_dynamic_syms),
+		filedata->file_name,
+		filedata->num_dynamic_syms);
       else
-	{
-	  printf (ngettext ("\nSymbol table for image contains %" PRIu64
-			    " entry:\n",
-			    "\nSymbol table for image contains %" PRIu64
-			    " entries:\n",
-			    filedata->num_dynamic_syms),
-		  filedata->num_dynamic_syms);
-	}
+	printf (ngettext ("\nSymbol table for image contains %" PRIu64
+			  " entry:\n",
+			  "\nSymbol table for image contains %" PRIu64
+			  " entries:\n",
+			  filedata->num_dynamic_syms),
+		filedata->num_dynamic_syms);
 
       print_symbol_table_heading ();
 
@@ -15183,7 +15181,7 @@ process_syminfo (Filedata * filedata)
 	printf (_("<corrupt index>"));
       else if (valid_dynamic_name (filedata, filedata->dynamic_symbols[i].st_name))
 	print_symbol_name (30, get_dynamic_name (filedata,
-					    filedata->dynamic_symbols[i].st_name));
+						 filedata->dynamic_symbols[i].st_name));
       else
 	printf (_("<corrupt: %19ld>"), filedata->dynamic_symbols[i].st_name);
       putchar (' ');
@@ -15203,7 +15201,7 @@ process_syminfo (Filedata * filedata)
 				     filedata->dynamic_section[filedata->dynamic_syminfo[i].si_boundto].d_un.d_val))
 	    {
 	      print_symbol_name (10, get_dynamic_name (filedata,
-						  filedata->dynamic_section[filedata->dynamic_syminfo[i].si_boundto].d_un.d_val));
+						       filedata->dynamic_section[filedata->dynamic_syminfo[i].si_boundto].d_un.d_val));
 	      putchar (' ' );
 	    }
 	  else
@@ -16396,13 +16394,13 @@ apply_relocations (Filedata *filedata,
       if (is_rela)
 	{
 	  if (!slurp_rela_relocs (filedata, relsec->sh_offset,
-                                  relsec->sh_size, & relocs, & num_relocs))
+				  relsec->sh_size, & relocs, & num_relocs))
 	    return false;
 	}
       else
 	{
 	  if (!slurp_rel_relocs (filedata, relsec->sh_offset,
-                                 relsec->sh_size, & relocs, & num_relocs))
+				 relsec->sh_size, & relocs, & num_relocs))
 	    return false;
 	}
 
@@ -16560,7 +16558,7 @@ apply_relocations (Filedata *filedata,
 	      if (filedata->file_header.e_machine == EM_PARISC)
 		addend -= 8;
 	      byte_put (rloc, (addend + sym->st_value) - rp->r_offset,
-		        reloc_size);
+			reloc_size);
 	    }
 	  else if (is_6bit_abs_reloc (filedata, reloc_type)
 		   || is_6bit_inplace_sub_reloc (filedata, reloc_type)
@@ -16626,7 +16624,7 @@ get_section_contents (Elf_Internal_Shdr * section, Filedata * filedata)
     }
 
   return  (char *) get_data (NULL, filedata, section->sh_offset, 1, num_bytes,
-                             _("section contents"));
+			     _("section contents"));
 }
 
 /* Uncompresses a section that was compressed using zlib/zstd, in place.  */
@@ -16945,7 +16943,7 @@ dump_section_as_strings (Elf_Internal_Shdr * section, Filedata * filedata)
   putchar ('\n');
   return true;
 
-error_out:
+ error_out:
   free (decomp_buf);
   free (real_start);
   return false;
@@ -17226,17 +17224,17 @@ dump_section_as_ctf (Elf_Internal_Shdr * section, Filedata * filedata)
     printf (_("\nDump of CTF section '%s':\n"),
 	    printable_section_name (filedata, section));
 
- while ((fp = ctf_archive_next (ctfa, &i, &name, 0, &err)) != NULL)
-   {
-     dump_ctf_archive_member (fp, name, parent, member++);
-     ctf_dict_close (fp);
-   }
- if (err != ECTF_NEXT_END)
-   {
-     dump_ctf_errs (NULL);
-     error (_("CTF member open failure: %s\n"), ctf_errmsg (err));
-     ret = false;
-   }
+  while ((fp = ctf_archive_next (ctfa, &i, &name, 0, &err)) != NULL)
+    {
+      dump_ctf_archive_member (fp, name, parent, member++);
+      ctf_dict_close (fp);
+    }
+  if (err != ECTF_NEXT_END)
+    {
+      dump_ctf_errs (NULL);
+      error (_("CTF member open failure: %s\n"), ctf_errmsg (err));
+      ret = false;
+    }
 
  fail:
   ctf_dict_close (parent);
@@ -17269,8 +17267,8 @@ load_specific_debug_section (enum dwarf_section_display_enum  debug,
   section->address = sec->sh_addr;
   section->filename = filedata->file_name;
   section->start = (unsigned char *) get_data (NULL, filedata,
-                                               sec->sh_offset, 1,
-                                               sec->sh_size, buf);
+					       sec->sh_offset, 1,
+					       sec->sh_size, buf);
   if (section->start == NULL)
     section->size = 0;
   else
@@ -17388,7 +17386,7 @@ get_build_id (void * data)
        i++, shdr++)
     {
       if (shdr->sh_type != SHT_NOTE)
-        continue;
+	continue;
 
       char * next;
       char * end;
@@ -17403,10 +17401,10 @@ get_build_id (void * data)
 
       enote = (Elf_External_Note *) get_section_contents (shdr, filedata);
       if (enote == NULL)
-        continue;
+	continue;
 
       if (align < 4)
-        align = 4;
+	align = 4;
       else if (align != 4 && align != 8)
 	{
 	  free (enote);
@@ -17417,92 +17415,92 @@ get_build_id (void * data)
       data_remaining = end - (char *) enote;
 
       if (!is_ia64_vms (filedata))
-        {
-          min_notesz = offsetof (Elf_External_Note, name);
-          if (data_remaining < min_notesz)
-            {
+	{
+	  min_notesz = offsetof (Elf_External_Note, name);
+	  if (data_remaining < min_notesz)
+	    {
 	      warn (_("\
 malformed note encountered in section %s whilst scanning for build-id note\n"),
 		    printable_section_name (filedata, shdr));
 	      free (enote);
-              continue;
-            }
-          data_remaining -= min_notesz;
+	      continue;
+	    }
+	  data_remaining -= min_notesz;
 
-          inote.type     = BYTE_GET (enote->type);
-          inote.namesz   = BYTE_GET (enote->namesz);
-          inote.namedata = enote->name;
-          inote.descsz   = BYTE_GET (enote->descsz);
-          inote.descdata = ((char *) enote
-                            + ELF_NOTE_DESC_OFFSET (inote.namesz, align));
-          inote.descpos  = offset + (inote.descdata - (char *) enote);
-          next = ((char *) enote
-                  + ELF_NOTE_NEXT_OFFSET (inote.namesz, inote.descsz, align));
-        }
+	  inote.type     = BYTE_GET (enote->type);
+	  inote.namesz   = BYTE_GET (enote->namesz);
+	  inote.namedata = enote->name;
+	  inote.descsz   = BYTE_GET (enote->descsz);
+	  inote.descdata = ((char *) enote
+			    + ELF_NOTE_DESC_OFFSET (inote.namesz, align));
+	  inote.descpos  = offset + (inote.descdata - (char *) enote);
+	  next = ((char *) enote
+		  + ELF_NOTE_NEXT_OFFSET (inote.namesz, inote.descsz, align));
+	}
       else
-        {
-          Elf64_External_VMS_Note *vms_enote;
+	{
+	  Elf64_External_VMS_Note *vms_enote;
 
-          /* PR binutils/15191
-             Make sure that there is enough data to read.  */
-          min_notesz = offsetof (Elf64_External_VMS_Note, name);
-          if (data_remaining < min_notesz)
-            {
+	  /* PR binutils/15191
+	     Make sure that there is enough data to read.  */
+	  min_notesz = offsetof (Elf64_External_VMS_Note, name);
+	  if (data_remaining < min_notesz)
+	    {
 	      warn (_("\
 malformed note encountered in section %s whilst scanning for build-id note\n"),
 		    printable_section_name (filedata, shdr));
 	      free (enote);
-              continue;
-            }
-          data_remaining -= min_notesz;
+	      continue;
+	    }
+	  data_remaining -= min_notesz;
 
-          vms_enote = (Elf64_External_VMS_Note *) enote;
-          inote.type     = BYTE_GET (vms_enote->type);
-          inote.namesz   = BYTE_GET (vms_enote->namesz);
-          inote.namedata = vms_enote->name;
-          inote.descsz   = BYTE_GET (vms_enote->descsz);
-          inote.descdata = inote.namedata + align_power (inote.namesz, 3);
-          inote.descpos  = offset + (inote.descdata - (char *) enote);
-          next = inote.descdata + align_power (inote.descsz, 3);
-        }
+	  vms_enote = (Elf64_External_VMS_Note *) enote;
+	  inote.type     = BYTE_GET (vms_enote->type);
+	  inote.namesz   = BYTE_GET (vms_enote->namesz);
+	  inote.namedata = vms_enote->name;
+	  inote.descsz   = BYTE_GET (vms_enote->descsz);
+	  inote.descdata = inote.namedata + align_power (inote.namesz, 3);
+	  inote.descpos  = offset + (inote.descdata - (char *) enote);
+	  next = inote.descdata + align_power (inote.descsz, 3);
+	}
 
       /* Skip malformed notes.  */
       if ((size_t) (inote.descdata - inote.namedata) < inote.namesz
-          || (size_t) (inote.descdata - inote.namedata) > data_remaining
-          || (size_t) (next - inote.descdata) < inote.descsz
-          || ((size_t) (next - inote.descdata)
-              > data_remaining - (size_t) (inote.descdata - inote.namedata)))
-        {
+	  || (size_t) (inote.descdata - inote.namedata) > data_remaining
+	  || (size_t) (next - inote.descdata) < inote.descsz
+	  || ((size_t) (next - inote.descdata)
+	      > data_remaining - (size_t) (inote.descdata - inote.namedata)))
+	{
 	  warn (_("\
 malformed note encountered in section %s whilst scanning for build-id note\n"),
 		printable_section_name (filedata, shdr));
 	  free (enote);
-          continue;
-        }
+	  continue;
+	}
 
       /* Check if this is the build-id note. If so then convert the build-id
-         bytes to a hex string.  */
+	 bytes to a hex string.  */
       if (inote.namesz > 0
-          && startswith (inote.namedata, "GNU")
-          && inote.type == NT_GNU_BUILD_ID)
-        {
-          size_t j;
-          char * build_id;
+	  && startswith (inote.namedata, "GNU")
+	  && inote.type == NT_GNU_BUILD_ID)
+	{
+	  size_t j;
+	  char * build_id;
 
-          build_id = malloc (inote.descsz * 2 + 1);
-          if (build_id == NULL)
+	  build_id = malloc (inote.descsz * 2 + 1);
+	  if (build_id == NULL)
 	    {
 	      free (enote);
 	      return NULL;
 	    }
 
-          for (j = 0; j < inote.descsz; ++j)
-            sprintf (build_id + (j * 2), "%02x", inote.descdata[j] & 0xff);
-          build_id[inote.descsz * 2] = '\0';
+	  for (j = 0; j < inote.descsz; ++j)
+	    sprintf (build_id + (j * 2), "%02x", inote.descdata[j] & 0xff);
+	  build_id[inote.descsz * 2] = '\0';
 	  free (enote);
 
-          return (unsigned char *) build_id;
-        }
+	  return (unsigned char *) build_id;
+	}
       free (enote);
     }
 
@@ -17990,9 +17988,9 @@ display_arc_attribute (const unsigned char * p,
 	{
 	default:
 	  if (val > 0 && val < 16)
-	      printf ("Core%d\n", val);
+	    printf ("Core%d\n", val);
 	  else
-	      printf ("Unknown\n");
+	    printf ("Unknown\n");
 	  break;
 
 	case 0:
@@ -18045,14 +18043,14 @@ display_arc_attribute (const unsigned char * p,
 
     case Tag_ARC_ABI_enumsize:
       READ_ULEB (val, p, end);
-      printf ("  Tag_ARC_ABI_enumsize: %s\n", val ? _("default") :
-	      _("smallest"));
+      printf ("  Tag_ARC_ABI_enumsize: %s\n",
+	      val ? _("default") : _("smallest"));
       break;
 
     case Tag_ARC_ABI_exceptions:
       READ_ULEB (val, p, end);
-      printf ("  Tag_ARC_ABI_exceptions: %s\n", val ? _("OPTFP")
-	      : _("default"));
+      printf ("  Tag_ARC_ABI_exceptions: %s\n",
+	      val ? _("OPTFP") : _("default"));
       break;
 
     case Tag_ARC_ABI_double_size:
@@ -18669,7 +18667,7 @@ display_s390_gnu_attribute (const unsigned char * p,
 	  break;
 	}
       return p;
-   }
+    }
 
   return display_tag_value (tag & 1, p, end);
 }
@@ -18830,7 +18828,7 @@ display_mips_gnu_attribute (const unsigned char * p,
       READ_ULEB (val, p, end);
       print_mips_fp_abi_value (val);
       return p;
-   }
+    }
 
   if (tag == Tag_GNU_MIPS_ABI_MSA)
     {
@@ -19212,7 +19210,7 @@ display_msp430_attribute (const unsigned char * p,
 	  printf ("%" PRId64 " (0x%" PRIx64 ")\n", val, val);
 	}
       break;
-   }
+    }
 
   assert (p <= end);
   return p;
@@ -19448,7 +19446,7 @@ display_csky_attribute (const unsigned char * p,
       break;
     default:
       return display_tag_value (tag, p, end);
-     }
+    }
   return p;
 }
 
@@ -19506,7 +19504,7 @@ process_attributes (Filedata * filedata,
       if (attr_len > section_len)
 	{
 	  error (_("Bad attribute length (%u > %u)\n"),
-		  (unsigned) attr_len, (unsigned) section_len);
+		 (unsigned) attr_len, (unsigned) section_len);
 	  attr_len = section_len;
 	  res = false;
 	}
@@ -19567,7 +19565,7 @@ process_attributes (Filedata * filedata,
 	  if (size > attr_len)
 	    {
 	      error (_("Bad subsection length (%u > %u)\n"),
-		      (unsigned) size, (unsigned) attr_len);
+		     (unsigned) size, (unsigned) attr_len);
 	      res = false;
 	      size = attr_len;
 	    }
@@ -19575,7 +19573,7 @@ process_attributes (Filedata * filedata,
 	  if (size < 6)
 	    {
 	      error (_("Bad subsection length (%u < 6)\n"),
-		      (unsigned) size);
+		     (unsigned) size);
 	      res = false;
 	      section_len = 0;
 	      break;
@@ -19813,11 +19811,12 @@ elf_parse_attrs_subsection_v2 (const unsigned char *cursor,
       op.err = true;
     }
 
-  const size_t MAX_SUBSECTION_NAME_LEN
-    = subsection_len - F_SUBSECTION_LEN
-      - F_SUBSECTION_COMPREHENSION - F_SUBSECTION_ENCODING;
-  size_t subsection_name_len
-    = strnlen ((char *) cursor, MAX_SUBSECTION_NAME_LEN);
+  size_t MAX_SUBSECTION_NAME_LEN = (subsection_len
+				    - F_SUBSECTION_LEN
+				    - F_SUBSECTION_COMPREHENSION
+				    - F_SUBSECTION_ENCODING);
+  size_t subsection_name_len = strnlen ((char *) cursor,
+					MAX_SUBSECTION_NAME_LEN);
   if (subsection_name_len >= MAX_SUBSECTION_NAME_LEN)
     {
       error (_("Subsection name seems corrupted (missing '\\0')\n"));
@@ -19966,7 +19965,7 @@ process_attributes_v2 (Filedata *filedata,
       if (op.err)
 	{
 	  error (_("Cannot parse subsection at offset %"PRIx64"\n"),
-	    sec_hdr->sh_size - remaining);
+		 sec_hdr->sh_size - remaining);
 	  res = false;
 	  goto free_data;
 	}
@@ -20175,11 +20174,11 @@ print_mips_isa_ext (unsigned int isa_ext)
 static signed int
 get_mips_reg_size (int reg_size)
 {
-  return (reg_size == AFL_REG_NONE) ? 0
-	 : (reg_size == AFL_REG_32) ? 32
-	 : (reg_size == AFL_REG_64) ? 64
-	 : (reg_size == AFL_REG_128) ? 128
-	 : -1;
+  return (reg_size == AFL_REG_NONE ? 0
+	  : reg_size == AFL_REG_32 ? 32
+	  : reg_size == AFL_REG_64 ? 64
+	  : reg_size == AFL_REG_128 ? 128
+	  : -1);
 }
 
 /* If DUMP_GOT is true, display only the GOT related contents.
@@ -20241,7 +20240,8 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 		  abiflags_in.flags1 = BYTE_GET (abiflags_ext->flags1);
 		  abiflags_in.flags2 = BYTE_GET (abiflags_ext->flags2);
 
-		  printf ("\nMIPS ABI Flags Version: %d\n", abiflags_in.version);
+		  printf ("\nMIPS ABI Flags Version: %d\n",
+			  abiflags_in.version);
 		  printf ("\nISA: MIPS%d", abiflags_in.isa_level);
 		  if (abiflags_in.isa_rev > 1)
 		    printf ("r%d", abiflags_in.isa_rev);
@@ -20513,7 +20513,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 	}
 
       eopt = (Elf_External_Options *) get_data (NULL, filedata, options_offset, 1,
-                                                sect->sh_size, _("options"));
+						sect->sh_size, _("options"));
       if (eopt)
 	{
 	  Elf_Internal_Options option;
@@ -20865,7 +20865,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 
       offset = offset_from_vma (filedata, pltgot, global_end - pltgot);
       data = (unsigned char *) get_data (NULL, filedata, offset,
-                                         global_end - pltgot, 1,
+					 global_end - pltgot, 1,
 					 _("Global Offset Table data"));
       /* PR 12855: Null data is handled gracefully throughout.  */
       data_end = data + (global_end - pltgot);
@@ -20956,7 +20956,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 
 		  if (valid_dynamic_name (filedata, psym->st_name))
 		    print_symbol_name (sym_width,
-				  get_dynamic_name (filedata, psym->st_name));
+				       get_dynamic_name (filedata, psym->st_name));
 		  else
 		    printf (_("<corrupt: %14ld>"), psym->st_name);
 		}
@@ -21002,7 +21002,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 
       offset = offset_from_vma (filedata, mips_pltgot, end - mips_pltgot);
       data = (unsigned char *) get_data (NULL, filedata, offset, end - mips_pltgot,
-                                         1, _("Procedure Linkage Table data"));
+					 1, _("Procedure Linkage Table data"));
       if (data == NULL)
 	{
 	  free (rels);
@@ -21044,7 +21044,7 @@ process_mips_specific (Filedata * filedata, bool dump_got)
 		      printable_section_name_from_index (filedata, psym->st_shndx, NULL));
 	      if (valid_dynamic_name (filedata, psym->st_name))
 		print_symbol_name (sym_width,
-			      get_dynamic_name (filedata, psym->st_name));
+				   get_dynamic_name (filedata, psym->st_name));
 	      else
 		printf (_("<corrupt: %14ld>"), psym->st_name);
 	    }
@@ -21267,16 +21267,16 @@ process_got_section_contents (Filedata * filedata)
 	    uint32_t j, n = entries;
 	    uint32_t addr;
 	    struct got32
-	      {
-		unsigned char bytes[4];
-	      } *got;
+	    {
+	      unsigned char bytes[4];
+	    } *got;
 
 	    if (do_wide)
 	      printf (_("   Index:  Address      Reloc             Sym. Name + Addend/Value\n"));
-		      /* |---9---| |---8--| |---------22---------| |...........  */
+	    /*           |---9---| |---8--| |---------22---------| |...........  */
 	    else
 	      printf (_(" Index:  Address      Reloc        Sym. Name + Addend/Value\n"));
-		    /* |--7--| |---8--| |-------17------| |...........  */
+	    /*           |--7--| |---8--| |-------17------| |...........  */
 
 	    addr = section->sh_addr;
 	    got = (struct got32 *) data;
@@ -21296,16 +21296,16 @@ process_got_section_contents (Filedata * filedata)
 	  {
 	    uint64_t j, addr;
 	    struct got64
-	      {
-		unsigned char bytes[4];
-	      } *got;
+	    {
+	      unsigned char bytes[4];
+	    } *got;
 
 	    if (do_wide)
 	      printf (_("   Index:      Address          Reloc             Sym. Name + Addend/Value\n"));
-		      /* |---9---| |------16------| |---------22---------| |...........  */
+	    /*           |---9---| |------16------| |---------22---------| |...........  */
 	    else
 	      printf (_(" Index:    Address       Reloc         Sym. Name + Addend/Value\n"));
-		      /* |--7--| |----12----| |------17-------| |...........  */
+	    /*           |--7--| |----12----| |------17-------| |...........  */
 
 	    addr = section->sh_addr;
 	    got = (struct got64 *) data;
@@ -21371,8 +21371,8 @@ process_gnu_liblist (Filedata * filedata)
 	    break;
 
 	  elib = (Elf32_External_Lib *)
-              get_data (NULL, filedata, section->sh_offset, 1, section->sh_size,
-                        _("liblist section data"));
+	    get_data (NULL, filedata, section->sh_offset, 1, section->sh_size,
+		      _("liblist section data"));
 
 	  if (elib == NULL)
 	    {
@@ -21382,8 +21382,8 @@ process_gnu_liblist (Filedata * filedata)
 
 	  string_sec = filedata->section_headers + section->sh_link;
 	  strtab = (char *) get_data (NULL, filedata, string_sec->sh_offset, 1,
-                                      string_sec->sh_size,
-                                      _("liblist string table"));
+				      string_sec->sh_size,
+				      _("liblist string table"));
 	  if (strtab == NULL
 	      || section->sh_entsize != sizeof (Elf32_External_Lib))
 	    {
@@ -21460,7 +21460,7 @@ get_note_type (Filedata * filedata, unsigned e_type)
       case NT_TASKSTRUCT:
 	return _("NT_TASKSTRUCT (task structure)");
       case NT_GDB_TDESC:
-        return _("NT_GDB_TDESC (GDB XML target description)");
+	return _("NT_GDB_TDESC (GDB XML target description)");
       case NT_PRXFPREG:
 	return _("NT_PRXFPREG (user_xfpregs structure)");
       case NT_PPC_VMX:
@@ -22229,7 +22229,8 @@ print_gnu_property_note (Filedata * filedata, Elf_Internal_Note * pnote)
 
 		case GNU_PROPERTY_X86_FEATURE_2_NEEDED:
 		  if (datasz != 4)
-		    printf (_("x86 feature needed: <corrupt length: %#x> "), datasz);
+		    printf (_("x86 feature needed: <corrupt length: %#x> "),
+			    datasz);
 		  else
 		    {
 		      printf ("x86 feature needed: ");
@@ -22706,7 +22707,8 @@ get_netbsd_elfcore_note_type (Filedata * filedata, unsigned e_type)
 
       if (e_type < NT_NETBSDCORE_FIRSTMACH)
 	{
-	  snprintf (buff, sizeof (buff), _("Unknown note type: (0x%08x)"), e_type);
+	  snprintf (buff, sizeof (buff),
+		    _("Unknown note type: (0x%08x)"), e_type);
 	  return buff;
 	}
       break;
@@ -22714,8 +22716,8 @@ get_netbsd_elfcore_note_type (Filedata * filedata, unsigned e_type)
 
   switch (filedata->file_header.e_machine)
     {
-    /* On the Alpha, SPARC (32-bit and 64-bit), PT_GETREGS == mach+0
-       and PT_GETFPREGS == mach+2.  */
+      /* On the Alpha, SPARC (32-bit and 64-bit), PT_GETREGS == mach+0
+	 and PT_GETFPREGS == mach+2.  */
 
     case EM_OLD_ALPHA:
     case EM_ALPHA:
@@ -22733,9 +22735,9 @@ get_netbsd_elfcore_note_type (Filedata * filedata, unsigned e_type)
 	}
       break;
 
-    /* On SuperH, PT_GETREGS == mach+3 and PT_GETFPREGS == mach+5.
-       There's also old PT___GETREGS40 == mach + 1 for old reg
-       structure which lacks GBR.  */
+      /* On SuperH, PT_GETREGS == mach+3 and PT_GETFPREGS == mach+5.
+	 There's also old PT___GETREGS40 == mach + 1 for old reg
+	 structure which lacks GBR.  */
     case EM_SH:
       switch (e_type)
 	{
@@ -22750,8 +22752,8 @@ get_netbsd_elfcore_note_type (Filedata * filedata, unsigned e_type)
 	}
       break;
 
-    /* On all other arch's, PT_GETREGS == mach+1 and
-       PT_GETFPREGS == mach+3.  */
+      /* On all other arch's, PT_GETREGS == mach+1 and
+	 PT_GETFPREGS == mach+3.  */
     default:
       switch (e_type)
 	{
@@ -22921,12 +22923,14 @@ print_fdo_note (Elf_Internal_Note * pnote)
 {
   if (pnote->descsz > 0 && pnote->type == FDO_PACKAGING_METADATA)
     {
-      printf (_("    Packaging Metadata: %.*s\n"), (int) pnote->descsz, pnote->descdata);
+      printf (_("    Packaging Metadata: %.*s\n"),
+	      (int) pnote->descsz, pnote->descdata);
       return true;
     }
   if (pnote->descsz > 0 && pnote->type == FDO_DLOPEN_METADATA)
     {
-      printf (_("    Dlopen Metadata: %.*s\n"), (int) pnote->descsz, pnote->descdata);
+      printf (_("    Dlopen Metadata: %.*s\n"),
+	      (int) pnote->descsz, pnote->descdata);
       return true;
     }
   return false;
@@ -23772,7 +23776,7 @@ print_qnx_note (Elf_Internal_Note *pnote)
     }
   return true;
 
-desc_size_fail:
+ desc_size_fail:
   printf (_("  <corrupt - data size is too small>\n"));
   error (_("corrupt QNX note: data size is too small\n"));
   return false;
@@ -23931,7 +23935,8 @@ process_notes_at (Filedata *           filedata,
   else
     printf ("\n");
   if (section)
-    printf (_("Displaying notes found in: %s\n"), printable_section_name (filedata, section));
+    printf (_("Displaying notes found in: %s\n"),
+	    printable_section_name (filedata, section));
   else
     printf (_("Displaying notes found at file offset 0x%08" PRIx64
 	      " with length 0x%08" PRIx64 ":\n"),
@@ -24105,7 +24110,7 @@ process_v850_notes (Filedata * filedata, uint64_t offset, uint64_t length)
     return false;
 
   pnotes = (Elf_External_Note *) get_data (NULL, filedata, offset, 1, length,
-                                           _("v850 notes"));
+					   _("v850 notes"));
   if (pnotes == NULL)
     return false;
 
@@ -24178,7 +24183,7 @@ process_note_sections (Filedata * filedata)
 	  n++;
 	}
 
-      if ((   filedata->file_header.e_machine == EM_V800
+      if ((filedata->file_header.e_machine == EM_V800
 	   || filedata->file_header.e_machine == EM_V850
 	   || filedata->file_header.e_machine == EM_CYGNUS_V850)
 	  && section->sh_type == SHT_RENESAS_INFO)
@@ -24277,14 +24282,14 @@ process_arch_specific (Filedata * filedata)
       return process_mips_specific (filedata, false);
 
     case EM_MSP430:
-     return process_attributes (filedata, "mspabi", SHT_MSP430_ATTRIBUTES,
-				display_msp430_attribute,
-				display_msp430_gnu_attribute);
+      return process_attributes (filedata, "mspabi", SHT_MSP430_ATTRIBUTES,
+				 display_msp430_attribute,
+				 display_msp430_gnu_attribute);
 
     case EM_RISCV:
-     return process_attributes (filedata, "riscv", SHT_RISCV_ATTRIBUTES,
-				display_riscv_attribute,
-				display_generic_attribute);
+      return process_attributes (filedata, "riscv", SHT_RISCV_ATTRIBUTES,
+				 display_riscv_attribute,
+				 display_generic_attribute);
 
     case EM_NDS32:
       return process_nds32_specific (filedata);
@@ -24498,7 +24503,7 @@ open_file (const char * pathname, bool is_separate)
   if (filedata)
     {
       if (filedata->handle)
-        fclose (filedata->handle);
+	fclose (filedata->handle);
       free (filedata);
     }
   return NULL;
