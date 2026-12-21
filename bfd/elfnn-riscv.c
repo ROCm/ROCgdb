@@ -7174,6 +7174,33 @@ bfd_elfNN_riscv_init_relax_passes (struct bfd_link_info *info)
   return htab->num_relax_passes;
 }
 
+/* Return true if SEC has an R_RISCV_TPREL_LO12_I/S without
+   R_RISCV_RELAX, for the same symbol and addend as REL, or for any
+   symbol if REL is NULL.  Matching is by symbol, not by sequence, so
+   other relaxable sequences for the same symbol are kept too.  */
+
+static bool
+riscv_tls_le_has_unrelaxable_lo (asection *sec, Elf_Internal_Rela *relocs,
+				 Elf_Internal_Rela *rel)
+{
+  for (unsigned int i = 0; i < sec->reloc_count; i++)
+    {
+      Elf_Internal_Rela *r = relocs + i;
+      int type = ELFNN_R_TYPE (r->r_info);
+
+      if ((type == R_RISCV_TPREL_LO12_I || type == R_RISCV_TPREL_LO12_S)
+	  && (rel == NULL
+	      || (ELFNN_R_SYM (r->r_info) == ELFNN_R_SYM (rel->r_info)
+		  && r->r_addend == rel->r_addend)))
+	{
+	  unsigned int j = i;
+	  if (!riscv_relax_skip_paired_relax (sec, relocs, &j))
+	    return true;
+	}
+    }
+  return false;
+}
+
 /* Relax a section, using the pass that info->relax_pass selects.  */
 
 static bool
@@ -7191,6 +7218,7 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
   riscv_pcgp_relocs pcgp_relocs;
   const riscv_relax_pass *pass;
   static asection *first_section = NULL;
+  bool tls_le_unpaired_lo;
 
   *again = false;
 
@@ -7248,6 +7276,10 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
       htab->max_alignment = max_alignment;
     }
 
+  /* Unrelaxable TPREL_LO12 relocs are rare; check for them once.  */
+  tls_le_unpaired_lo
+    = riscv_tls_le_has_unrelaxable_lo (sec, relocs, NULL);
+
   /* Examine and consider relaxing each reloc.  */
   for (i = 0; i < sec->reloc_count; i++)
     {
@@ -7264,6 +7296,15 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
       if (!pass->select (abfd, sec, info, relocs, &i, &relax_func))
 	goto fail;
       if (relax_func == NULL)
+	continue;
+
+      /* Keep the lui/add if a TPREL_LO12 for the same symbol is not
+	 relaxable, since it still uses their result.  */
+      if (relax_func == _bfd_riscv_relax_tls_le
+	  && tls_le_unpaired_lo
+	  && (ELFNN_R_TYPE (rel->r_info) == R_RISCV_TPREL_HI20
+	      || ELFNN_R_TYPE (rel->r_info) == R_RISCV_TPREL_ADD)
+	  && riscv_tls_le_has_unrelaxable_lo (sec, relocs, rel))
 	continue;
 
       data->relocs = relocs;

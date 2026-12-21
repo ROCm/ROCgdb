@@ -630,5 +630,6 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "tlsdesc-le-norelax"
     run_dump_test "tlsdesc-unrelaxed"
     run_dump_test "tlsdesc-unrelaxed-le"
+    run_dump_test "tlsle-partial-relax"
     run_dump_test "absolute-no-relative"
 }
