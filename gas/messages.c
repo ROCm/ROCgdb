@@ -362,7 +362,7 @@ as_fatal (const char *format, ...)
   as_show_where ();
   va_start (args, format);
   fprintf (stderr, _("Fatal error: "));
-  bfd_print (fprintf, stderr, format, args);
+  bfd_print ((bfd_print_callback) fprintf, stderr, format, args);
   (void) putc ('\n', stderr);
   va_end (args);
   as_report_context ();
