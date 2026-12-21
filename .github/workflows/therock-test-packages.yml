@@ -101,9 +101,21 @@ jobs:
         # explicitly rather than relying on argparse last-wins behaviour.
         id: patch-scripts
         env:
-          COMPONENTS: ${{ steps.configure.outputs.components }}
+          # Newer TheRock refs bundle the matrix into a single 'test_config'
+          # JSON object; older ones emit 'components' directly.
+          TEST_CONFIG: ${{ steps.configure.outputs.test_config }}
+          LEGACY_COMPONENTS: ${{ steps.configure.outputs.components }}
           TEST_OPTIONS: ${{ inputs.test_options }}
         run: |
+          if [[ -n "$TEST_CONFIG" ]]; then
+            COMPONENTS=$(echo "$TEST_CONFIG" | jq -c '.components')
+          else
+            COMPONENTS="$LEGACY_COMPONENTS"
+          fi
+          if [[ -z "$COMPONENTS" || "$COMPONENTS" == "null" ]]; then
+            echo "::error::fetch_test_configurations.py produced no test components output"
+            exit 1
+          fi
           strip_tests=false
           if [[ " $TEST_OPTIONS " == *" --tests "* ]]; then
             strip_tests=true
