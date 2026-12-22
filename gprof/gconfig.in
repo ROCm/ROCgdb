@@ -16,7 +16,8 @@
    */
 #undef HAVE_DCGETTEXT
 
-/* Is the prototype for getopt in <unistd.h> in the expected format? */
+/* Define to 1 if you have the declaration of `getopt', and to 0 if you don't.
+   */
 #undef HAVE_DECL_GETOPT
 
 /* Define to 1 if you have the <dlfcn.h> header file. */

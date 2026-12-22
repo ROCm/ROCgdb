@@ -451,21 +451,11 @@ AC_CHECK_FUNCS(close getrusage glob lseek mkstemp open realpath waitpid mallinfo
 
 BFD_BINARY_FOPEN
 
-AC_CHECK_DECLS([environ, strnlen, stpcpy, strtoull])
+AC_CHECK_DECLS([environ, getopt, strnlen, stpcpy, strtoull])
 
 GCC_AC_FUNC_MMAP
 
 AC_SEARCH_LIBS([dlopen], [dl])
-
-AC_MSG_CHECKING(for a known getopt prototype in unistd.h)
-AC_CACHE_VAL(ld_cv_decl_getopt_unistd_h,
-[AC_COMPILE_IFELSE([AC_LANG_PROGRAM([#include <unistd.h>], [extern int getopt (int, char *const*, const char *);])],
-ld_cv_decl_getopt_unistd_h=yes, ld_cv_decl_getopt_unistd_h=no)])
-AC_MSG_RESULT($ld_cv_decl_getopt_unistd_h)
-if test $ld_cv_decl_getopt_unistd_h = yes; then
-  AC_DEFINE([HAVE_DECL_GETOPT], 1,
-	    [Is the prototype for getopt in <unistd.h> in the expected format?])
-fi
 
 dnl xxhash support from gdbsupport/common.m4
 AC_MSG_CHECKING([whether to use xxhash])
