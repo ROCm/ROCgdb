@@ -1977,6 +1977,67 @@ tpoff (struct bfd_link_info *info, bfd_vma address)
   return htab->tls_size + htab->tls_sec->vma - address;
 }
 
+/* Report a relocation NAME whose field does not lie inside its section.
+   A relocation at OFFSET accesses a field of SIZE octets, and the
+   section holds only LIMIT octets.  */
+
+static void
+elf_s390_reloc_offset_error (const bfd *abfd, const asection *sec,
+			     const char *name, bfd_vma offset, bfd_vma size,
+			     bfd_vma limit)
+{
+  if (offset > limit)
+    _bfd_error_handler
+      /* xgettext:c-format */
+      (_("%pB: bad reloc offset (%#" PRIx64 " > %#" PRIx64 ") "
+	 "for %s in section `%pA'"),
+       abfd, (uint64_t) offset, (uint64_t) limit, name, sec);
+  else
+    _bfd_error_handler
+      /* xgettext:c-format */
+      (_("%pB: bad reloc offset (%#" PRIx64 " + %#" PRIx64 " > %#" PRIx64 ") "
+	 "for %s in section `%pA'"),
+       abfd, (uint64_t) offset, (uint64_t) size, (uint64_t) limit, name, sec);
+  bfd_set_error (bfd_error_bad_value);
+}
+
+/* Return true if a field of SIZE octets at OFFSET lies inside SEC.  The
+   section contents hold LIMIT octets.  NAME is the relocation, for the
+   diagnostic.  */
+
+static bool
+elf_s390_reloc_offset_in_range (const bfd *abfd, const asection *sec,
+				const char *name, bfd_vma offset,
+				bfd_vma size, bfd_vma limit)
+{
+  if (offset > limit || size > limit - offset)
+    {
+      elf_s390_reloc_offset_error (abfd, sec, name, offset, size, limit);
+      return false;
+    }
+  return true;
+}
+
+/* Return the number of octets the relocation of type R_TYPE accesses in
+   the section contents.  R_390_TLS_LOAD, R_390_TLS_GDCALL and
+   R_390_TLS_LDCALL have no howto size, but the TLS transitions read and
+   rewrite the instruction at their offset; a 6-octet brasl
+   call is checked where it is rewritten.  */
+
+static bfd_vma
+elf_s390_reloc_field_octets (unsigned int r_type, reloc_howto_type *howto)
+{
+  switch (r_type)
+    {
+    case R_390_TLS_LOAD:
+    case R_390_TLS_GDCALL:
+    case R_390_TLS_LDCALL:
+      return 4;
+    default:
+      return bfd_get_reloc_size (howto);
+    }
+}
+
 /* Complain if TLS instruction relocation is against an invalid
    instruction.  */
 
@@ -2087,6 +2148,20 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	}
 
       howto = elf_howto_table + r_type;
+
+      /* The relocation applies a field to the section contents, so the
+	 field must lie inside the section.  R_390_NONE has no field.
+	 The check runs before the relocatable-link handling, so ld -r
+	 rejects a bad offset too.  */
+      if (r_type != R_390_NONE
+	  && !elf_s390_reloc_offset_in_range (input_bfd, input_section,
+					      howto->name, rel->r_offset,
+					      elf_s390_reloc_field_octets
+					      (r_type, howto),
+					      bfd_get_section_limit_octets
+					      (input_bfd, input_section)))
+	return false;
+
       r_symndx = ELF32_R_SYM (rel->r_info);
 
       h = NULL;

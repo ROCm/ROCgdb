@@ -177,6 +177,7 @@ set s390xtests {
 if { [istarget "s390-*-*"] || [istarget "s390x-*-*"] } {
     run_ld_link_tests $s390tests
 
+    run_dump_test "reloc-offset-bounds_31"
     run_dump_test "pr26918-1"
     run_dump_test "reloccheck-1"
     run_dump_test "reloctlsle-1"
@@ -205,4 +206,9 @@ if [istarget "s390x-*-*"] {
 	# Test --no-ld-generated-unwind-info
 	run_dump_test "sframe-command-line-2"
     }
+
+    run_dump_test "reloc-offset-bounds_64"
+    run_dump_test "reloc-offset-bounds-r_64"
+    run_dump_test "reloc-offset-fit_64"
+    run_dump_test "reloc-tls-gdcall_64"
 }
