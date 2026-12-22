@@ -1998,6 +1998,36 @@ invalid_tls_insn (bfd *input_bfd,
   bfd_set_error (bfd_error_bad_value);
 }
 
+/* Return TRUE if relocation R_TYPE in INPUT_SECTION against the local
+   STT_GNU_IFUNC symbol R_SYMNDX of ABFD goes to the symbol's PLT slot.
+   A non-SEC_ALLOC section is not loaded, so, as for a global
+   STT_GNU_IFUNC symbol, R_390_8 to R_390_32 in it are relocated against
+   the symbol itself.  So are other relocations in it when there is no
+   slot: the relocation scan, which creates the slot, skips such
+   sections.  */
+
+static bool
+elf_s390_local_ifunc_plt_p (const bfd *abfd, const asection *input_section,
+			    unsigned long r_symndx, unsigned int r_type)
+{
+  const struct plt_entry *local_plt;
+
+  if ((input_section->flags & SEC_ALLOC) != 0)
+    return true;
+
+  switch (r_type)
+    {
+    case R_390_8:
+    case R_390_16:
+    case R_390_32:
+      return false;
+    default:
+      local_plt = elf_s390_local_plt (abfd);
+      return (local_plt != NULL
+	      && local_plt[r_symndx].plt.offset != (bfd_vma) -1);
+    }
+}
+
 /* Relocate a 390 ELF section.  */
 
 static int
@@ -2067,7 +2097,9 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	{
 	  sym = local_syms + r_symndx;
 	  sec = local_sections[r_symndx];
-	  if (ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC)
+	  if (ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC
+	      && elf_s390_local_ifunc_plt_p (input_bfd, input_section,
+					     r_symndx, r_type))
 	    {
 	      struct plt_entry *local_plt = elf_s390_local_plt (input_bfd);
 	      if (local_plt == NULL)
