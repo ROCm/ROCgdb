@@ -1085,7 +1085,8 @@ elf_s390_check_relocs (bfd *abfd,
 		 address taking and require pointer equality.  */
 	      if (bfd_link_executable (info)
 		  && r_type == R_390_PLT32DBL
-		  && rel->r_offset >= 2)
+		  && rel->r_offset >= 2
+		  && rel->r_offset <= bfd_get_section_limit_octets (abfd, sec))
 		{
 		  bfd_byte *contents;
 		  void *insn_start;
@@ -2675,6 +2676,9 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		  if (relax
 		      && h->def_regular
 		      && SYMBOL_REFERENCES_LOCAL (info, h)
+		      /* The instruction starts two octets before the
+			 field.  */
+		      && rel->r_offset >= 2
 		      /* lgrl rx,sym@GOTENT -> larl rx, sym */
 		      && ((r_type == R_390_GOTENT
 			   && (bfd_get_16 (input_bfd,

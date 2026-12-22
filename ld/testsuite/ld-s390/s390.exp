@@ -178,6 +178,7 @@ if { [istarget "s390-*-*"] || [istarget "s390x-*-*"] } {
     run_ld_link_tests $s390tests
 
     run_dump_test "reloc-offset-bounds_31"
+    run_dump_test "reloc-tls-gdcall-brasl_31"
     run_dump_test "pr26918-1"
     run_dump_test "reloccheck-1"
     run_dump_test "reloctlsle-1"

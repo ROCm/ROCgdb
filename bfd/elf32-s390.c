@@ -2367,6 +2367,9 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		  if (relax
 		      && h->def_regular
 		      && SYMBOL_REFERENCES_LOCAL (info, h)
+		      /* The instruction starts two octets before the
+			 field.  */
+		      && rel->r_offset >= 2
 		      /* lrl rx,sym@GOTENT -> larl rx, sym */
 		      && ((r_type == R_390_GOTENT
 			   && (bfd_get_16 (input_bfd,
@@ -3076,6 +3079,13 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		  invalid_tls_insn (input_bfd, input_section, rel);
 		  return false;
 		}
+	      /* A brasl call is 6 octets.  */
+	      if ((insn & 0xffff0000) == 0xc0e50000
+		  && !elf_s390_reloc_offset_in_range
+			(input_bfd, input_section, howto->name, rel->r_offset,
+			 6, bfd_get_section_limit_octets (input_bfd,
+							  input_section)))
+		return false;
 	      if (!bfd_link_pic (info) && (h == NULL || h->dynindx == -1))
 		{
 		  if ((insn & 0xff000000) == 0x0d000000)
@@ -3141,6 +3151,14 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		      invalid_tls_insn (input_bfd, input_section, rel);
 		      return false;
 		    }
+		  /* A brasl call is 6 octets.  */
+		  if ((insn & 0xffff0000) == 0xc0e50000
+		      && !elf_s390_reloc_offset_in_range
+			    (input_bfd, input_section, howto->name,
+			     rel->r_offset, 6,
+			     bfd_get_section_limit_octets (input_bfd,
+							   input_section)))
+		    return false;
 
 		  if ((insn & 0xff000000) == 0x0d000000)
 		    {
