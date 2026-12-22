@@ -46,6 +46,9 @@ hppa64elf_after_parse (void)
   if (bfd_link_relocatable (&link_info))
     lang_add_unique (".text");
 
+EOF
+if test "x${OUTPUT_FORMAT}" = "xelf64-hppa"; then
+fragment <<EOF
   /* We always need to link against milli.a on HP-UX.  */
   lang_add_input_file ("milli.a",
 		       lang_input_file_is_search_file_enum,
@@ -58,6 +61,9 @@ hppa64elf_after_parse (void)
   /* HP-UX shared libraries have some unresolved symbols.  We need to
      ignore unresolved symbols in shared libraries.  */
   link_info.unresolved_syms_in_shared_libs = RM_IGNORE;
+EOF
+fi
+fragment <<EOF
 
   ldelf_after_parse ();
 }

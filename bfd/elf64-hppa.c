@@ -486,6 +486,9 @@ hppa64_get_stub_entry (const asection *input_section,
   struct elf64_hppa_stub_hash_entry *hsh_entry;
   const asection *id_sec;
 
+  if (htab->stub_group == NULL)
+    return NULL;
+
   id_sec = htab->stub_group[input_section->id].link_sec;
   if (id_sec == NULL)
     return NULL;

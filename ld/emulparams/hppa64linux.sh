@@ -24,6 +24,7 @@ NOP=0x08000240
 ENTRY="main"
 TEMPLATE_NAME=elf
 GENERATE_SHLIB_SCRIPT=yes
+EXTRA_EM_FILE=hppa64elf
 
 # We really want multiple .stub sections, one for each input .text section,
 # but for now this is good enough.
