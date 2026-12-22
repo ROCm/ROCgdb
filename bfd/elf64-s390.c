@@ -657,6 +657,9 @@ struct elf_s390_link_hash_entry
 #define GOT_TLS_IE_NLT	4	/* Initial Exec, no literal pool entry.  */
   unsigned char tls_type;
 
+  /* Don't call finish_dynamic_symbol on this symbol.  */
+  unsigned int no_finish_dynamic_symbol : 1;
+
   /* For pointer equality reasons we might need to change the symbol
      type from STT_GNU_IFUNC to STT_FUNC together with its value and
      section entry.  So after alloc_dynrelocs only these values should
@@ -784,6 +787,7 @@ link_hash_newfunc (struct bfd_hash_entry *entry,
       eh = (struct elf_s390_link_hash_entry *) entry;
       eh->gotplt_refcount = 0;
       eh->tls_type = GOT_UNKNOWN;
+      eh->no_finish_dynamic_symbol = 0;
       eh->ifunc_resolver_address = 0;
       eh->ifunc_resolver_section = NULL;
     }
@@ -1763,7 +1767,8 @@ allocate_dynrelocs (struct elf_link_hash_entry *h,
       /* Make sure this symbol is output as a dynamic symbol.
 	 Undefined weak syms won't yet be marked as dynamic.  */
       if (h->dynindx == -1
-	  && !h->forced_local)
+	  && !h->forced_local
+	  && h->root.type == bfd_link_hash_undefweak)
 	{
 	  if (! bfd_elf_link_record_dynamic_symbol (info, h))
 	    return false;
@@ -1845,7 +1850,8 @@ allocate_dynrelocs (struct elf_link_hash_entry *h,
       /* Make sure this symbol is output as a dynamic symbol.
 	 Undefined weak syms won't yet be marked as dynamic.  */
       if (h->dynindx == -1
-	  && !h->forced_local)
+	  && !h->forced_local
+	  && h->root.type == bfd_link_hash_undefweak)
 	{
 	  if (! bfd_elf_link_record_dynamic_symbol (info, h))
 	    return false;
@@ -1934,7 +1940,8 @@ allocate_dynrelocs (struct elf_link_hash_entry *h,
 	  /* Make sure this symbol is output as a dynamic symbol.
 	     Undefined weak syms won't yet be marked as dynamic.  */
 	  if (h->dynindx == -1
-	      && !h->forced_local)
+	      && !h->forced_local
+	      && h->root.type == bfd_link_hash_undefweak)
 	    {
 	      if (! bfd_elf_link_record_dynamic_symbol (info, h))
 		return false;
@@ -2425,6 +2432,8 @@ elf_s390_relocate_section (struct bfd_link_info *info,
       bfd_reloc_status_type r;
       int tls_type;
       bool resolved_to_zero;
+      bool relative_reloc;
+      bool got_to_larl;
       bool relax;
 
       r_type = ELF64_R_TYPE (rel->r_info);
@@ -2607,6 +2616,8 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	  if (htab->elf.sgot == NULL)
 	    abort ();
 
+	  relative_reloc = false;
+	  got_to_larl = false;
 	  if (h != NULL)
 	    {
 	      bool dyn;
@@ -2657,9 +2668,10 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		     least significant bit to record whether we have
 		     initialized it already.
 
-		     When doing a dynamic link, we create a .rel.got
+		     When doing a dynamic link, we create a .rela.got
 		     relocation entry to initialize the value.  This
-		     is done in the finish_dynamic_symbol routine.  */
+		     is done in the finish_dynamic_symbol routine, or
+		     below for symbols that are not dynamic.  */
 		  if ((off & 1) != 0)
 		    off &= ~1;
 		  else
@@ -2667,6 +2679,17 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		      bfd_put_64 (info->output_bfd, relocation,
 				  htab->elf.sgot->contents + off);
 		      h->got.offset |= 1;
+
+		      /* If this symbol isn't dynamic in PIC,
+			 generate R_390_RELATIVE reloc below.  */
+		      if (h->dynindx == -1
+			  && !h->forced_local
+			  && h->root.type != bfd_link_hash_undefweak
+			  && bfd_link_pic (info))
+			{
+			  elf_s390_hash_entry (h)->no_finish_dynamic_symbol = 1;
+			  relative_reloc = true;
+			}
 		    }
 
 		  /* When turning a GOT slot dereference into a direct
@@ -2711,7 +2734,7 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		      relocation = h->root.u.def.value
 			+ h->root.u.def.section->output_section->vma
 			+ h->root.u.def.section->output_offset;
-		      goto do_relocation;
+		      got_to_larl = true;
 		    }
 		}
 	      else
@@ -2733,30 +2756,38 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		{
 		  bfd_put_64 (info->output_bfd, relocation,
 			      htab->elf.sgot->contents + off);
+		  local_got_offsets[r_symndx] |= 1;
 
 		  if (bfd_link_pic (info))
-		    {
-		      asection *s;
-		      Elf_Internal_Rela outrel;
-		      bfd_byte *loc;
-
-		      s = htab->elf.srelgot;
-		      if (s == NULL)
-			abort ();
-
-		      outrel.r_offset = (htab->elf.sgot->output_section->vma
-					 + htab->elf.sgot->output_offset
-					 + off);
-		      outrel.r_info = ELF64_R_INFO (0, R_390_RELATIVE);
-		      outrel.r_addend = relocation;
-		      loc = s->contents;
-		      loc += s->reloc_count++ * sizeof (Elf64_External_Rela);
-		      bfd_elf64_swap_reloca_out (info->output_bfd, &outrel, loc);
-		    }
-
-		  local_got_offsets[r_symndx] |= 1;
+		    relative_reloc = true;
 		}
 	    }
+
+	  /* Generate a R_390_RELATIVE reloc for the GOT entry.  For
+	     dynamic symbols this is done in finish_dynamic_symbol.  */
+	  if (relative_reloc)
+	    {
+	      asection *s;
+	      Elf_Internal_Rela outrel;
+	      bfd_byte *loc;
+
+	      s = htab->elf.srelgot;
+	      if (s == NULL)
+		abort ();
+
+	      outrel.r_offset = (htab->elf.sgot->output_section->vma
+				 + htab->elf.sgot->output_offset
+				 + off);
+	      outrel.r_info = ELF64_R_INFO (0, R_390_RELATIVE);
+	      outrel.r_addend = relocation;
+	      loc = s->contents;
+	      loc += s->reloc_count++ * sizeof (Elf64_External_Rela);
+	      bfd_elf64_swap_reloca_out (info->output_bfd, &outrel, loc);
+	    }
+
+	  /* The GOT slot load has been turned into a direct reference.  */
+	  if (got_to_larl)
+	    goto do_relocation;
 
 	  if (off >= (bfd_vma) -2)
 	    abort ();
@@ -3753,6 +3784,9 @@ elf_s390_finish_dynamic_symbol (struct bfd_link_info *info,
 {
   struct elf_s390_link_hash_table *htab;
   struct elf_s390_link_hash_entry *eh = (struct elf_s390_link_hash_entry*)h;
+
+  if (eh->no_finish_dynamic_symbol)
+    abort ();
 
   htab = elf_s390_hash_table (info);
 

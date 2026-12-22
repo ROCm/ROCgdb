@@ -127,6 +127,11 @@ set s390xtests {
      "-m64" {gotreloc-1.s}
      {{objdump -dzrj.text gotreloc_64-no-pie-1b.dd}}
      "gotreloc_64-1b"}
+    {"GOT: PIE does not export symbols with GOT reference"
+     "-melf64_s390 -pie -e foo" ""
+     "-m64" {gotreloc-1.s gotreloc-2.s}
+     {{readelf "-rW --dyn-syms" gotreloc_64-pie-1.rd}}
+     "gotreloc_64-pie-1"}
     {"PLT: offset test"
      "-shared -m elf64_s390 -dT pltoffset-1.ld --no-error-rwx-segments" ""
      "-m64" {pltoffset-1.s}
@@ -198,6 +203,10 @@ if [istarget "s390x-*-*"] {
     run_dump_test "ifunc-note-nonalloc_64"
     run_dump_test "ifunc-plt-nonalloc_64"
     run_dump_test "ifunc-local-r_64"
+
+    run_dump_test "discard-pde"
+    run_dump_test "discard-pie"
+    run_dump_test "discard-shared"
 
     if { ![skip_sframe_tests] } {
 	run_dump_test "sframe-simple-1"
