@@ -2388,7 +2388,11 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	  sym = local_syms + r_symndx;
 	  sec = local_sections[r_symndx];
 
-	  if (ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC
+	  /* A relocatable link keeps the relocation against the symbol.
+	     elf_s390_check_relocs does not run for it, so there is no PLT
+	     slot either.  */
+	  if (!bfd_link_relocatable (info)
+	      && ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC
 	      && elf_s390_local_ifunc_plt_p (input_bfd, input_section,
 					     r_symndx, r_type))
 	    {

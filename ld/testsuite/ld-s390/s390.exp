@@ -183,6 +183,7 @@ if { [istarget "s390-*-*"] || [istarget "s390x-*-*"] } {
     run_dump_test "ifunc-debug-nonalloc_31"
     run_dump_test "ifunc-note-nonalloc_31"
     run_dump_test "ifunc-plt-nonalloc_31"
+    run_dump_test "ifunc-local-r_31"
 
 }
 
@@ -194,6 +195,7 @@ if [istarget "s390x-*-*"] {
     run_dump_test "ifunc-debug-nonalloc_64"
     run_dump_test "ifunc-note-nonalloc_64"
     run_dump_test "ifunc-plt-nonalloc_64"
+    run_dump_test "ifunc-local-r_64"
 
     if { ![skip_sframe_tests] } {
 	run_dump_test "sframe-simple-1"
