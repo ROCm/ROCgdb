@@ -54,8 +54,13 @@
 #include "gdbsupport/format.h"
 #include "source.h"
 #include "gdbsupport/byte-vector.h"
+#include <algorithm>
 #include <optional>
 #include "inferior.h"
+#include "cp-support.h"
+#include "hashtab.h"
+#include "gdbsupport/common-utils.h"
+#include "gdbsupport/selftest.h"
 
 /* Chain containing all defined memory-tag subcommands.  */
 
@@ -115,6 +120,82 @@ show_print_symbol_filename (struct ui_file *file, int from_tty,
   gdb_printf (file, _("Printing of source filename and "
 		      "line number with <symbol> is %s.\n"),
 	      value);
+}
+
+/* Return the length of NAME in characters.  NAME is taken to be
+   UTF-8: a continuation byte is not counted.  In any other encoding
+   this is at worst an undercount.  */
+
+static int
+symbol_name_chars (const char *name)
+{
+  int chars = 0;
+
+  for (; *name != '\0'; ++name)
+    if ((*name & 0xc0) != 0x80)
+      ++chars;
+  return chars;
+}
+
+/* Return the first CHARS characters of NAME.  A multi-byte UTF-8
+   character is never split.  */
+
+static std::string
+symbol_name_prefix (const std::string &name, int chars)
+{
+  size_t i;
+
+  for (i = 0; i < name.size (); ++i)
+    if ((name[i] & 0xc0) != 0x80 && chars-- == 0)
+      break;
+  return name.substr (0, i);
+}
+
+/* See valprint.h.  */
+
+std::string
+shorten_symbol_name (const char *name, int max_length)
+{
+  if (max_length <= 0 || symbol_name_chars (name) <= max_length)
+    return name;
+
+  /* Hash the whole name, so that names which differ only in a part
+     that is dropped below still get different suffixes.  This is the
+     hash used for long GPU kernel names in
+     amd_dbgapi_target::thread_name.  */
+  hashval_t hash = htab_hash_string (name);
+  static_assert (sizeof (hash) == 4);
+  hash = (hash >> 16) ^ (hash & 0xffff);
+  const std::string suffix = string_printf ("-%04x", (unsigned int) hash);
+  const int suffix_len = suffix.size ();
+
+  std::string shortened = name;
+
+  std::vector<std::string> names;
+  std::string base_name;
+  if (cp_function_name_suffixes (name, &names, &base_name))
+    {
+      /* Drop the parameter list, then the enclosing scopes one at a
+	 time, outermost first.  */
+      for (const std::string &candidate : names)
+	if (symbol_name_chars (candidate.c_str ()) <= max_length)
+	  return candidate;
+      shortened = names.back ();
+
+      /* Drop the template arguments of the function itself.  */
+      if (!base_name.empty ())
+	{
+	  if (symbol_name_chars (base_name.c_str ()) + suffix_len
+	      <= max_length)
+	    return base_name + suffix;
+	  shortened = base_name;
+	}
+    }
+
+  /* Cut.  A limit this small has no room for the hash.  */
+  if (max_length <= suffix_len)
+    return symbol_name_prefix (shortened, max_length);
+  return symbol_name_prefix (shortened, max_length - suffix_len) + suffix;
 }
 
 /* Number of auto-display expression currently being displayed.
@@ -553,6 +634,18 @@ print_address_symbolic (struct gdbarch *gdbarch, CORE_ADDR addr,
 			struct ui_file *stream,
 			int do_demangle, const char *lead_in)
 {
+  return print_address_symbolic (gdbarch, addr, stream, do_demangle,
+				 lead_in, nullptr);
+}
+
+/* See valprint.h.  */
+
+int
+print_address_symbolic (struct gdbarch *gdbarch, CORE_ADDR addr,
+			struct ui_file *stream,
+			int do_demangle, const char *lead_in,
+			symbol_name_limit *limit)
+{
   std::string name, filename;
   int unmapped = 0;
   int offset = 0;
@@ -561,6 +654,15 @@ print_address_symbolic (struct gdbarch *gdbarch, CORE_ADDR addr,
   if (build_address_symbolic (gdbarch, addr, do_demangle, false, &name,
 			      &offset, &filename, &line, &unmapped))
     return 0;
+
+  if (limit != nullptr)
+    {
+      name = shorten_symbol_name (name.c_str (), limit->max_length);
+
+      limit->printed_length += symbol_name_chars (name.c_str ());
+      limit->printed_bytes += name.size ();
+      limit->printed_name = name;
+    }
 
   gdb_puts (lead_in, stream);
   if (unmapped)
@@ -737,9 +839,19 @@ void
 print_address (struct gdbarch *gdbarch,
 	       CORE_ADDR addr, struct ui_file *stream)
 {
+  print_address (gdbarch, addr, stream, nullptr);
+}
+
+/* See valprint.h.  */
+
+void
+print_address (struct gdbarch *gdbarch,
+	       CORE_ADDR addr, struct ui_file *stream,
+	       symbol_name_limit *limit)
+{
   fputs_styled (paspace_and_addr (gdbarch, addr).c_str (),
 		address_style.style (), stream);
-  print_address_symbolic (gdbarch, addr, stream, asm_demangle, " ");
+  print_address_symbolic (gdbarch, addr, stream, asm_demangle, " ", limit);
 }
 
 /* Return a prefix for instruction address:
@@ -3296,11 +3408,126 @@ memory_tag_check_command (const char *args, int from_tty)
     }
 }
 
+#if GDB_SELF_TEST
+namespace selftests {
+
+static void
+test_shorten_symbol_name ()
+{
+  const std::string prefix (64, 'a');
+  const std::string long_a = prefix + "xxxx";
+  const std::string long_b = prefix + "yyyy";
+
+  /* No limit, and names that fit.  */
+  SELF_CHECK (shorten_symbol_name (long_a.c_str (), -1) == long_a);
+  SELF_CHECK (shorten_symbol_name (long_a.c_str (), 0) == long_a);
+  SELF_CHECK (shorten_symbol_name ("short_name", 32) == "short_name");
+  SELF_CHECK (shorten_symbol_name (long_a.c_str (), 68) == long_a);
+  SELF_CHECK (shorten_symbol_name ("ns::f(int)", 10) == "ns::f(int)");
+
+  /* A name with nothing to drop is cut, and a hash of the whole name
+     keeps two names with the same prefix apart.  */
+  std::string shortened_a = shorten_symbol_name (long_a.c_str (), 32);
+  std::string shortened_b = shorten_symbol_name (long_b.c_str (), 32);
+  SELF_CHECK (shortened_a.size () == 32);
+  SELF_CHECK (shortened_b.size () == 32);
+  SELF_CHECK (shortened_a != shortened_b);
+  SELF_CHECK (shortened_a.compare (0, 27, prefix, 0, 27) == 0);
+  SELF_CHECK (shortened_a[27] == '-');
+  SELF_CHECK (shorten_symbol_name (long_a.c_str (), 32) == shortened_a);
+
+  /* Limits with no room for a hash, and the smallest one with room.  */
+  SELF_CHECK (shorten_symbol_name (long_a.c_str (), 1) == "a");
+  SELF_CHECK (shorten_symbol_name (long_a.c_str (), 5) == "aaaaa");
+  std::string six = shorten_symbol_name (long_a.c_str (), 6);
+  SELF_CHECK (six.size () == 6 && six.compare (0, 2, "a-") == 0);
+
+  /* Parameters go first, then scopes from the outside in, and only as
+     many as needed.  */
+  const char *method = "ns::Outer<int>::method(int, long)";
+  SELF_CHECK (shorten_symbol_name (method, 32) == "ns::Outer<int>::method");
+  SELF_CHECK (shorten_symbol_name (method, 22) == "ns::Outer<int>::method");
+  SELF_CHECK (shorten_symbol_name (method, 21) == "Outer<int>::method");
+  SELF_CHECK (shorten_symbol_name (method, 18) == "Outer<int>::method");
+  SELF_CHECK (shorten_symbol_name (method, 17) == "method");
+  SELF_CHECK (shorten_symbol_name (method, 6) == "method");
+  SELF_CHECK (shorten_symbol_name (method, 5) == "metho");
+  SELF_CHECK (shorten_symbol_name ("(anonymous namespace)::helper(int)", 12)
+	      == "helper");
+
+  /* A function-local name loses the parameters of the local function
+     before it loses the function it is local to.  */
+  const char *local = "ns::outer()::Local::method(int)";
+  SELF_CHECK (shorten_symbol_name (local, 28)
+	      == "ns::outer()::Local::method");
+  SELF_CHECK (shorten_symbol_name (local, 25) == "Local::method");
+  SELF_CHECK (shorten_symbol_name (local, 12) == "method");
+
+  /* Template arguments of the function itself go last, and leave a
+     hash behind, so two instantiations stay apart.  */
+  std::string kern_int
+    = shorten_symbol_name ("ns::kern<int, int>(int)", 12);
+  std::string kern_long
+    = shorten_symbol_name ("ns::kern<long, int>(int)", 12);
+  SELF_CHECK (kern_int.size () == 9 && kern_int.compare (0, 5, "kern-") == 0);
+  SELF_CHECK (kern_long.compare (0, 5, "kern-") == 0);
+  SELF_CHECK (kern_int != kern_long);
+
+  /* The type of a conversion operator is part of its name, not a
+     scope, and its template arguments are not the function's.  */
+  const char *conv = "A::operator ns::LongType<int>()";
+  SELF_CHECK (shorten_symbol_name (conv, 29)
+	      == "A::operator ns::LongType<int>");
+  SELF_CHECK (shorten_symbol_name (conv, 28)
+	      == "operator ns::LongType<int>");
+  std::string conv_cut = shorten_symbol_name (conv, 16);
+  SELF_CHECK (conv_cut.size () == 16
+	      && conv_cut.compare (0, 12, "operator ns-") == 0);
+
+  /* The '<' and '>' of an operator name are not template brackets.  */
+  SELF_CHECK (shorten_symbol_name ("ns::Wide::operator<(ns::Wide const&)", 12)
+	      == "operator<");
+  SELF_CHECK (shorten_symbol_name ("ns::Wide::operator<<(int)", 12)
+	      == "operator<<");
+  SELF_CHECK (shorten_symbol_name ("ns::Wide::operator->()", 12)
+	      == "operator->");
+  SELF_CHECK (shorten_symbol_name ("ns::Wide::operator<=>(ns::Wide const&)",
+				   12)
+	      == "operator<=>");
+  std::string op_templ
+    = shorten_symbol_name ("ns::operator<< <ns::Wide>(ns::Wide const&)", 16);
+  SELF_CHECK (op_templ.size () == 15
+	      && op_templ.compare (0, 11, "operator<<-") == 0);
+
+  /* A mangled name, and one that does not parse, are just cut.  */
+  std::string mangled
+    = shorten_symbol_name ("_ZN2ns5OuterIiE6methodEil", 12);
+  SELF_CHECK (mangled.size () == 12
+	      && mangled.compare (0, 8, "_ZN2ns5-") == 0);
+  std::string odd = shorten_symbol_name ("some_function(int)@plt", 12);
+  SELF_CHECK (odd.size () == 12 && odd.compare (0, 8, "some_fu-") == 0);
+
+  /* A multi-byte character counts once and is never split.  */
+  const std::string accented = "abc\303\251_" + prefix;
+  SELF_CHECK (shorten_symbol_name (accented.c_str (), 4) == "abc\303\251");
+  SELF_CHECK (shorten_symbol_name (accented.c_str (), 3) == "abc");
+  std::string cut = shorten_symbol_name (accented.c_str (), 9);
+  SELF_CHECK (cut.compare (0, 6, "abc\303\251-") == 0 && cut.size () == 10);
+}
+
+} /* namespace selftests */
+#endif
+
 INIT_GDB_FILE (printcmd)
 {
   struct cmd_list_element *c;
 
   current_display_number = -1;
+
+#if GDB_SELF_TEST
+  selftests::register_test ("shorten_symbol_name",
+			    selftests::test_shorten_symbol_name);
+#endif
 
   gdb::observers::free_objfile.attach (clear_dangling_display_expressions,
 				       "printcmd");

@@ -794,6 +794,11 @@ tui_refresh_all_command (const char *arg, int from_tty)
 
 #define DEFAULT_TAB_LEN         8
 
+/* The largest tab width that can be set.  A tab is expanded to
+   spaces, and the columns of a window are worked out from the tab
+   width, so the width has to stay within reason.  */
+#define MAX_TAB_LEN             1024
+
 /* The tab width that should be used by the TUI.  */
 
 unsigned int tui_tab_width = DEFAULT_TAB_LEN;
@@ -825,6 +830,11 @@ tui_set_tab_width (const char *ignore,
     {
       internal_tab_width = tui_tab_width;
       error (_("Tab width must not be 0"));
+    }
+  if (internal_tab_width > MAX_TAB_LEN)
+    {
+      internal_tab_width = tui_tab_width;
+      error (_("Tab width must not be greater than %d"), MAX_TAB_LEN);
     }
 
   tui_tab_width = internal_tab_width;
@@ -883,11 +893,14 @@ tui_set_tab_width_command (const char *arg, int from_tty)
   tui_enable ();
   if (arg != NULL)
     {
-      int ts;
+      /* strtol does not wrap around on a number that is too large
+	 for it, as atoi can.  */
+      long ts = strtol (arg, nullptr, 10);
 
-      ts = atoi (arg);
       if (ts <= 0)
 	warning (_("Tab widths greater than 0 must be specified."));
+      else if (ts > MAX_TAB_LEN)
+	warning (_("Tab widths must not be greater than %d."), MAX_TAB_LEN);
       else
 	{
 	  internal_tab_width = ts;
@@ -1233,7 +1246,8 @@ Show the attribute mode to use for the active TUI window border."),
 			     &internal_tab_width, _("\
 Set the tab width, in characters, for the TUI."), _("\
 Show the tab width, in characters, for the TUI."), _("\
-This variable controls how many spaces are used to display a tab character."),
+This variable controls how many spaces are used to display a tab character.\n\
+The width must be between 1 and 1024."),
 			     tui_set_tab_width, tui_show_tab_width,
 			     &tui_setlist, &tui_showlist);
 
