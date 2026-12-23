@@ -1,4 +1,4 @@
-#   Copyright (C) 2022-2026 Free Software Foundation, Inc.
+#   Copyright (C) 2026 Free Software Foundation, Inc.
 
 # This program is free software; you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -14,13 +14,13 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 51 Franklin Street - Fifth Floor, Boston, MA 02110-1301, USA.
 
-if {![istarget "loongarch64*-*-*"]
+if {![istarget "loongarch*-*-*"]
     || ![is_elf_format]} then {
   return
 }
 
-set tempfile tmpdir/loongarch64temp.o
-set copyfile tmpdir/loongarch64copy
+set tempfile tmpdir/loongarchtemp.o
+set copyfile tmpdir/loongarchcopy
 
 set test_list [lsort [glob -nocomplain $srcdir/$subdir/*.d]]
 foreach t $test_list {

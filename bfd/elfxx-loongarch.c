@@ -2381,6 +2381,11 @@ loongarch_elf_add_sub_reloc (bfd *abfd,
       break;
     }
 
+  /* Preserve the bits outside the relocation field.  This matters for
+     ADD6 and SUB6, which update only the low six bits of a byte.  */
+  relocation = ((old_value & ~howto->dst_mask)
+		| (relocation & howto->dst_mask));
+
   bfd_put (howto->bitsize, abfd, relocation, data + reloc_entry->address);
 
   return bfd_reloc_ok;
