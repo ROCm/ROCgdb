@@ -1,0 +1,153 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Inspect a system-scope fence and atomic update on each visible GPU
+# whose fine-grained memory the next GPU can access.  Check what that
+# peer reads after the publishing kernel completes.  The host waits
+# for the publisher before launching the reader.  This makes the
+# debugger stops predictable but does not isolate the fence's effect
+# or compare memory orders and allocation types.
+#
+# Record aggregate results regardless of the number of GPUs, with
+# per-GPU details in the log.
+
+load_lib rocm.exp
+
+require allow_hip_tests
+
+standard_testfile .cpp
+
+if {[build_executable "failed to prepare" $testfile $srcfile {debug hip}]} {
+    return
+}
+
+# Stop at a device source marker.  A temporary breakpoint may have
+# multiple locations when the code is loaded on more than one device.
+
+proc continue_to_marker { marker kernel } {
+    # A watchpoint can leave the current frame in a HIP header.
+    set line [gdb_get_line_number $marker]
+    if {![gdb_breakpoint "$::srcfile:$line" -temporary -allow-pending]} {
+	return 0
+    }
+
+    set hit_re "hit Temporary breakpoint $::decimal\[.0-9\]*,"
+    append hit_re "\[^\r\n\]*$kernel\[^\r\n\]*\r\n\[^\r\n\]*$marker.*"
+    return [expr {[gdb_test -nopass "continue" $hit_re] == 0}]
+}
+
+# Check one publication and peer read.  Return the first failing
+# check's key, or "" if they all pass.
+
+proc check_publication { dev } {
+    set value [expr {100 + $dev}]
+    if {![continue_to_marker "Break after fence" publish_kernel]
+	|| [gdb_test -nopass "print state->payload" \
+		"${::valnum_re} = $value"]} {
+	return fence
+    }
+
+    set watch_re [multi_line \
+		      "hit Hardware watchpoint $::decimal:.*" \
+		      "" \
+		      "Old value = 1431655765" \
+		      "New value = 2863311530" \
+		      ".*"]
+    if {[gdb_test -nopass "watch -location state->counter" \
+	     "Hardware watchpoint $::decimal: .*"]
+	|| [gdb_test -nopass "continue" $watch_re]
+	|| [gdb_test_no_output -nopass "delete \$bpnum"]} {
+	return atomic
+    }
+
+    if {![continue_to_marker "Break after peer read" observe_kernel]
+	|| [gdb_test -nopass "print state->seen_payload" \
+		"${::valnum_re} = $value"]
+	|| [gdb_test -nopass "print /x state->seen_counter" \
+		"${::valnum_re} = 0xaaaaaaaa"]} {
+	return peer
+    }
+    return ""
+}
+
+with_rocm_gpu_lock {
+    clean_restart $testfile
+    if {![runto [gdb_get_line_number "Break after device query"]]} {
+	return
+    }
+    set ngpus [get_integer_valueof "num_devices" -1 "read visible GPU count"]
+    if {$ngpus < 0} {
+	return
+    }
+    if {$ngpus < 2} {
+	unsupported "need at least 2 visible GPUs"
+	return
+    }
+
+    set devices {}
+    for {set dev 0} {$dev < $ngpus} {incr dev} {
+	set usable -1
+	# Don't record a PASS for each GPU queried.
+	gdb_test_multiple "print usable\[$dev\]" "" {
+	    -re -wrap "= (\[012\])" {
+		set usable $expect_out(1,string)
+	    }
+	}
+	set next [expr {($dev + 1) % $ngpus}]
+	switch $usable {
+	    0 { verbose -log "GPU $next cannot access GPU $dev memory" }
+	    1 { lappend devices $dev }
+	    2 { verbose -log "GPU $dev does not support fine-grained memory" }
+	    default {
+		# gdb_test_multiple already recorded the failure.
+		return
+	    }
+	}
+    }
+    pass "read device capabilities"
+    if {[llength $devices] == 0} {
+	unsupported "no fine-grained GPU memory accessible from the next GPU"
+	return
+    }
+
+    set checks [list \
+		    fence "inspect payload after system fence" \
+		    atomic "watch system-scope atomic update" \
+		    peer "inspect payload and atomic value read by peer"]
+    set failed ""
+    foreach dev $devices {
+	verbose -log "GPU [expr {($dev + 1) % $ngpus}] reads GPU $dev memory"
+	set failed [check_publication $dev]
+	if {$failed ne ""} {
+	    verbose -log "check $failed failed for GPU $dev memory"
+	    break
+	}
+    }
+
+    foreach {check name} $checks {
+	if {$failed eq ""} {
+	    pass $name
+	} elseif {$check eq $failed} {
+	    fail $name
+	} else {
+	    unresolved $name
+	}
+    }
+    if {$failed ne ""} {
+	unresolved "continue until exit"
+	return
+    }
+    gdb_continue_to_end "" continue 1
+}
