@@ -2425,7 +2425,12 @@ loongarch_elf_add_sub_reloc_uleb128 (bfd *abfd,
 
   bfd_byte *contents = data;
   bfd_byte *p = contents + octets;
-  bfd_byte *endp = contents + input_section->size;
+  /* With --gc-sections, .eh_frame optimization can discard FDEs for
+     removed functions and duplicate CIEs, making the section size smaller
+     than rawsize.  The contents buffer still holds the original input
+     section, so use rawsize to read the complete ULEB128 field.  */
+  bfd_byte *endp
+    = contents + bfd_get_section_limit_octets (abfd, input_section);
   bfd_vma old_value = _bfd_safe_read_leb128 (abfd, &p, false, endp);
   endp = p;
   p = contents + octets;
@@ -2442,7 +2447,7 @@ loongarch_elf_add_sub_reloc_uleb128 (bfd *abfd,
       break;
     }
 
-  if (7 * len < sizeof (bfd_vma))
+  if (len != 0 && 7 * len < sizeof (bfd_vma) * 8)
     {
       bfd_vma mask = ((bfd_vma) 1 << (7 * len)) - 1;
       relocation = relocation & mask;
@@ -2458,6 +2463,12 @@ bfd_byte *
 loongarch_write_unsigned_leb128 (bfd_byte *p, size_t len, bfd_vma value)
 {
   bfd_byte c;
+
+  /* A zero-length field has no bytes to write.  Returning early also
+     avoids wrapping LEN when it is decremented below zero.  */
+  if (len == 0)
+    return p;
+
   do
     {
       c = value & 0x7f;

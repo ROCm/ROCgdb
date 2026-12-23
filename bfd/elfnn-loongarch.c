@@ -3134,9 +3134,16 @@ perform_relocation (const Elf_Internal_Rela *rel, asection *input_section,
     case R_LARCH_ADD_ULEB128:
     case R_LARCH_SUB_ULEB128:
       {
-	/* Before write uleb128, first read it to get its length.  */
+	/* Before write uleb128, first read it to get its length.  With
+	   --gc-sections, .eh_frame optimization can discard FDEs for
+	   removed functions and duplicate CIEs, making the section size
+	   smaller than rawsize.  The contents buffer still holds the
+	   original input section, so use rawsize to read the complete
+	   ULEB128 field.  */
 	bfd_byte *p = contents + rel->r_offset;
-	bfd_byte *end = contents + input_section->size;
+	bfd_byte *end
+	  = contents + bfd_get_section_limit_octets (input_bfd,
+						      input_section);
 	_bfd_safe_read_leb128 (input_bfd, &p, false, end);
 	size_t len = p - (contents + rel->r_offset);
 	loongarch_write_unsigned_leb128 (contents + rel->r_offset, len, value);
@@ -3868,9 +3875,15 @@ loongarch_elf_relocate_section (struct bfd_link_info *info,
 	case R_LARCH_ADD_ULEB128:
 	case R_LARCH_SUB_ULEB128:
 	  {
-	    /* Get the value and length of the uleb128 data.  */
+	    /* With --gc-sections, .eh_frame optimization can discard FDEs
+	       for removed functions and duplicate CIEs, making the section
+	       size smaller than rawsize.  The contents buffer still holds
+	       the original input section, so use rawsize to read the
+	       complete ULEB128 field.  */
 	    bfd_byte *p = contents + rel->r_offset;
-	    bfd_byte *end = contents + input_section->size;
+	    bfd_byte *end
+	      = contents + bfd_get_section_limit_octets (input_bfd,
+							  input_section);
 	    bfd_vma old_value = _bfd_safe_read_leb128 (input_bfd, &p,
 						       false, end);
 	    size_t len = p - (contents + rel->r_offset);
@@ -3880,8 +3893,8 @@ loongarch_elf_relocate_section (struct bfd_link_info *info,
 	    else if (R_LARCH_SUB_ULEB128 == ELFNN_R_TYPE (rel->r_info))
 	      relocation = old_value - relocation - rel->r_addend;
 
-	    bfd_vma mask = (1 << (7 * len)) - 1;
-	    relocation &= mask;
+	    if (len != 0 && 7 * len < sizeof (bfd_vma) * 8)
+	      relocation &= (((bfd_vma) 1 << (7 * len)) - 1);
 	    break;
 	  }
 

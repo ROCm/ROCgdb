@@ -43,10 +43,42 @@ proc run_eh_frame_discard_test {} {
   }
 }
 
+proc run_eh_frame_uleb_range_test {} {
+  global as
+  global ld
+  global srcdir
+  global subdir
+  global runtests
+
+  set testname "eh-frame-uleb-range"
+  if ![runtest_file_p $runtests $testname] then {
+    return
+  }
+
+  if { ![ld_assemble $as \
+	   "$srcdir/$subdir/reloc-offset-eh-frame-uleb.s" \
+	   tmpdir/reloc-offset-eh-frame-uleb.o]
+      || ![ld_link $ld tmpdir/reloc-offset-eh-frame-uleb.exe \
+		   "tmpdir/reloc-offset-eh-frame-uleb.o --gc-sections -e keep --no-relax"] } {
+    fail $testname
+    return
+  }
+
+  set objdump_output [run_host_cmd "objdump" \
+		      "--dwarf=frames tmpdir/reloc-offset-eh-frame-uleb.exe"]
+  if { ![regexp "DW_CFA_def_cfa_offset: 120" $objdump_output] } {
+    fail $testname
+  } else {
+    pass $testname
+  }
+}
+
 if [istarget loongarch*-*-*] {
   run_dump_test "dtprel"
   run_dump_test "local-label-function-sym"
+  run_dump_test "reloc-uleb128-5"
   run_eh_frame_discard_test
+  run_eh_frame_uleb_range_test
 }
 
 if [istarget "loongarch64-*-*"] {

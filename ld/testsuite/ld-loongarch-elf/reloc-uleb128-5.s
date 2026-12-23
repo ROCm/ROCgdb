@@ -1,0 +1,4 @@
+.section .data,"aw",@progbits
+.byte 0x80, 0x80, 0x80, 0x80, 0x00
+.set foo, 0x100
+.reloc 0, R_LARCH_ADD_ULEB128, foo
