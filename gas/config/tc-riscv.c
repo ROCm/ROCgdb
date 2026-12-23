@@ -1673,6 +1673,17 @@ validate_riscv_insn (const struct riscv_opcode *opc, int length)
 		  goto unknown_validate_operand;
 		}
 	      break;
+	    case 'w': /* Vendor-specific (Qinheng QingKe Xwchc) operands.  */
+	      switch (*++oparg)
+		{
+		case 'b': used_bits |= ENCODE_QK_C_UIMM5 (-1U); break;
+		case '6': used_bits |= ENCODE_QK_C_UIMM6_LSB0 (-1U); break;
+		case '4': used_bits |= ENCODE_QK_C_UIMM4 (-1U); break;
+		case '5': used_bits |= ENCODE_QK_C_UIMM5_LSB0 (-1U); break;
+		default:
+		  goto unknown_validate_operand;
+		}
+	      break;
 	    default:
 	      goto unknown_validate_operand;
 	    }
@@ -4379,6 +4390,74 @@ riscv_ip (char *str, struct riscv_cl_insn *ip, expressionS *imm_expr,
 			regno = 3;
 		      INSERT_OPERAND (SPACEMIT_IME_WI, *ip, regno);
 		      continue;
+		    default:
+		      goto unknown_riscv_ip_operand;
+		    }
+		  break;
+		case 'w':
+		  /* Vendor-specific (Qinheng QingKe Xwchc) operands.  */
+		  switch (*++oparg)
+		    {
+		    case 'b':
+		      /* Xwb: uimm5 0-31.  */
+		      /* For qk.c.lbu and qk.c.sb.  */
+		      if (riscv_handle_implicit_zero_offset (imm_expr, asarg))
+			continue;
+		      if (my_getSmallExpression (imm_expr, imm_reloc, asarg, p)
+			  || imm_expr->X_op != O_constant)
+			break;
+		      {
+			valueT imm = imm_expr->X_add_number;
+			if (!VALID_QK_C_UIMM5 (imm))
+			  break;
+			ip->insn_opcode |= ENCODE_QK_C_UIMM5 (imm);
+			goto rvc_imm_done;
+		      }
+		    case '6':
+		      /* Xw6: uimm6_lsb0 0-62. Must be multiple of 2.  */
+		      /* For qk.c.lhu and qk.c.sh.  */
+		      if (riscv_handle_implicit_zero_offset (imm_expr, asarg))
+			continue;
+		      if (my_getSmallExpression (imm_expr, imm_reloc, asarg, p)
+			  || imm_expr->X_op != O_constant)
+			break;
+		      {
+			valueT imm = imm_expr->X_add_number;
+			if (!VALID_QK_C_UIMM6_LSB0 (imm))
+			  break;
+			ip->insn_opcode |= ENCODE_QK_C_UIMM6_LSB0 (imm);
+			goto rvc_imm_done;
+		      }
+		    case '4':
+		      /* Xw4: uimm4 0-15.  */
+		      /* For qk.c.lbusp and qk.c.sbsp.  */
+		      if (riscv_handle_implicit_zero_offset (imm_expr, asarg))
+			continue;
+		      if (my_getSmallExpression (imm_expr, imm_reloc, asarg, p)
+			  || imm_expr->X_op != O_constant)
+			break;
+		      {
+			valueT imm = imm_expr->X_add_number;
+			if (!VALID_QK_C_UIMM4 (imm))
+			  break;
+			ip->insn_opcode |= ENCODE_QK_C_UIMM4 (imm);
+			goto rvc_imm_done;
+		      }
+		    case '5':
+		      /* Xw5: uimm5_lsb0 0-30. Must be multiple of 2.  */
+		      /* For qk.c.lhusp and qk.c.shsp.  */
+		      if (riscv_handle_implicit_zero_offset (imm_expr, asarg))
+			continue;
+		      if (my_getSmallExpression (imm_expr, imm_reloc, asarg, p)
+			  || imm_expr->X_op != O_constant)
+			break;
+		      {
+			valueT imm = imm_expr->X_add_number;
+			if (!VALID_QK_C_UIMM5_LSB0 (imm))
+			  break;
+			ip->insn_opcode |= ENCODE_QK_C_UIMM5_LSB0 (imm);
+			goto rvc_imm_done;
+		      }
 		    default:
 		      goto unknown_riscv_ip_operand;
 		    }

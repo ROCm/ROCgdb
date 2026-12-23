@@ -218,5 +218,6 @@ All available -march extensions for RISC-V:
 	xtheadvector                            1.0
 	xtheadzvamo                             1.0
 	xventanacondops                         1.0
+	xwchc                                   2.2
 	xxtvarith                               1.0
 	xxtvcoder                               1.0

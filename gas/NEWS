@@ -1,5 +1,8 @@
 -*- text -*-
 
+* Add support for RISC-V vendor extension:
+  Qinheng (WCH) QingKe: xwchc v2.2.
+
 * Add support for the x86 BHI_CTRL instruction.
 
 * Add support for the LEON5 STBAR barrier arguments.

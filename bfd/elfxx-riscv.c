@@ -1291,6 +1291,8 @@ static const struct riscv_implicit_subset riscv_implicit_subsets[] =
   {"xtheadvector", "+zicsr", check_implicit_always},
   {"xtheadzvamo", "+zaamo", check_implicit_always},
 
+  {"xwchc", "+zca",	check_implicit_always},
+
   {"xxtvarith", "+v",	check_implicit_always},
   {"xxtvcoder", "+v",	check_implicit_always},
 
@@ -1764,6 +1766,7 @@ static const struct riscv_supported_ext riscv_supported_vendor_x_ext[] =
   {"xtheadvector",	1, 0, 0 },
   {"xtheadzvamo",	1, 0, 0 },
   {"xventanacondops",	1, 0, 0 },
+  {"xwchc",		2, 2, 0 },
   {"xxtvarith",		1, 0, 0 },
   {"xxtvcoder",		1, 0, 0 },
   {NULL, 0, 0, 0}
@@ -2419,6 +2422,30 @@ riscv_parse_check_conflicts (riscv_parse_subset_t *rps)
 			  xlen);
       no_conflict = false;
     }
+  if (riscv_lookup_subset (rps->subset_list, "xwchc", &subset))
+    {
+      static const char *const conflicting_subset_list[] =
+	{ "zcb", "zcd", "zcmp", "zcmt" };
+      size_t i;
+      for (i = 0; i < ARRAY_SIZE (conflicting_subset_list); i++)
+	{
+	  if (riscv_lookup_subset (rps->subset_list,
+				   conflicting_subset_list[i],
+				   &subset))
+	    {
+	      rps->error_handler
+		(_("`xwchc' conflicts with the `%s' extension"),
+		 conflicting_subset_list[i]);
+	      no_conflict = false;
+	    }
+	}
+      if (xlen != 32)
+	{
+	  rps->error_handler
+	    (_("rv%d does not support the `xwchc' extension"), xlen);
+	  no_conflict = false;
+	}
+    }
 
   bool support_zve = false;
   bool support_zvl = false;
@@ -2922,7 +2949,7 @@ riscv_update_subset_norvc (riscv_parse_subset_t *rps)
 {
   return riscv_update_subset1 (rps,
 			       "-c,-zca,-zcd,-zcf,-zcb,-zce,-zcmp,-zcmt,"
-			       "-zcmop,-zclsd",
+			       "-zcmop,-zclsd,-xwchc",
 			       true /* implicit */);
 }
 
@@ -3265,6 +3292,8 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
     case INSN_CLASS_XSMTVDOT_OR_XSMTVDOTII:
       return (riscv_subset_supports (rps, "xsmtvdot")
 	      || riscv_subset_supports (rps, "xsmtvdotii"));
+    case INSN_CLASS_XWCHC:
+      return riscv_subset_supports (rps, "xwchc");
     default:
       rps->error_handler
         (_("internal: unreachable INSN_CLASS_*"));
@@ -3633,6 +3662,8 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
       return "xtheadzvamo";
     case INSN_CLASS_XVENTANACONDOPS:
       return "xventanacondops";
+    case INSN_CLASS_XWCHC:
+      return "xwchc";
     case INSN_CLASS_XXTVARITH:
       return "xxtvarith";
     case INSN_CLASS_XXTVCODER:

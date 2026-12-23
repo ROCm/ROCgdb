@@ -1113,6 +1113,29 @@ print_insn_args (const char *oparg, insn_t l, bfd_vma pc, disassemble_info *info
 		  goto undefined_modifier;
 		}
 	      break;
+	    case 'w': /* Vendor-specific (Qinheng QingKe Xwchc) operands.  */
+	      switch (*++oparg)
+		{
+		case 'b':
+		  print (info->stream, dis_style_immediate, "%u",
+			 (unsigned)EXTRACT_QK_C_UIMM5 (l));
+		  break;
+		case '6':
+		  print (info->stream, dis_style_immediate, "%u",
+			 (unsigned)EXTRACT_QK_C_UIMM6_LSB0 (l));
+		  break;
+		case '4':
+		  print (info->stream, dis_style_immediate, "%u",
+			 (unsigned)EXTRACT_QK_C_UIMM4 (l));
+		  break;
+		case '5':
+		  print (info->stream, dis_style_immediate, "%u",
+			 (unsigned)EXTRACT_QK_C_UIMM5_LSB0 (l));
+		  break;
+		default:
+		  goto undefined_modifier;
+		}
+	      break;
 	    default:
 	      goto undefined_modifier;
 	    }
@@ -1209,7 +1232,9 @@ riscv_disassemble_insn (bfd_vma memaddr,
 	    {
 	      if (!riscv_multi_subset_supports (&pd->riscv_rps_dis,
 						op->insn_class)
-		  && !(pd->has_jvt_base && op->insn_class == INSN_CLASS_ZCMT))
+		  && !(pd->has_jvt_base
+		       && op->insn_class == INSN_CLASS_ZCMT
+		       && !riscv_subset_supports (&pd->riscv_rps_dis, "xwchc")))
 		continue;
 
 	      /* Only s0 and s1 are available on RVE.  */

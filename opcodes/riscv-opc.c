@@ -612,12 +612,16 @@ const struct riscv_opcode riscv_opcodes[] =
 {"lb",          0, INSN_CLASS_I, "d,o(s)",    MATCH_LB, MASK_LB, match_opcode, INSN_DREF|INSN_1_BYTE },
 {"lb",          0, INSN_CLASS_I, "d,A",       0, (int) M_Lx, match_rd_nonzero, INSN_MACRO },
 {"lbu",         0, INSN_CLASS_ZCB, "Ct,Wcb(Cs)", MATCH_C_LBU, MASK_C_LBU, match_opcode, INSN_ALIAS|INSN_DREF|INSN_1_BYTE|INSN_NON_EXACT },
+{"lbu",        32, INSN_CLASS_XWCHC, "Ct,Xw4(Cc)", MATCH_QK_C_LBUSP, MASK_QK_C_LBUSP, match_opcode, INSN_ALIAS|INSN_DREF|INSN_1_BYTE|INSN_NON_EXACT },
+{"lbu",        32, INSN_CLASS_XWCHC, "Ct,Xwb(Cs)", MATCH_QK_C_LBU, MASK_QK_C_LBU, match_opcode, INSN_ALIAS|INSN_DREF|INSN_1_BYTE|INSN_NON_EXACT },
 {"lbu",         0, INSN_CLASS_I, "d,o(s)",    MATCH_LBU, MASK_LBU, match_opcode, INSN_DREF|INSN_1_BYTE },
 {"lbu",         0, INSN_CLASS_I, "d,A",       0, (int) M_Lx, match_rd_nonzero, INSN_MACRO },
 {"lh",          0, INSN_CLASS_ZCB, "Ct,Wch(Cs)", MATCH_C_LH, MASK_C_LH, match_opcode, INSN_ALIAS|INSN_DREF|INSN_2_BYTE|INSN_NON_EXACT },
 {"lh",          0, INSN_CLASS_I, "d,o(s)",    MATCH_LH, MASK_LH, match_opcode, INSN_DREF|INSN_2_BYTE },
 {"lh",          0, INSN_CLASS_I, "d,A",       0, (int) M_Lx, match_rd_nonzero, INSN_MACRO },
 {"lhu",         0, INSN_CLASS_ZCB, "Ct,Wch(Cs)", MATCH_C_LHU, MASK_C_LHU, match_opcode, INSN_ALIAS|INSN_DREF|INSN_2_BYTE|INSN_NON_EXACT },
+{"lhu",        32, INSN_CLASS_XWCHC, "Ct,Xw5(Cc)", MATCH_QK_C_LHUSP, MASK_QK_C_LHUSP, match_opcode, INSN_ALIAS|INSN_DREF|INSN_2_BYTE|INSN_NON_EXACT },
+{"lhu",        32, INSN_CLASS_XWCHC, "Ct,Xw6(Cs)", MATCH_QK_C_LHU, MASK_QK_C_LHU, match_opcode, INSN_ALIAS|INSN_DREF|INSN_2_BYTE|INSN_NON_EXACT },
 {"lhu",         0, INSN_CLASS_I, "d,o(s)",    MATCH_LHU, MASK_LHU, match_opcode, INSN_DREF|INSN_2_BYTE },
 {"lhu",         0, INSN_CLASS_I, "d,A",       0, (int) M_Lx, match_rd_nonzero, INSN_MACRO },
 {"lw",          0, INSN_CLASS_ZCA, "d,Cm(Cc)",  MATCH_C_LWSP, MASK_C_LWSP, match_rd_nonzero, INSN_ALIAS|INSN_DREF|INSN_4_BYTE|INSN_NON_EXACT },
@@ -649,9 +653,13 @@ const struct riscv_opcode riscv_opcodes[] =
 {"sgt",         0, INSN_CLASS_I, "d,t,s",     MATCH_SLT, MASK_SLT, match_opcode, INSN_ALIAS },
 {"sgtu",        0, INSN_CLASS_I, "d,t,s",     MATCH_SLTU, MASK_SLTU, match_opcode, INSN_ALIAS },
 {"sb",          0, INSN_CLASS_ZCB, "Ct,Wcb(Cs)", MATCH_C_SB, MASK_C_SB, match_opcode, INSN_DREF|INSN_1_BYTE|INSN_ALIAS|INSN_NON_EXACT },
+{"sb",         32, INSN_CLASS_XWCHC, "Ct,Xw4(Cc)", MATCH_QK_C_SBSP, MASK_QK_C_SBSP, match_opcode, INSN_DREF|INSN_1_BYTE|INSN_ALIAS|INSN_NON_EXACT },
+{"sb",         32, INSN_CLASS_XWCHC, "Ct,Xwb(Cs)", MATCH_QK_C_SB, MASK_QK_C_SB, match_opcode, INSN_DREF|INSN_1_BYTE|INSN_ALIAS|INSN_NON_EXACT },
 {"sb",          0, INSN_CLASS_I, "t,q(s)",    MATCH_SB, MASK_SB, match_opcode, INSN_DREF|INSN_1_BYTE },
 {"sb",          0, INSN_CLASS_I, "t,A,s",     0, (int) M_Sx_FSx, match_rs1_nonzero, INSN_MACRO },
 {"sh",          0, INSN_CLASS_ZCB, "Ct,Wch(Cs)", MATCH_C_SH, MASK_C_SH, match_opcode, INSN_DREF|INSN_2_BYTE|INSN_ALIAS|INSN_NON_EXACT },
+{"sh",         32, INSN_CLASS_XWCHC, "Ct,Xw5(Cc)", MATCH_QK_C_SHSP, MASK_QK_C_SHSP, match_opcode, INSN_DREF|INSN_2_BYTE|INSN_ALIAS|INSN_NON_EXACT },
+{"sh",         32, INSN_CLASS_XWCHC, "Ct,Xw6(Cs)", MATCH_QK_C_SH, MASK_QK_C_SH, match_opcode, INSN_DREF|INSN_2_BYTE|INSN_ALIAS|INSN_NON_EXACT },
 {"sh",          0, INSN_CLASS_I, "t,q(s)",    MATCH_SH, MASK_SH, match_opcode, INSN_DREF|INSN_2_BYTE },
 {"sh",          0, INSN_CLASS_I, "t,A,s",     0, (int) M_Sx_FSx, match_rs1_nonzero, INSN_MACRO },
 {"sw",          0, INSN_CLASS_ZCA, "CV,CM(Cc)", MATCH_C_SWSP, MASK_C_SWSP, match_opcode, INSN_ALIAS|INSN_DREF|INSN_4_BYTE|INSN_NON_EXACT },
@@ -3680,6 +3688,17 @@ const struct riscv_opcode riscv_opcodes[] =
 {"smt.vnspack4.vv", 0, INSN_CLASS_XSMTVDOTII, "Vd,Vs,Vt,Xpu2@12", MATCH_SMT_VNSPACK4_VV, MASK_SMT_VNSPACK4_VV, match_opcode, 0 },
 {"smt.vpack.vv", 0, INSN_CLASS_XSMTVDOTII, "XpVd,Vs,Vt,Xpu2@12", MATCH_SMT_VPACK_VV, MASK_SMT_VPACK_VV, match_opcode, 0 },
 {"smt.vupack.vv", 0, INSN_CLASS_XSMTVDOTII, "XpVd,Vs,Vt,Xpu2@12", MATCH_SMT_VUPACK_VV, MASK_SMT_VUPACK_VV, match_opcode, 0 },
+
+/* Vendor-specific (WCH) instructions.  */
+/* Qinheng QingKe Xwchc instructions.  */
+{"qk.c.lbu",   32, INSN_CLASS_XWCHC, "Ct,Xwb(Cs)", MATCH_QK_C_LBU,   MASK_QK_C_LBU,   match_opcode, INSN_DREF|INSN_1_BYTE },
+{"qk.c.lhu",   32, INSN_CLASS_XWCHC, "Ct,Xw6(Cs)", MATCH_QK_C_LHU,   MASK_QK_C_LHU,   match_opcode, INSN_DREF|INSN_2_BYTE },
+{"qk.c.sb",    32, INSN_CLASS_XWCHC, "Ct,Xwb(Cs)", MATCH_QK_C_SB,    MASK_QK_C_SB,    match_opcode, INSN_DREF|INSN_1_BYTE },
+{"qk.c.sh",    32, INSN_CLASS_XWCHC, "Ct,Xw6(Cs)", MATCH_QK_C_SH,    MASK_QK_C_SH,    match_opcode, INSN_DREF|INSN_2_BYTE },
+{"qk.c.lbusp", 32, INSN_CLASS_XWCHC, "Ct,Xw4(Cc)", MATCH_QK_C_LBUSP, MASK_QK_C_LBUSP, match_opcode, INSN_DREF|INSN_1_BYTE },
+{"qk.c.lhusp", 32, INSN_CLASS_XWCHC, "Ct,Xw5(Cc)", MATCH_QK_C_LHUSP, MASK_QK_C_LHUSP, match_opcode, INSN_DREF|INSN_2_BYTE },
+{"qk.c.sbsp",  32, INSN_CLASS_XWCHC, "Ct,Xw4(Cc)", MATCH_QK_C_SBSP,  MASK_QK_C_SBSP,  match_opcode, INSN_DREF|INSN_1_BYTE },
+{"qk.c.shsp",  32, INSN_CLASS_XWCHC, "Ct,Xw5(Cc)", MATCH_QK_C_SHSP,  MASK_QK_C_SHSP,  match_opcode, INSN_DREF|INSN_2_BYTE },
 
 /* Terminate the list.  */
 {0, 0, INSN_CLASS_NONE, 0, 0, 0, 0, 0}
