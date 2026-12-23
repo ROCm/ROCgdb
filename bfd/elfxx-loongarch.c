@@ -124,10 +124,13 @@ static loongarch_reloc_howto_type loongarch_howto_table[] =
 	 NULL,				  /* adjust_reloc_bits */
 	 NULL),				  /* larch_reloc_type_name */
 
+  /* R_LARCH_RELATIVE is a dynamic relocation normally created by the
+     linker.  Its field is 4 bytes for LA32 and 8 bytes for
+     LA64, so a single fixed howto size cannot describe it.  */
   LOONGARCH_HOWTO (R_LARCH_RELATIVE,	  /* type (3).  */
 	 0,				  /* rightshift */
-	 4,				  /* size */
-	 32,				  /* bitsize */
+	 0,				  /* size.  Variable.  */
+	 0,				  /* bitsize.  Variable.  */
 	 false,				  /* pc_relative */
 	 0,				  /* bitpos */
 	 complain_overflow_dont,	  /* complain_on_overflow */
@@ -158,10 +161,13 @@ static loongarch_reloc_howto_type loongarch_howto_table[] =
 	 NULL,				  /* adjust_reloc_bits */
 	 NULL),				  /* larch_reloc_type_name */
 
+  /* R_LARCH_JUMP_SLOT is a dynamic relocation normally created by the
+     linker.  Its field is 4 bytes for LA32 and 8 bytes for
+     LA64, so a single fixed howto size cannot describe it.  */
   LOONGARCH_HOWTO (R_LARCH_JUMP_SLOT,	  /* type (5).  */
 	 0,				  /* rightshift */
-	 8,				  /* size */
-	 64,				  /* bitsize */
+	 0,				  /* size.  Variable.  */
+	 0,				  /* bitsize.  Variable.  */
 	 false,				  /* pc_relative */
 	 0,				  /* bitpos */
 	 complain_overflow_bitfield,	  /* complain_on_overflow */
@@ -278,10 +284,13 @@ static loongarch_reloc_howto_type loongarch_howto_table[] =
 	 NULL,				  /* adjust_reloc_bits */
 	 NULL),				  /* larch_reloc_type_name */
 
+  /* R_LARCH_IRELATIVE is a dynamic relocation normally created by the
+     linker.  Its field is 4 bytes for LA32 and 8 bytes for
+     LA64, so a single fixed howto size cannot describe it.  */
   LOONGARCH_HOWTO (R_LARCH_IRELATIVE,	  /* type (12).  */
 	 0,				  /* rightshift */
-	 8,				  /* size */
-	 64,				  /* bitsize */
+	 0,				  /* size.  Variable.  */
+	 0,				  /* bitsize.  Variable.  */
 	 false,				  /* pc_relative */
 	 0,				  /* bitpos */
 	 complain_overflow_dont,	  /* complain_on_overflow */
@@ -1797,7 +1806,7 @@ static loongarch_reloc_howto_type loongarch_howto_table[] =
 
   LOONGARCH_HOWTO (R_LARCH_TLS_LE_ADD_R,	/* type (122).  */
 	 0,					/* rightshift.  */
-	 0,					/* size.  */
+	 4,					/* size.  */
 	 0,					/* bitsize.  */
 	 false,					/* pc_relative.  */
 	 0,					/* bitpos.  */
