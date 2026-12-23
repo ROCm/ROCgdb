@@ -76,7 +76,21 @@ proc run_eh_frame_uleb_range_test {} {
 if [istarget loongarch*-*-*] {
   run_dump_test "dtprel"
   run_dump_test "local-label-function-sym"
+  run_dump_test "reloc-offset"
+  run_dump_test "reloc-offset-leb"
   run_dump_test "reloc-uleb128-5"
+  run_dump_test "reloc-offset-dynamic-relative-32"
+  run_dump_test "reloc-offset-dynamic-jump-slot-32"
+  run_dump_test "reloc-offset-dynamic-irelative-32"
+  run_dump_test "reloc-offset-dynamic-relative-64"
+  run_dump_test "reloc-offset-dynamic-jump-slot-64"
+  run_dump_test "reloc-offset-dynamic-irelative-64"
+  run_dump_test "relax-align-range"
+  run_dump_test "relax-align-symbol-range"
+  run_dump_test "relax-align-range-ld-r"
+  run_dump_test "relax-align-symbol-range-ld-r"
+  run_dump_test "relax-align-addend-underflow"
+  run_dump_test "relax-align-addend-overflow"
   run_eh_frame_discard_test
   run_eh_frame_uleb_range_test
 }
