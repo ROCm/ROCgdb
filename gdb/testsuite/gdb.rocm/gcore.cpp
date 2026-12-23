@@ -22,6 +22,30 @@
 #include <stdlib.h>
 #include "rocm-test-utils.h"
 
+/* Number of waves launched for each of the two kernels.  */
+constexpr int num_waves = 2;
+
+/* Number of waves, from both kernels, that have started running.  */
+__device__ unsigned int waves_arrived = 0;
+
+/* Record that the calling wave is running.  Must be called by a single
+   lane per wave.  */
+
+__device__ void
+wave_arrive ()
+{
+  atomicAdd_system (&waves_arrived, 1);
+}
+
+/* Wait until every wave of both kernels is running.  */
+
+__device__ void
+wait_all_waves ()
+{
+  while (atomicAdd_system (&waves_arrived, 0) < 2 * num_waves)
+    __builtin_amdgcn_s_sleep (1);
+}
+
 __device__ int __attribute__ ((optnone))
 bar ()
 {
@@ -46,6 +70,16 @@ foo ()
 __global__ void
 kern (int *ret, int n)
 {
+  /* The workgroups are not guaranteed to be dispatched at the same time.
+     Make sure all the waves GDB expects to see exist before any of them can
+     reach a breakpoint in bar or baz.  Each workgroup is a single wave.  */
+  if (threadIdx.x == 0)
+    {
+      wave_arrive ();
+      wait_all_waves ();
+    }
+  __syncthreads ();
+
   size_t global_idx = threadIdx.x + (blockIdx.x * blockDim.x);
   if (global_idx < n)
     ret[global_idx] = foo ();
@@ -56,11 +90,12 @@ kern (int *ret, int n)
 __global__ void
 aux_kernel ()
 {
+  if (threadIdx.x == 0)
+    wave_arrive ();
+
   while (1)
     __builtin_amdgcn_s_sleep (1);
 }
-
-constexpr int num_waves = 2;
 
 int
 main (int argc, char* argv[])
