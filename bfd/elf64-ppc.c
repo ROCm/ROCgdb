@@ -34,6 +34,7 @@
 #include <stdarg.h>
 #include "bfd.h"
 #include "bfdlink.h"
+#include "libiberty.h"
 #include "libbfd.h"
 #include "elf-bfd.h"
 #include "elf/ppc64.h"
