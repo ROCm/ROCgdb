@@ -4561,12 +4561,28 @@ dwarf_expr_context::execute_stack_op (gdb::span<const gdb_byte> expr)
 	  break;
 
 	case DW_OP_call_frame_cfa:
-	  ensure_have_frame (this->m_frame, "DW_OP_call_frame_cfa");
+	  {
+	    ensure_have_frame (this->m_frame, "DW_OP_call_frame_cfa");
 
-	  result = dwarf2_frame_cfa (this->m_frame);
-	  result_entry
-	    = std::make_shared<dwarf_memory> (arch, result, 0, true);
-	  m_scope |= LOCATION_SCOPE_FRAME;
+	    result = dwarf2_frame_cfa (this->m_frame);
+	    arch_addr_space_id address_space
+	      = gdbarch_address_space_id_from_core_address (arch, result);
+	    CORE_ADDR segment_address
+	      = gdbarch_segment_address_from_core_address (arch, result);
+	    result_entry
+	      = std::make_shared<dwarf_memory> (arch, segment_address, 0, true,
+						address_space);
+
+	    location_scope scope
+	      = gdbarch_address_scope (arch, inferior_ptid, result);
+	    if (scope_matches (scope, LOCATION_SCOPE_LANE))
+	      {
+		ensure_have_simd_lane ("DW_OP_call_frame_cfa");
+		m_scope |= LOCATION_SCOPE_LANE;
+	      }
+
+	    m_scope |= LOCATION_SCOPE_FRAME;
+	  }
 	  break;
 
 	case DW_OP_GNU_push_tls_address:
