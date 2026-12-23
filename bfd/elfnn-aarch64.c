@@ -5745,6 +5745,19 @@ aarch64_relocation_aginst_gp_p (bfd_reloc_code_real_type reloc)
 	  || reloc == BFD_RELOC_AARCH64_MOVW_GOTOFF_G1);
 }
 
+/* Transform an ADRP instruction to a move instruction.  */
+
+#define AARCH64_MOVZ_ZERO_OPCODE 0xd2800000U
+
+static void
+rewrite_adrp_as_mov_zero (bfd_byte *location)
+{
+  uint32_t insn = bfd_getl32 (location);
+  unsigned int rd = insn & 0x1f;
+
+  bfd_putl32 (AARCH64_MOVZ_ZERO_OPCODE | rd, location);
+}
+
 /* Perform a relocation as part of a final link.  The input relocation type
    should be TLS relaxed.  */
 
@@ -6560,8 +6573,19 @@ elfNN_aarch64_final_link_relocate (reloc_howto_type *howto,
   if (save_addend)
     return bfd_reloc_continue;
 
-  return _bfd_aarch64_elf_put_addend (input_bfd, hit_data, bfd_r_type,
-				      howto, value, optimize_relocations);
+  bfd_reloc_status_type status
+    = _bfd_aarch64_elf_put_addend (input_bfd, hit_data, bfd_r_type,
+				 howto, value, optimize_relocations);
+
+  if (status == bfd_reloc_ok
+      && optimize_relocations
+      && h != NULL
+      && h->root.type == bfd_link_hash_undefweak
+      && bfd_r_type == BFD_RELOC_AARCH64_ADR_HI21_PCREL
+      && value == 0)
+    rewrite_adrp_as_mov_zero (hit_data);
+
+  return status;
 }
 
 /* LP64 and ILP32 operates on x- and w-registers respectively.
