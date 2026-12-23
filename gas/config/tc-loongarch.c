@@ -137,8 +137,8 @@ int loongarch_cie_data_alignment;
 #define RELAX_BRANCH_ENCODE(x) \
   (BFD_RELOC_LARCH_B16 == (x) ? RELAX_BRANCH_16 : RELAX_BRANCH_21)
 
-#define ALIGN_MAX_ADDEND(n, max) ((max << 8) | n)
-#define ALIGN_MAX_NOP_BYTES(addend) ((1 << (addend & 0xff)) - 4)
+#define ALIGN_MAX_ADDEND(n, max) (((bfd_vma) (max) << 8) | ((n) & 0xff))
+#define ALIGN_MAX_NOP_BYTES(addend) (((bfd_vma) 1 << ((addend) & 0xff)) - 4)
 
 enum options
 {

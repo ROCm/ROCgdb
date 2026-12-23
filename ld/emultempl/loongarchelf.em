@@ -168,7 +168,7 @@ elf${ELFSIZE}_loongarch_add_align_section (const char *align_sec_name,
   if (add_child.head == NULL)
     goto err_ret;
 
-  align_sec->size = (1 << input_section->alignment_power) - 4;
+  align_sec->size = LARCH_ALIGNMENT (input_section->alignment_power) - 4;
   align_sec->contents = bfd_alloc (stub_file->the_bfd, align_sec->size);
   if (align_sec->contents == NULL && align_sec->size != 0)
     goto err_ret;

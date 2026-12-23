@@ -6000,7 +6000,7 @@ loongarch_relax_align (bfd *abfd, asection *sec, asection *sym_sec,
   int sym_index = ELFNN_R_SYM (rel->r_info);
   if (sym_index > 0)
     {
-      alignment = 1 << (rel->r_addend & 0xff);
+      alignment = LARCH_ALIGNMENT_ADDEND (rel->r_addend);
       max = rel->r_addend >> 8;
     }
   else
@@ -6478,7 +6478,7 @@ loongarch_elf_relax_section (bfd *abfd, asection *sec,
 	 If r_symndx > 0, alignment-4 is 2^(r_addend & 0xff)-4.  */
       else if (r_type == R_LARCH_ALIGN)
 	if (r_symndx > 0)
-	  symval += ((1 << (rel->r_addend & 0xff)) - 4);
+	  symval += LARCH_ALIGNMENT_ADDEND (rel->r_addend) - 4;
 	else
 	  symval += rel->r_addend;
       else

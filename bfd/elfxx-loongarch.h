@@ -21,6 +21,10 @@
 #include "elf/common.h"
 #include "elf/internal.h"
 
+#define LARCH_ALIGNMENT(power) ((bfd_vma) 1 << (power))
+#define LARCH_ALIGNMENT_ADDEND(addend) \
+  LARCH_ALIGNMENT ((addend) & 0xff)
+
 extern reloc_howto_type *
 loongarch_elf_rtype_to_howto (bfd *abfd, unsigned int r_type) ATTRIBUTE_HIDDEN;
 
