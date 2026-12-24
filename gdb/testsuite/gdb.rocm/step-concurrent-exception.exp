@@ -1,0 +1,139 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+load_lib rocm.exp
+
+standard_testfile .cpp
+
+require allow_hip_tests
+
+# A prior generation hardware bug which resulted in TRAP_AFTER_INST bit
+# in EXCP_FLAG_PRIV not always being set when a single-step exception is
+# concurrent with another wave exeception is now fixed in gfx1250 onwards.
+# This test checks that an excepting instruction being stepped raisesi
+# TRAP_AFTER_INST in addition to its own exception.
+
+if {[hip_device_is_less_than gfx1250]} {
+    unsupported "TRAP_AFTER_INST reporting is aimed at gfx1250 and later"
+    return
+}
+
+if {[build_executable "failed to prepare" $testfile $srcfile \
+	 {hip additional_flags=-O1}]} {
+    return
+}
+
+# Disassemble INSN_COUNT instructions from the PC and return the address of
+# the first one whose disassembly matches INSN_RE, or an empty string if
+# there is none.
+
+proc find_insn_address { insn_re insn_count } {
+    set addr ""
+
+    gdb_test_multiple "x/${insn_count}i \$pc" "find the excepting instruction" {
+	-re -wrap ".*" {
+	    foreach line [split $expect_out(buffer) "\n"] {
+		if {[regexp {^[ =>]*(0x[0-9a-f]+)[^:]*:\s*(.*)$} $line \
+			 -> insn_addr insn]
+		    && [regexp -- $insn_re $insn]} {
+		    set addr $insn_addr
+		    break
+		}
+	    }
+	    gdb_assert {$addr ne ""} $gdb_test_name
+	}
+    }
+
+    return $addr
+}
+
+# Run the program with ARG, run to the instruction at the entry of KERNEL
+# matching INSN_RE, and execute it with a single stepi.  Check that GDB
+# reports SIGNAL and that EXCP_FLAG_PRIV has all of FIELDS set.
+
+proc do_test { arg kernel insn_re signal fields } {
+    clean_restart $::testfile
+
+    with_rocm_gpu_lock {
+	gdb_test_no_output "set args $arg"
+
+	if {![runto_main]} {
+	    return
+	}
+
+	gdb_breakpoint $kernel -allow-pending -temporary
+	gdb_continue_to_breakpoint "kernel breakpoint"
+
+	set addr [find_insn_address $insn_re 16]
+	if {$addr eq ""} {
+	    return
+	}
+
+	gdb_breakpoint "*$addr" -temporary
+	gdb_continue_to_breakpoint "excepting instruction"
+
+	gdb_test "stepi" "$signal.*" "stepi over the excepting instruction"
+
+	set bits {}
+	foreach field $fields {
+	    with_test_prefix $field {
+		set bit [find_bit_offset_in_reg "excp_flag_priv" $field]
+	    }
+	    if {$bit eq ""} {
+		return
+	    }
+	    lappend bits $field $bit
+	}
+
+	set flags ""
+	gdb_test_multiple "print/x \$excp_flag_priv" "read excp_flag_priv" {
+	    -re -wrap " = (0x\[0-9a-f\]+)" {
+		set flags $expect_out(1,string)
+		pass $gdb_test_name
+	    }
+	}
+	if {$flags eq ""} {
+	    return
+	}
+	verbose -log "excp_flag_priv = $flags"
+
+	foreach {field bit} $bits {
+	    gdb_assert {($flags >> $bit) & 1} "EXCP_FLAG_PRIV.$field is set"
+	}
+    }
+}
+
+
+foreach_with_prefix scenario {null-load s_trap illegal-inst} {
+    switch $scenario {
+	null-load {
+		# The PC advances past the faulting load, and the memory violation
+		# is a flag in EXCP_FLAG_PRIV next to TRAP_AFTER_INST.
+	    do_test $scenario kern_null_load "(flat|global)_load" SIGSEGV \
+		{MEMVIOL TRAP_AFTER_INST}
+	}
+	s_trap {
+		# The PC stays on the s_trap instruction.  The trap itself is not
+		# reported in EXCP_FLAG_PRIV, so only TRAP_AFTER_INST is checked.
+	    do_test $scenario kern_s_trap "s_trap" SIGABRT {TRAP_AFTER_INST}
+	}
+	illegal-inst {
+		# The PC advances past the illegal instruction, and is flagged
+		# by ILLEGAL_INST in EXCP_FLAG_PRIV.
+	    do_test $scenario kern_illegal "<illegal instruction>" SIGILL \
+		{ILLEGAL_INST TRAP_AFTER_INST}
+	}
+    }
+}
