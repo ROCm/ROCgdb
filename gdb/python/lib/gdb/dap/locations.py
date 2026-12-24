@@ -36,7 +36,7 @@ def breakpoint_locations(*, source, line: int, endLine: Optional[int] = None, **
         endLine = line
     else:
         endLine = import_line(endLine)
-    filename = decode_source(source)
+    filename = decode_source(**source)
     lines = set()
     for entry in exec_mi_and_log("-symbol-list-lines", filename)["lines"]:
         this_line = entry["line"]

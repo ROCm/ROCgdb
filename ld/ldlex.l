@@ -492,7 +492,7 @@ V_IDENTIFIER [*?.$_a-zA-Z\[\]\-\!\^\\]([*?.$_a-zA-Z0-9\[\]\-\!\^\\]|::)*
   return END;
 }
 
-<SCRIPT,WILD,MRI,VERS_START,VERS_SCRIPT,VERS_NODE>.	lex_warn_invalid (_(" in script"), yytext);
+<SCRIPT,WILD,MRI,VERS_START,VERS_SCRIPT,VERS_NODE,INPUTLIST>.	lex_warn_invalid (_(" in script"), yytext);
 <EXPRESSION>.	lex_warn_invalid (_(" in expression"), yytext);
 
 %%
@@ -734,7 +734,7 @@ lex_warn_invalid (char *where, char *what)
 
   if (! ISPRINT (*what))
     {
-      sprintf (buf, "\\%03o", *(unsigned char *) what);
+      sprintf (buf, "0x%02x", *(unsigned char *) what);
       what = buf;
     }
 

@@ -49,7 +49,11 @@ void ar_end (void);
 
 void ar_extract (struct list *);
 
-bfd *open_inarch (const char *archive_filename, const char *);
+void ar_invalid_char (int);
+
+struct bfd;
+
+struct bfd *open_inarch (const char *archive_filename, const char *);
 
 extern int yylex (void);
 
@@ -57,6 +61,8 @@ int yyparse (void);
 
 /* Functions from ar.c */
 
-void extract_file (bfd * abfd);
+void extract_file (struct bfd * abfd);
 
 extern int interactive;
+
+extern int linenumber;

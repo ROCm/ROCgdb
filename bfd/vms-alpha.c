@@ -3213,7 +3213,8 @@ alpha_vms_create_eisd_for_section (bfd *abfd, asection *sec)
 static bool
 alpha_vms_write_exec (bfd *abfd)
 {
-  struct vms_eihd eihd;
+  char buf[sizeof (struct vms_eihd)];
+  struct vms_eihd *eihd = (struct vms_eihd *) buf;
   struct vms_eiha *eiha;
   struct vms_eihi *eihi;
   struct vms_eihs *eihs = NULL;
@@ -3228,43 +3229,43 @@ alpha_vms_write_exec (bfd *abfd)
   /* Build the EIHD.  */
   PRIV (file_pos) = EIHD__C_LENGTH;
 
-  memset (&eihd, 0, sizeof (eihd));
-  memset (eihd.fill_2, 0xff, sizeof (eihd.fill_2));
+  memset (buf, 0, sizeof (*eihd));
+  memset (eihd->fill_2, 0xff, sizeof (eihd->fill_2));
 
-  bfd_putl32 (EIHD__K_MAJORID, eihd.majorid);
-  bfd_putl32 (EIHD__K_MINORID, eihd.minorid);
+  bfd_putl32 (EIHD__K_MAJORID, eihd->majorid);
+  bfd_putl32 (EIHD__K_MINORID, eihd->minorid);
 
-  bfd_putl32 (sizeof (eihd), eihd.size);
-  bfd_putl32 (0, eihd.isdoff);
-  bfd_putl32 (0, eihd.activoff);
-  bfd_putl32 (0, eihd.symdbgoff);
-  bfd_putl32 (0, eihd.imgidoff);
-  bfd_putl32 (0, eihd.patchoff);
-  bfd_putl64 (0, eihd.iafva);
-  bfd_putl32 (0, eihd.version_array_off);
+  bfd_putl32 (sizeof (*eihd), eihd->size);
+  bfd_putl32 (0, eihd->isdoff);
+  bfd_putl32 (0, eihd->activoff);
+  bfd_putl32 (0, eihd->symdbgoff);
+  bfd_putl32 (0, eihd->imgidoff);
+  bfd_putl32 (0, eihd->patchoff);
+  bfd_putl64 (0, eihd->iafva);
+  bfd_putl32 (0, eihd->version_array_off);
 
-  bfd_putl32 (EIHD__K_EXE, eihd.imgtype);
-  bfd_putl32 (0, eihd.subtype);
+  bfd_putl32 (EIHD__K_EXE, eihd->imgtype);
+  bfd_putl32 (0, eihd->subtype);
 
-  bfd_putl32 (0, eihd.imgiocnt);
-  bfd_putl32 (-1, eihd.privreqs);
-  bfd_putl32 (-1, eihd.privreqs + 4);
+  bfd_putl32 (0, eihd->imgiocnt);
+  bfd_putl32 (-1, eihd->privreqs);
+  bfd_putl32 (-1, eihd->privreqs + 4);
 
-  bfd_putl32 ((sizeof (eihd) + VMS_BLOCK_SIZE - 1) / VMS_BLOCK_SIZE,
-	      eihd.hdrblkcnt);
-  bfd_putl32 (0, eihd.ident);
-  bfd_putl32 (0, eihd.sysver);
+  bfd_putl32 ((sizeof (*eihd) + VMS_BLOCK_SIZE - 1) / VMS_BLOCK_SIZE,
+	      eihd->hdrblkcnt);
+  bfd_putl32 (0, eihd->ident);
+  bfd_putl32 (0, eihd->sysver);
 
-  eihd.matchctl = 0;
-  bfd_putl32 (0, eihd.symvect_size);
-  bfd_putl32 (16, eihd.virt_mem_block_size);
-  bfd_putl32 (0, eihd.ext_fixup_off);
-  bfd_putl32 (0, eihd.noopt_psect_off);
-  bfd_putl16 (-1, eihd.alias);
+  eihd->matchctl = 0;
+  bfd_putl32 (0, eihd->symvect_size);
+  bfd_putl32 (16, eihd->virt_mem_block_size);
+  bfd_putl32 (0, eihd->ext_fixup_off);
+  bfd_putl32 (0, eihd->noopt_psect_off);
+  bfd_putl16 (-1, eihd->alias);
 
   /* Alloc EIHA.  */
-  eiha = (struct vms_eiha *)((char *) &eihd + PRIV (file_pos));
-  bfd_putl32 (PRIV (file_pos), eihd.activoff);
+  eiha = (struct vms_eiha *) (buf + PRIV (file_pos));
+  bfd_putl32 (PRIV (file_pos), eihd->activoff);
   PRIV (file_pos) += sizeof (struct vms_eiha);
 
   bfd_putl32 (sizeof (struct vms_eiha), eiha->size);
@@ -3276,8 +3277,8 @@ alpha_vms_write_exec (bfd *abfd)
   bfd_putl64 (0, eiha->inishr);
 
   /* Alloc EIHI.  */
-  eihi = (struct vms_eihi *)((char *) &eihd + PRIV (file_pos));
-  bfd_putl32 (PRIV (file_pos), eihd.imgidoff);
+  eihi = (struct vms_eihi *) (buf + PRIV (file_pos));
+  bfd_putl32 (PRIV (file_pos), eihd->imgidoff);
   PRIV (file_pos) += sizeof (struct vms_eihi);
 
   bfd_putl32 (EIHI__K_MAJORID, eihi->majorid);
@@ -3313,8 +3314,8 @@ alpha_vms_write_exec (bfd *abfd)
   dmt = bfd_get_section_by_name (abfd, "$DMT$");
   if (dst != NULL && dst->size != 0)
     {
-      eihs = (struct vms_eihs *)((char *) &eihd + PRIV (file_pos));
-      bfd_putl32 (PRIV (file_pos), eihd.symdbgoff);
+      eihs = (struct vms_eihs *) (buf + PRIV (file_pos));
+      bfd_putl32 (PRIV (file_pos), eihd->symdbgoff);
       PRIV (file_pos) += sizeof (struct vms_eihs);
 
       bfd_putl32 (EIHS__K_MAJORID, eihs->majorid);
@@ -3371,19 +3372,19 @@ alpha_vms_write_exec (bfd *abfd)
       PRIV (file_pos) += eisd->u.eisd.eisdsize;
 
       if (eisd->u.eisd.flags & EISD__M_FIXUPVEC)
-	bfd_putl64 (eisd->u.eisd.virt_addr, eihd.iafva);
+	bfd_putl64 (eisd->u.eisd.virt_addr, eihd->iafva);
     }
 
   if (first_eisd != NULL)
     {
-      bfd_putl32 (first_eisd->file_pos, eihd.isdoff);
+      bfd_putl32 (first_eisd->file_pos, eihd->isdoff);
       /* Real size of end of eisd marker.  */
       PRIV (file_pos) += EISD__K_LENEND;
     }
 
-  bfd_putl32 (PRIV (file_pos), eihd.size);
+  bfd_putl32 (PRIV (file_pos), eihd->size);
   bfd_putl32 ((PRIV (file_pos) + VMS_BLOCK_SIZE - 1) / VMS_BLOCK_SIZE,
-	      eihd.hdrblkcnt);
+	      eihd->hdrblkcnt);
 
   /* Place sections.  */
   for (sec = abfd->sections; sec; sec = sec->next)
@@ -3429,11 +3430,11 @@ alpha_vms_write_exec (bfd *abfd)
   for (eisd = first_eisd; eisd && eisd->file_pos < VMS_BLOCK_SIZE;
        eisd = eisd->next)
     alpha_vms_swap_eisd_out
-      (eisd, (struct vms_eisd *)((char *)&eihd + eisd->file_pos));
+      (eisd, (struct vms_eisd *) (buf + eisd->file_pos));
 
   /* Write first block.  */
-  bfd_putl32 (lnkflags, eihd.lnkflags);
-  if (bfd_write (&eihd, sizeof (eihd), abfd) != sizeof (eihd))
+  bfd_putl32 (lnkflags, eihd->lnkflags);
+  if (bfd_write (buf, sizeof (*eihd), abfd) != sizeof (*eihd))
     return false;
 
   /* Write remaining eisd.  */

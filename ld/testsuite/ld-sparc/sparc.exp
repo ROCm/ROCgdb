@@ -158,6 +158,15 @@ if { ![istarget "sparc-*-elf*"] } {
     run_ld_link_tests $sparc64tests
 }
 
+if { ([istarget "sparc64-*-*"] || [istarget "sparcv9-*-*"])
+     && [supports_gnu_osabi] } {
+    run_dump_test "ifunc-debug-nonalloc"
+    run_dump_test "ifunc-note-nonalloc"
+    run_dump_test "ifunc-global-debug-nonalloc"
+    run_dump_test "ifunc-plain-nonalloc"
+    run_dump_test "ifunc-plain-nonalloc-data"
+}
+
 if { [istarget "sparc*-*-linux*"] && [isnative] } {
     run_ld_link_exec_tests [list \
 	[list \

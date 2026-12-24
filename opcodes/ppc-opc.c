@@ -25,6 +25,9 @@
 #include "opintl.h"
 #include "libiberty.h"
 
+/* HP-UX system headers define RS, which conflicts with the operand below.  */
+#undef RS
+
 /* This file holds the PowerPC opcode table.  The opcode table
    includes almost all of the extended instruction mnemonics.  This
    permits the disassembler to use them, and simplifies the assembler

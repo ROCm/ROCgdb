@@ -30,6 +30,7 @@
 #include "libiberty.h"
 #include "filenames.h"
 #include "bucomm.h"
+#include "safe-ctype.h"
 #include "arsup.h"
 
 extern int verbose;
@@ -498,4 +499,25 @@ ar_extract (struct list *list)
 	  list = list->next;
 	}
     }
+}
+
+/* Report a character C in an archive script that no token can
+   contain.  It is ignored.  */
+
+void
+ar_invalid_char (int c)
+{
+  char buf[5];
+
+  if (ISPRINT (c))
+    {
+      buf[0] = c;
+      buf[1] = '\0';
+    }
+  else
+    sprintf (buf, "0x%02x", (unsigned char) c);
+
+  /* xgettext:c-format */
+  non_fatal (_("ignoring invalid character `%s' in archive script, line %d"),
+	     buf, linenumber + 1);
 }

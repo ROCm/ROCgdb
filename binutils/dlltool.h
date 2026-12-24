@@ -30,6 +30,7 @@ extern void def_name (const char *, int);
 extern void def_section (const char *, int);
 extern void def_stacksize (int, int);
 extern void def_version (int, int);
+extern void def_invalid_char (int);
 extern int  yyparse (void);
 extern void yyerror (const char *);
 extern int  yylex (void);

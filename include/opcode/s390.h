@@ -83,6 +83,9 @@ enum s390_opcode_cpu_val
 /* Instruction is an .insn pseudo-mnemonic.  */
 #define S390_INSTR_FLAG_PSEUDO_MNEMONIC 0x100
 
+/* Maximum number of operands of an instruction format.  */
+#define S390_MAX_OPERANDS 6
+
 /* The opcode table is an array of struct s390_opcode.  */
 
 struct s390_opcode
@@ -106,7 +109,7 @@ struct s390_opcode
     /* An array of operand codes.  Each code is an index into the
        operand table.  They appear in the order which the operands must
        appear in assembly code, and are terminated by a zero.  */
-    unsigned char operands[6];
+    unsigned char operands[S390_MAX_OPERANDS + 1];
 
     /* Bitmask of execution modes this opcode is available for.  */
     unsigned int modes;

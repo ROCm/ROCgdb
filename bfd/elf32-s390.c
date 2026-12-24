@@ -1977,6 +1977,67 @@ tpoff (struct bfd_link_info *info, bfd_vma address)
   return htab->tls_size + htab->tls_sec->vma - address;
 }
 
+/* Report a relocation NAME whose field does not lie inside its section.
+   A relocation at OFFSET accesses a field of SIZE octets, and the
+   section holds only LIMIT octets.  */
+
+static void
+elf_s390_reloc_offset_error (const bfd *abfd, const asection *sec,
+			     const char *name, bfd_vma offset, bfd_vma size,
+			     bfd_vma limit)
+{
+  if (offset > limit)
+    _bfd_error_handler
+      /* xgettext:c-format */
+      (_("%pB: bad reloc offset (%#" PRIx64 " > %#" PRIx64 ") "
+	 "for %s in section `%pA'"),
+       abfd, (uint64_t) offset, (uint64_t) limit, name, sec);
+  else
+    _bfd_error_handler
+      /* xgettext:c-format */
+      (_("%pB: bad reloc offset (%#" PRIx64 " + %#" PRIx64 " > %#" PRIx64 ") "
+	 "for %s in section `%pA'"),
+       abfd, (uint64_t) offset, (uint64_t) size, (uint64_t) limit, name, sec);
+  bfd_set_error (bfd_error_bad_value);
+}
+
+/* Return true if a field of SIZE octets at OFFSET lies inside SEC.  The
+   section contents hold LIMIT octets.  NAME is the relocation, for the
+   diagnostic.  */
+
+static bool
+elf_s390_reloc_offset_in_range (const bfd *abfd, const asection *sec,
+				const char *name, bfd_vma offset,
+				bfd_vma size, bfd_vma limit)
+{
+  if (offset > limit || size > limit - offset)
+    {
+      elf_s390_reloc_offset_error (abfd, sec, name, offset, size, limit);
+      return false;
+    }
+  return true;
+}
+
+/* Return the number of octets the relocation of type R_TYPE accesses in
+   the section contents.  R_390_TLS_LOAD, R_390_TLS_GDCALL and
+   R_390_TLS_LDCALL have no howto size, but the TLS transitions read and
+   rewrite the instruction at their offset; a 6-octet brasl
+   call is checked where it is rewritten.  */
+
+static bfd_vma
+elf_s390_reloc_field_octets (unsigned int r_type, reloc_howto_type *howto)
+{
+  switch (r_type)
+    {
+    case R_390_TLS_LOAD:
+    case R_390_TLS_GDCALL:
+    case R_390_TLS_LDCALL:
+      return 4;
+    default:
+      return bfd_get_reloc_size (howto);
+    }
+}
+
 /* Complain if TLS instruction relocation is against an invalid
    instruction.  */
 
@@ -1996,6 +2057,36 @@ invalid_tls_insn (bfd *input_bfd,
      (uint64_t) rel->r_offset,
      howto->name);
   bfd_set_error (bfd_error_bad_value);
+}
+
+/* Return TRUE if relocation R_TYPE in INPUT_SECTION against the local
+   STT_GNU_IFUNC symbol R_SYMNDX of ABFD goes to the symbol's PLT slot.
+   A non-SEC_ALLOC section is not loaded, so, as for a global
+   STT_GNU_IFUNC symbol, R_390_8 to R_390_32 in it are relocated against
+   the symbol itself.  So are other relocations in it when there is no
+   slot: the relocation scan, which creates the slot, skips such
+   sections.  */
+
+static bool
+elf_s390_local_ifunc_plt_p (const bfd *abfd, const asection *input_section,
+			    unsigned long r_symndx, unsigned int r_type)
+{
+  const struct plt_entry *local_plt;
+
+  if ((input_section->flags & SEC_ALLOC) != 0)
+    return true;
+
+  switch (r_type)
+    {
+    case R_390_8:
+    case R_390_16:
+    case R_390_32:
+      return false;
+    default:
+      local_plt = elf_s390_local_plt (abfd);
+      return (local_plt != NULL
+	      && local_plt[r_symndx].plt.offset != (bfd_vma) -1);
+    }
 }
 
 /* Relocate a 390 ELF section.  */
@@ -2057,6 +2148,20 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	}
 
       howto = elf_howto_table + r_type;
+
+      /* The relocation applies a field to the section contents, so the
+	 field must lie inside the section.  R_390_NONE has no field.
+	 The check runs before the relocatable-link handling, so ld -r
+	 rejects a bad offset too.  */
+      if (r_type != R_390_NONE
+	  && !elf_s390_reloc_offset_in_range (input_bfd, input_section,
+					      howto->name, rel->r_offset,
+					      elf_s390_reloc_field_octets
+					      (r_type, howto),
+					      bfd_get_section_limit_octets
+					      (input_bfd, input_section)))
+	return false;
+
       r_symndx = ELF32_R_SYM (rel->r_info);
 
       h = NULL;
@@ -2067,7 +2172,13 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	{
 	  sym = local_syms + r_symndx;
 	  sec = local_sections[r_symndx];
-	  if (ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC)
+	  /* A relocatable link keeps the relocation against the symbol.
+	     elf_s390_check_relocs does not run for it, so there is no PLT
+	     slot either.  */
+	  if (!bfd_link_relocatable (info)
+	      && ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC
+	      && elf_s390_local_ifunc_plt_p (input_bfd, input_section,
+					     r_symndx, r_type))
 	    {
 	      struct plt_entry *local_plt = elf_s390_local_plt (input_bfd);
 	      if (local_plt == NULL)
@@ -2256,6 +2367,9 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		  if (relax
 		      && h->def_regular
 		      && SYMBOL_REFERENCES_LOCAL (info, h)
+		      /* The instruction starts two octets before the
+			 field.  */
+		      && rel->r_offset >= 2
 		      /* lrl rx,sym@GOTENT -> larl rx, sym */
 		      && ((r_type == R_390_GOTENT
 			   && (bfd_get_16 (input_bfd,
@@ -2965,6 +3079,13 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		  invalid_tls_insn (input_bfd, input_section, rel);
 		  return false;
 		}
+	      /* A brasl call is 6 octets.  */
+	      if ((insn & 0xffff0000) == 0xc0e50000
+		  && !elf_s390_reloc_offset_in_range
+			(input_bfd, input_section, howto->name, rel->r_offset,
+			 6, bfd_get_section_limit_octets (input_bfd,
+							  input_section)))
+		return false;
 	      if (!bfd_link_pic (info) && (h == NULL || h->dynindx == -1))
 		{
 		  if ((insn & 0xff000000) == 0x0d000000)
@@ -3030,6 +3151,14 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		      invalid_tls_insn (input_bfd, input_section, rel);
 		      return false;
 		    }
+		  /* A brasl call is 6 octets.  */
+		  if ((insn & 0xffff0000) == 0xc0e50000
+		      && !elf_s390_reloc_offset_in_range
+			    (input_bfd, input_section, howto->name,
+			     rel->r_offset, 6,
+			     bfd_get_section_limit_octets (input_bfd,
+							   input_section)))
+		    return false;
 
 		  if ((insn & 0xff000000) == 0x0d000000)
 		    {

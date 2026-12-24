@@ -175,6 +175,51 @@ riscv_elf_before_allocation (void)
   link_info.relax_pass = bfd_elf${ELFSIZE}_riscv_init_relax_passes (&link_info);
 }
 
+/* Tell BFD which output sections the linker script places right after
+   the output section before them.  Those move when an earlier section
+   shrinks.  A section with an address, a section in another memory
+   region, or a section after an assignment to dot may stay where it is.  */
+
+static void
+riscv_elf_mark_os_follows_prev (void)
+{
+  lang_statement_union_type *s;
+  lang_memory_region_type *region = NULL;
+  bool fixed = true;
+
+  for (s = statement_list.head; s != NULL; s = s->header.next)
+    {
+      if (s->header.type == lang_assignment_statement_enum)
+	{
+	  etree_type *exp = s->assignment_statement.exp;
+
+	  if (exp->type.node_class == etree_assign
+	      && strcmp (exp->assign.dst, ".") == 0)
+	    fixed = true;
+	}
+      else if (s->header.type == lang_output_section_statement_enum)
+	{
+	  lang_output_section_statement_type *os
+	    = &s->output_section_statement;
+
+	  if (os->addr_tree != NULL)
+	    fixed = true;
+	  if (os->constraint < 0
+	      || os->ignored
+	      || os->bfd_section == NULL
+	      || bfd_section_removed_from_list (link_info.output_bfd,
+						os->bfd_section))
+	    continue;
+	  if (os->region != region)
+	    fixed = true;
+	  if (!fixed)
+	    bfd_elf${ELFSIZE}_riscv_set_os_follows_prev (os->bfd_section);
+	  region = os->region;
+	  fixed = false;
+	}
+    }
+}
+
 static void
 gld${EMULATION_NAME}_after_allocation (void)
 {
@@ -205,6 +250,9 @@ gld${EMULATION_NAME}_after_allocation (void)
      to doing relaxations.  */
   enum phase_enum *phase = &(expld.dataseg.phase);
   bfd_elf${ELFSIZE}_riscv_set_data_segment_info (&link_info, (int *) phase);
+
+  if (!bfd_link_relocatable (&link_info))
+    riscv_elf_mark_os_follows_prev ();
 
   ldelf_map_segments (need_layout);
 }

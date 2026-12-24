@@ -298,21 +298,23 @@ struct program_space
   const char *exec_filename () const
   { return m_exec_filename.get (); }
 
-  void set_exec_filename (gdb::unique_xmalloc_ptr<char> filename)
-  { m_exec_filename = std::move (filename); }
-
   /* Close and clear exec_bfd.  If we end up with no target sections
      to read memory from, this unpushes the exec_ops target.  */
   void exec_close ();
 
   /* Return the exec BFD for this program space.  */
   bfd *exec_bfd () const
-  { return ebfd.get (); }
+  { return m_ebfd.get (); }
 
-  /* Set the exec BFD for this program space to ABFD.  */
-  void set_exec_bfd (gdb_bfd_ref_ptr &&abfd)
+  /* Set the exec BFD for this program space to ABFD.  This also
+     updates the ebfd_mtime and set the exec filename.  */
+  void set_exec_bfd (gdb_bfd_ref_ptr &&abfd,
+		     gdb::unique_xmalloc_ptr<char> new_filename);
+
+  /* Return the saved mtime of the exec BFD.  */
+  long exec_bfd_mtime () const
   {
-    ebfd = std::move (abfd);
+    return m_ebfd_mtime;
   }
 
   /* Reset saved solib data at the start of an solib event.  This lets
@@ -371,14 +373,6 @@ struct program_space
   /* Unique ID number.  */
   int num = 0;
 
-  /* The main executable loaded into this program space.  This is
-     managed by the exec target.  */
-
-  /* The BFD handle for the main executable.  */
-  gdb_bfd_ref_ptr ebfd;
-  /* The last-modified time, from when the exec was brought in.  */
-  long ebfd_mtime = 0;
-
   /* The address space attached to this program space.  More than one
      program space may be bound to the same address space.  In the
      traditional unix-like debugging scenario, this will usually
@@ -398,11 +392,11 @@ struct program_space
      targets, or for PIE executables, until we connect and ask the
      target for the final relocation offsets, the symbols we've used
      to set breakpoints point at the wrong addresses.  */
-  int executing_startup = 0;
+  bool executing_startup = false;
 
   /* True if no breakpoints should be inserted in this program
      space.  */
-  int breakpoints_not_allowed = 0;
+  bool breakpoints_not_allowed = false;
 
   /* The object file that the main symbol table was loaded from
      (e.g. the argument to the "symbol-file" or "file" command).  */
@@ -423,6 +417,13 @@ struct program_space
   registry<program_space> registry_fields;
 
 private:
+  /* The main executable loaded into this program space.  This is
+     managed by the exec target.  */
+  /* The BFD handle for the main executable.  */
+  gdb_bfd_ref_ptr m_ebfd;
+  /* The last-modified time, from when the exec was brought in.  */
+  long m_ebfd_mtime = 0;
+
   /* All known objfiles are kept in a linked list.  */
   owning_intrusive_list<objfile> m_objfiles_list;
 

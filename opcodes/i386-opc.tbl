@@ -3748,3 +3748,9 @@ setdoitm, 0xf30f1efc, DOITM, NoSuf, {}
 wrdoitm, 0xf20f1e/6, DOITM, Modrm|NoSuf, { Reg32|Reg64 }
 
 // USER_DOITM / SUP_DOITM instructions end.
+
+// BHI_CTRL insructions.
+
+ibhf, 0xf30f1ef8, BHI_CTRL, NoSuf|Size64, {}
+
+// BHI_CTRL insructions end.

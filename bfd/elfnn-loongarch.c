@@ -1093,12 +1093,12 @@ bad_static_reloc (struct bfd_link_info *info,
       pic_opt = bad_extern_access ? "-mno-direct-extern-access" : "-fPIE";
     }
 
-  (*_bfd_error_handler)
-   (_("%pB:(%pA+%#lx): relocation %s against `%s` can not be used when making "
-      "%s; recompile with %s%s"),
-    abfd, sec, (long) rel->r_offset, r ? r->name : _("<unknown>"), name,
-    object, pic_opt,
-    bad_extern_access ? _(" and check the symbol visibility") : "");
+  _bfd_error_handler
+    (_("%pB:(%pA+%#" PRIx64 "): relocation %s against `%s`"
+       " can not be used when making %s; recompile with %s%s"),
+     abfd, sec, (uint64_t) rel->r_offset, r ? r->name : _("<unknown>"), name,
+     object, pic_opt,
+     bad_extern_access ? _(" and check the symbol visibility") : "");
   bfd_set_error (bfd_error_bad_value);
   return false;
 }
@@ -3594,7 +3594,11 @@ loongarch_elf_relocate_section (struct bfd_link_info *info,
 	 should be reported instead of continuing to the next relocation.  */
       howto = loongarch_elf_rtype_to_howto (input_bfd, r_type);
       if (howto == NULL)
-	return _bfd_unrecognized_reloc (input_bfd, input_section, r_type);
+	{
+	  _bfd_unrecognized_reloc (input_bfd, input_section, r_type);
+	  fatal = true;
+	  break;
+	}
 
       if (r_type == R_LARCH_GNU_VTINHERIT || r_type == R_LARCH_GNU_VTENTRY)
 	continue;
@@ -5030,10 +5034,12 @@ loongarch_elf_relocate_section (struct bfd_link_info *info,
 	}
 
       fatal = true;
+      break;
     }
 
-  bool ret = loongarch_resolve_pcrel_lo_relocs (&pcrel_relocs);
-  fatal = !ret;
+  if (!fatal)
+    loongarch_resolve_pcrel_lo_relocs (&pcrel_relocs);
+
   loongarch_free_pcrel_reloc (&pcrel_relocs);
 
   return !fatal;
@@ -7257,6 +7263,19 @@ elfNN_loongarch_size_aligns (bfd *output_bfd,
   return true;
 }
 
+/* Do not choose assembler-generated local labels as a function name.  */
+
+static bfd_size_type
+loongarch_maybe_function_sym (const asymbol *sym, asection *sec,
+			      bfd_vma *code_off)
+{
+  if ((sym->flags & BSF_LOCAL) != 0
+      && _bfd_elf_is_local_label_name (sec->owner, sym->name))
+    return 0;
+
+  return _bfd_elf_maybe_function_sym (sym, sec, code_off);
+}
+
 #define TARGET_LITTLE_SYM loongarch_elfNN_vec
 #define TARGET_LITTLE_NAME "elfNN-loongarch"
 #define ELF_ARCH bfd_arch_loongarch
@@ -7289,6 +7308,7 @@ elfNN_loongarch_size_aligns (bfd *output_bfd,
   elf_loongarch_output_arch_local_syms
 #define elf_backend_finish_dynamic_sections				   \
   loongarch_elf_finish_dynamic_sections
+#define elf_backend_maybe_function_sym loongarch_maybe_function_sym
 #define elf_backend_object_p loongarch_elf_object_p
 #define elf_backend_gc_mark_hook loongarch_elf_gc_mark_hook
 #define elf_backend_plt_sym_val loongarch_elf_plt_sym_val

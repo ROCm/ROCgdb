@@ -43,7 +43,7 @@ repository without obtaining approval first:
   Alan Modra <amodra@gmail.com>
   Michael Meissner <gnu@the-meissners.org>
   Richard Sandiford <rdsandiford@googlemail.com>
-  Jan Beulich <jbeulich@suse.com>
+  Jan Beulich <jbeulich@sourceware.org>
   Maciej W. Rozycki <macro@orcam.me.uk>
 
 GDB global maintainers also have permission to commit and approve
@@ -94,7 +94,7 @@ responsibility among the other maintainers.
   ix86		   H.J. Lu <hjl.tools@gmail.com>
   ix86 COFF	   DJ Delorie <dj@redhat.com>
   ix86 PE/COFF	   Dave Korn <dave.korn.cygwin@gmail.com>
-  ix86 INTEL MODE  Jan Beulich <jbeulich@suse.com>
+  ix86 INTEL MODE  Jan Beulich <jbeulich@sourceware.org>
   KVX		   Paul Iannetta <paplevetoe@yahoo.fr>
   libsframe	   Indu Bhagat <ibhagatgnu@gmail.com>
   LM32             Jon Beniston <jon@beniston.com>
@@ -129,6 +129,7 @@ responsibility among the other maintainers.
   RX               Nick Clifton <nickc@redhat.com>
   S12Z		   John Darrington <john@darrington.wattle.id.au>
   s390, s390x	   Andreas Krebbel <krebbel@linux.ibm.com>
+  s390, s390x	   Jens Remus <jremus@linux.ibm.com>
   SH		   Alexandre Oliva <aoliva@sourceware.org>
   SPARC		   David S. Miller <davem@davemloft.net>
   SPARC		   Jose E. Marchesi <jose.marchesi@oracle.com>
@@ -137,7 +138,7 @@ responsibility among the other maintainers.
   VAX		   Jan-Benedict Glaw <jbglaw@lug-owl.de>
   Visium	   Eric Botcazou <ebotcazou@libertysurf.fr>
   VMS		   Tristan Gingold <tgingold@free.fr>
-  x86_64	   Jan Beulich <jbeulich@suse.com>
+  x86_64	   Jan Beulich <jbeulich@sourceware.org>
   x86_64	   Jan Hubicka <jh@suse.cz>
   x86_64	   H.J. Lu <hjl.tools@gmail.com>
   XGATE            Sean Keys <skeys@ipdatasys.com>

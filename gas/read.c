@@ -3283,7 +3283,7 @@ do_repeat (size_t count, const char *start, const char *end,
 		  break;
 
 		case '+':
-		  snprintf (scratch, ARRAY_SIZE (scratch), "%zu", done);
+		  bfd_snprintf (scratch, ARRAY_SIZE (scratch), "%zu", done);
 		  sb_add_string (&processed, scratch);
 		  ptr = bs + 2;
 		  break;

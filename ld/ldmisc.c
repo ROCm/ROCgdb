@@ -69,10 +69,8 @@ make_cfmt (const char *fmt, int nr)
  %V hex bfd_vma
  %W hex bfd_vma with 0x with no leading zeros taking up 10 spaces
  %X no object output, fail return
- %d integer, like printf
- %ld long, like printf
- %lu unsigned long, like printf
- %lx unsigned long, like printf
+ %d, %u, %x int, like printf
+ %ld, %lu, %lx long, like printf
  %p native (host) void* pointer, like printf
  %pA section name from a section
  %pB filename from a bfd
@@ -82,9 +80,8 @@ make_cfmt (const char *fmt, int nr)
  %pT symbol name
  %pU print script file without linenumber from etree_type.
  %s arbitrary string, like printf
- %u integer, like printf
  %v hex bfd_vma, no leading zeros
- %x integer, like printf
+ %zd, %zu, %zx size_t, like printf
 */
 
 void
@@ -99,6 +96,7 @@ vfinfo (FILE *fp, const char *fmt, va_list ap, bool is_warning)
     int i;
     long l;
     long long ll;
+    size_t z;
     void *p;
     bfd_vma v;
     struct {
@@ -112,6 +110,7 @@ vfinfo (FILE *fp, const char *fmt, va_list ap, bool is_warning)
 	Int,
 	Long,
 	LongLong,
+	SizeT,
 	Ptr,
 	Vma,
 	RelAddr
@@ -198,6 +197,14 @@ vfinfo (FILE *fp, const char *fmt, va_list ap, bool is_warning)
 	      }
 	      break;
 
+	    case 'z':
+	      if (*scan == 'd' || *scan == 'u' || *scan == 'x')
+		{
+		  ++scan;
+		  arg_type = SizeT;
+		}
+	      break;
+
 	    default:
 	      break;
 	    }
@@ -223,6 +230,9 @@ vfinfo (FILE *fp, const char *fmt, va_list ap, bool is_warning)
 	  break;
 	case LongLong:
 	  args[arg_no].ll = va_arg (ap, long long);
+	  break;
+	case SizeT:
+	  args[arg_no].z = va_arg (ap, size_t);
 	  break;
 	case Ptr:
 	  args[arg_no].p = va_arg (ap, void *);
@@ -586,6 +596,19 @@ vfinfo (FILE *fp, const char *fmt, va_list ap, bool is_warning)
 	      fprintf (fp, cfmt, args[arg_no].i);
 	      free (cfmt);
 	      ++arg_count;
+	      break;
+
+	    case 'z':
+	      if (*fmt == 'd' || *fmt == 'u' || *fmt == 'x')
+		{
+		  cfmt = make_cfmt (fmt - 1 - mods, mods + 2);
+		  fprintf (fp, cfmt, args[arg_no].z);
+		  free (cfmt);
+		  ++arg_count;
+		  ++fmt;
+		}
+	      else
+		putc ('z', fp);
 	      break;
 
 	    case 'l': /* (Unsigned) (long) long integer, like printf().  */

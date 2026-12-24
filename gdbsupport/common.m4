@@ -68,7 +68,6 @@ AC_CHECK_HEADERS([ \
     pipe \
     pipe2 \
     poll \
-    ptrace64 \
     sbrk \
     setns \
     setpgid \

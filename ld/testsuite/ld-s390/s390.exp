@@ -127,6 +127,11 @@ set s390xtests {
      "-m64" {gotreloc-1.s}
      {{objdump -dzrj.text gotreloc_64-no-pie-1b.dd}}
      "gotreloc_64-1b"}
+    {"GOT: PIE does not export symbols with GOT reference"
+     "-melf64_s390 -pie -e foo" ""
+     "-m64" {gotreloc-1.s gotreloc-2.s}
+     {{readelf "-rW --dyn-syms" gotreloc_64-pie-1.rd}}
+     "gotreloc_64-pie-1"}
     {"PLT: offset test"
      "-shared -m elf64_s390 -dT pltoffset-1.ld --no-error-rwx-segments" ""
      "-m64" {pltoffset-1.s}
@@ -177,9 +182,15 @@ set s390xtests {
 if { [istarget "s390-*-*"] || [istarget "s390x-*-*"] } {
     run_ld_link_tests $s390tests
 
+    run_dump_test "reloc-offset-bounds_31"
+    run_dump_test "reloc-tls-gdcall-brasl_31"
     run_dump_test "pr26918-1"
     run_dump_test "reloccheck-1"
     run_dump_test "reloctlsle-1"
+    run_dump_test "ifunc-debug-nonalloc_31"
+    run_dump_test "ifunc-note-nonalloc_31"
+    run_dump_test "ifunc-plt-nonalloc_31"
+    run_dump_test "ifunc-local-r_31"
 
 }
 
@@ -188,6 +199,14 @@ if [istarget "s390x-*-*"] {
 
     run_dump_test "weakundef-1b"
     run_dump_test "weakundef-2b"
+    run_dump_test "ifunc-debug-nonalloc_64"
+    run_dump_test "ifunc-note-nonalloc_64"
+    run_dump_test "ifunc-plt-nonalloc_64"
+    run_dump_test "ifunc-local-r_64"
+
+    run_dump_test "discard-pde"
+    run_dump_test "discard-pie"
+    run_dump_test "discard-shared"
 
     if { ![skip_sframe_tests] } {
 	run_dump_test "sframe-simple-1"
@@ -197,4 +216,9 @@ if [istarget "s390x-*-*"] {
 	# Test --no-ld-generated-unwind-info
 	run_dump_test "sframe-command-line-2"
     }
+
+    run_dump_test "reloc-offset-bounds_64"
+    run_dump_test "reloc-offset-bounds-r_64"
+    run_dump_test "reloc-offset-fit_64"
+    run_dump_test "reloc-tls-gdcall_64"
 }

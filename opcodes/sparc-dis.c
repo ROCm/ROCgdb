@@ -130,6 +130,7 @@ static char *v9a_asr_reg_names[] =
 #define X_IMM22(i)   X_DISP22 (i)
 #define X_DISP30(i)  (((i) >> 0) & 0x3fffffff)
 #define X_IMM2(i)    (((i & 0x10) >> 3) | (i & 0x1))
+#define X_STBAR(i)   ((i) & 0x17f)
 
 /* These are for v9.  */
 #define X_DISP16(i)  (((((i) >> 20) & 3) << 14) | (((i) >> 0) & 0x3fff))
@@ -738,9 +739,25 @@ print_insn_sparc (bfd_vma memaddr, disassemble_info *info)
 
 		  case 'K':
 		    {
-		      int mask = X_MEMBAR (insn);
-		      int bit = 0x40, printed_one = 0;
+		      int mask;
+		      int bit, printed_one = 0;
+		      const char *(*decode_fn) (int);
 		      const char *name;
+
+		      if (strcmp (opcode->name, "membar") == 0)
+			{
+			  bit = 0x40;
+			  mask = X_MEMBAR (insn);
+			  decode_fn = sparc_decode_membar;
+			}
+		      else if (strcmp (opcode->name, "stbar") == 0)
+			{
+			  bit = 0x100;
+			  mask = X_STBAR (insn);
+			  decode_fn = sparc_decode_leon_stbar;
+			}
+		      else
+			abort ();
 
 		      if (mask == 0)
 			(info->fprintf_func) (stream, "0");
@@ -751,7 +768,7 @@ print_insn_sparc (bfd_vma memaddr, disassemble_info *info)
 			      {
 				if (printed_one)
 				  (info->fprintf_func) (stream, "|");
-				name = sparc_decode_membar (bit);
+				name = decode_fn (bit);
 				(info->fprintf_func) (stream, "%s", name);
 				printed_one = 1;
 			      }

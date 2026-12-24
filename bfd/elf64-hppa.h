@@ -26,6 +26,22 @@
 #include "libhppa.h"
 #include "elf/hppa.h"
 
+void elf64_hppa_init_stub_bfd
+  (bfd *, struct bfd_link_info *);
+
+int elf64_hppa_setup_section_lists
+  (bfd *, struct bfd_link_info *);
+
+void elf64_hppa_next_input_section
+  (struct bfd_link_info *, asection *);
+
+bool elf64_hppa_size_stubs
+  (bfd *, bfd *, struct bfd_link_info *, bfd_signed_vma,
+   asection * (*) (const char *, asection *), void (*) (void));
+
+bool elf64_hppa_build_stubs
+  (struct bfd_link_info *);
+
 extern elf_hppa_reloc_type elf64_hppa_reloc_final_type
   (bfd *, elf_hppa_reloc_type, int, unsigned int);
 

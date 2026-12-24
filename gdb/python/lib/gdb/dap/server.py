@@ -592,24 +592,35 @@ def capability(name, value=True):
     return wrap
 
 
-def client_bool_capability(name, default=False):
-    """Return the value of a boolean client capability.
-
-    If the capability was not specified, or did not have boolean type,
-    DEFAULT is returned.  DEFAULT defaults to False."""
-    if name in _server.config and isinstance(_server.config[name], bool):
-        return _server.config[name]
-    return default
+def client_bool_capability(name):
+    """Return the value of a boolean client capability."""
+    # We know these exist and are boolean, because that's enforced by
+    # the initialize request.
+    return _server.config[name]
 
 
 @request("initialize", on_dap_thread=True)
-def initialize(**args):
-    _server.config = args
+def initialize(
+    *,
+    linesStartAt1: Optional[bool] = True,
+    columnsStartAt1: Optional[bool] = True,
+    supportsVariablePaging: Optional[bool] = False,
+    supportsMemoryReferences: Optional[bool] = False,
+    supportsVariableType: Optional[bool] = False,
+    **args
+):
+    # We omit the lines and columns settings here, because nothing
+    # currently queries these via client_bool_capability.
+    _server.config = {
+        "supportsVariablePaging": supportsVariablePaging,
+        "supportsMemoryReferences": supportsMemoryReferences,
+        "supportsVariableType": supportsVariableType,
+    }
     _server.send_event_maybe_later("initialized")
     global _lines_start_at_1
-    _lines_start_at_1 = client_bool_capability("linesStartAt1", True)
+    _lines_start_at_1 = linesStartAt1
     global _columns_start_at_1
-    _columns_start_at_1 = client_bool_capability("columnsStartAt1", True)
+    _columns_start_at_1 = columnsStartAt1
     return _capabilities.copy()
 
 

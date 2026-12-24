@@ -1,7 +1,9 @@
 #source: rgn-at6.s
 #ld: -T rgn-at7.t
 #objdump: -h --wide
+#xfail: hppa*64*-*-hpux*
 # Test that lma is only aligned by script when lma_region!=region.
+# FAILS on hppa64-hpux because elf64_hppa_modify_segment_map sets p_paddr to 0.
 
 #...
 .* 0+10000 +0+20000 .*

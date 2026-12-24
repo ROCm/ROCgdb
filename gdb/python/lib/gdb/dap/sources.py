@@ -15,8 +15,12 @@
 
 import os
 
+# This is deprecated in 3.9, but required in older versions.
+from typing import Optional
+
 from .server import capability, request
 from .startup import DAPException, exec_mi_and_log, in_gdb_thread
+from .typecheck import type_check
 
 # The next available source reference ID.  Must be greater than 0.
 _next_source = 1
@@ -60,18 +64,20 @@ def make_source(fullname, filename=None):
 
 
 @in_gdb_thread
-def decode_source(source):
+@type_check
+def decode_source(
+    *, path: Optional[str] = None, sourceReference: Optional[int] = None, **args
+):
     """Decode a Source object.
 
     Finds and returns the filename of a given Source object."""
-    if "sourceReference" not in source or source["sourceReference"] <= 0:
-        if "path" in source:
-            return source["path"]
+    if sourceReference is None or sourceReference <= 0:
+        if path is not None:
+            return path
         raise DAPException("either 'path' or 'sourceReference' must appear in Source")
-    ref = source["sourceReference"]
-    if ref not in _id_map:
-        raise DAPException("no sourceReference " + str(ref))
-    return _id_map[ref]["path"]
+    if sourceReference not in _id_map:
+        raise DAPException("no sourceReference " + str(sourceReference))
+    return _id_map[sourceReference]["path"]
 
 
 @request("loadedSources")
@@ -92,7 +98,7 @@ def source(*, source=None, sourceReference: int, **extra):
     # 'source' is preferred.
     if source is None:
         source = {"sourceReference": sourceReference}
-    filename = decode_source(source)
+    filename = decode_source(**source)
     with open(filename) as f:
         content = f.read()
     return {

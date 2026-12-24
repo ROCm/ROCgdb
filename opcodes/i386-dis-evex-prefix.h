@@ -29,7 +29,7 @@
   {
     { Bad_Opcode },
     { "%XEvpshufhw",	{ XM, EXx, Ib }, 0 },
-    { VEX_W_TABLE (EVEX_W_0F70_P_2) },
+    { "%XEvpshuf%DI",	{ XM, EXx, Ib }, 0 },
     { "%XEvpshuflw",	{ XM, EXx, Ib }, 0 },
   },
   /* PREFIX_EVEX_0F78 */
@@ -277,14 +277,14 @@
   {
     { "vdpphp%XS",	{ XM, Vex, EXx }, 0 },
     { "vdpbf16p%XS",	{ XM, Vex, EXx }, 0 },
-    { VEX_W_TABLE (VEX_W_0F3852) },
+    { "%XVvpdpwss%DI",	{ XM, Vex, EXx }, PREFIX_DATA },
     { "vp4dpws%XSd",	{ XM, Vex, Mxmm }, 0 },
   },
   /* PREFIX_EVEX_0F3853 */
   {
     { Bad_Opcode },
     { Bad_Opcode },
-    { VEX_W_TABLE (VEX_W_0F3853) },
+    { "%XVvpdpwss%DIs",	{ XM, Vex, EXx }, PREFIX_DATA },
     { "vp4dpws%XSds",	{ XM, Vex, Mxmm }, 0 },
   },
   /* PREFIX_EVEX_0F385C_X86_64_L_2 */
@@ -296,10 +296,10 @@
   },
   /* PREFIX_EVEX_0F385E_X86_64_L_2 */
   {
-    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_0) },
-    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_1) },
-    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_2) },
-    { VEX_W_TABLE (EVEX_W_0F385E_X86_64_L_2_P_3) },
+    { "top4buu%DI",	{ TMM, Ux, Vex }, 0 },
+    { "top4bsu%DI",	{ TMM, Ux, Vex }, 0 },
+    { "top4bus%DI",	{ TMM, Ux, Vex }, 0 },
+    { "top4bss%DI",	{ TMM, Ux, Vex }, 0 },
   },
   /* PREFIX_EVEX_0F3868 */
   {

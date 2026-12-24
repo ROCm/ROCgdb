@@ -485,7 +485,8 @@ set array_tests_static {
 
 # NetBSD ELF systems do not currently support the .*_array sections.
 set xfails "*-*-netbsd*"
-run_ld_link_exec_tests $array_tests $xfails
+# The HP-UX dynamic linker handles .init/.fini rather than .*_array.
+run_ld_link_exec_tests $array_tests "*-*-netbsd*" "*-*-hpux*"
 
 if { [istarget *-*-linux*]
      || [istarget *-*-gnu*] } {

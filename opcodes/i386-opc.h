@@ -255,6 +255,8 @@ enum i386_cpu
   CpuMOVRS,
   /* USER_DOITM / SUP_DOITM Instructions support required.  */
   CpuDOITM,
+  /* Intel BHI_CTRL instruction support required.  */
+  CpuBHI_CTRL,
   /* mwaitx instruction required */
   CpuMWAITX,
   /* Clzero instruction required */
@@ -561,6 +563,7 @@ typedef union i386_cpu_flags
       unsigned int cpumsr_imm:1;
       unsigned int cpumovrs:1;
       unsigned int cpudoitm:1;
+      unsigned int cpubhi_ctrl:1;
       unsigned int cpumwaitx:1;
       unsigned int cpuclzero:1;
       unsigned int cpuospke:1;

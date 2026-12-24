@@ -929,12 +929,10 @@ aarch64_ext_aimm (const aarch64_operand *self ATTRIBUTE_UNUSED,
 
   info->shifter.kind = AARCH64_MOD_LSL;
   /* shift */
-  value = extract_field (FLD_shift, code, 0);
-  if (value >= 2)
-    return false;
+  value = extract_field (self->fields[0], code, 0);
   info->shifter.amount = value ? 12 : 0;
   /* imm12 (unsigned) */
-  info->imm.value = extract_field (FLD_imm12, code, 0);
+  info->imm.value = extract_field (self->fields[1], code, 0);
 
   return true;
 }
@@ -3324,16 +3322,22 @@ aarch64_opcode_decode (const aarch64_opcode *, const aarch64_insn,
 
 	F_ALIAS:	opcode is an alias
 	F_HAS_ALIAS:	opcode has alias(es)
+	F_P0
 	F_P1
 	F_P2
-	F_P3:		Disassembly preference priority 1-3 (the larger the
+	F_P3:		Disassembly preference priority 0-3 (the larger the
 			higher).  If nothing is specified, it is the priority
-			0 by default, i.e. the lowest priority.
+			1 by default.  This allows an opcode with a less
+			specific mask to be deprioritised without needing to
+			explicitly raise the priority of all the more specific
+			opcodes it overlaps with.  This is useful for mrs/msr,
+			which overlaps with a lot of other system instructions
+			due to binutils accepting an expanded operand range.
 
-   Although the relation between the machine and the alias instructions are not
-   explicitly described, it can be easily determined from the base opcode
-   values, masks and the flags F_ALIAS and F_HAS_ALIAS in their opcode
-   description entries:
+   The relations between the machine and the alias instructions are not
+   explicitly described, but in most cases they can be easily determined from
+   the base opcode values, masks and the flags F_ALIAS, F_HAS_ALIAS and F_CONV
+   in their opcode description entries:
 
    The mask of an alias opcode must be equal to or a super-set (i.e. more
    constrained) of that of the aliased opcode; so is the base opcode value.
@@ -3341,21 +3345,29 @@ aarch64_opcode_decode (const aarch64_opcode *, const aarch64_insn,
    if (opcode_has_alias (real) && alias_opcode_p (opcode)
        && (opcode->mask & real->mask) == real->mask
        && (real->mask & opcode->opcode) == (real->mask & real->opcode))
-   then OPCODE is an alias of, and only of, the REAL instruction
+   then OPCODE is an alias of the REAL instruction.
 
-   The alias relationship is forced flat-structured to keep related algorithm
-   simple; an opcode entry cannot be flagged with both F_ALIAS and F_HAS_ALIAS.
+   For an opcode flagged F_CONV, there must be exactly one such REAL
+   instruction, since decoding as OPCODE relies upon first decoding as the REAL
+   instruction.
 
-   During the disassembling, the decoding decision tree (in
-   opcodes/aarch64-dis-2.c) always returns an machine instruction opcode entry;
-   if the decoding of such a machine instruction succeeds (and -Mno-aliases is
-   not specified), the disassembler will check whether there is any alias
-   instruction exists for this real instruction.  If there is, the disassembler
-   will try to disassemble the 32-bit binary again using the alias's rule, or
-   try to convert the IR to the form of the alias.  In the case of the multiple
-   aliases, the aliases are tried one by one from the highest priority
-   (currently the flag F_P3) to the lowest priority (no priority flag), and the
-   first succeeds first adopted.
+   For other aliases we lookup the opcode and decode the instruction directly,
+   so it is possible to have multiple matching REAL instructions (e.g. both
+   HINT and HINTE match will match all HINT aliases according to the above mask
+   checks).
+
+   During disassembly, the decoding decision tree (in opcodes/aarch64-dis-2.c)
+   always returns a machine instruction opcode entry.  Entries flagged with
+   F_PSEUDO or F_CONV are ignored.  If there are multiple matching entries,
+   then they are tried one by one, starting with all non-F_CONV aliases (from
+   highest priority F_P3 to lowest priority F_P0), followed by all non-aliases
+   (again in priority order).  if the decoding of such a machine instruction
+   succeeds (and -Mno-aliases is not specified), the disassembler will check
+   whether there are any F_CONV aliases for this real instruction.  If there
+   are, the disassembler will try to convert the IR to the form of the alias.
+   In the case of the multiple aliases, the aliases are tried one by one, from
+   the highest priority F_P3 to the lowest priority F_P0, and the first that
+   succeeds is adopted.
 
    You may ask why there is a need for the conversion of IR from one form to
    another in handling certain aliases.  This is because on one hand it avoids
@@ -3365,12 +3377,11 @@ aarch64_opcode_decode (const aarch64_opcode *, const aarch64_insn,
    conditions are met).
 
    In order to speed up the alias opcode lookup, aarch64-gen has preprocessed
-   aarch64_opcode_table and generated aarch64_find_alias_opcode and
-   aarch64_find_next_alias_opcode (in opcodes/aarch64-dis-2.c) to help.  */
+   aarch64_opcode_table and generated aarch64_find_next_alias_opcode (in
+   opcodes/aarch64-dis-2.c) to help.  */
 
 static void
-determine_disassembling_preference (struct aarch64_inst *inst,
-				    aarch64_operand_error *errors)
+do_alias_conversions (struct aarch64_inst *inst)
 {
   const aarch64_opcode *opcode;
   const aarch64_opcode *alias;
@@ -3381,8 +3392,7 @@ determine_disassembling_preference (struct aarch64_inst *inst,
   if (!opcode_has_alias (opcode))
     return;
 
-  alias = aarch64_find_alias_opcode (opcode);
-  assert (alias);
+  alias = aarch64_find_next_alias_opcode (opcode);
 
 #ifdef DEBUG_AARCH64
   if (debug_dump)
@@ -3401,16 +3411,7 @@ determine_disassembling_preference (struct aarch64_inst *inst,
   for (; alias; alias = aarch64_find_next_alias_opcode (alias))
     {
       DEBUG_TRACE ("try %s", alias->name);
-      assert (alias_opcode_p (alias) || opcode_has_alias (opcode));
-
-      /* An alias can be a pseudo opcode which will never be used in the
-	 disassembly, e.g. BIC logical immediate is such a pseudo opcode
-	 aliasing AND.  */
-      if (pseudo_opcode_p (alias))
-	{
-	  DEBUG_TRACE ("skip pseudo %s", alias->name);
-	  continue;
-	}
+      assert (alias_opcode_p (alias) && (alias->flags & F_CONV));
 
       if ((inst->value & alias->mask) != alias->opcode)
 	{
@@ -3418,52 +3419,23 @@ determine_disassembling_preference (struct aarch64_inst *inst,
 	  continue;
 	}
 
-      if (!AARCH64_CPU_HAS_ALL_FEATURES (arch_variant, *alias->avariant))
+      aarch64_inst copy;
+      memcpy (&copy, inst, sizeof (aarch64_inst));
+      /* ALIAS is the preference as long as the instruction can be
+	 successfully converted to the form of ALIAS.  */
+      if (convert_to_alias (&copy, alias) == 1)
 	{
-	  DEBUG_TRACE ("skip %s: we're missing features", alias->name);
-	  continue;
-	}
-
-      /* No need to do any complicated transformation on operands, if the alias
-	 opcode does not have any operand.  */
-      if (aarch64_num_of_operands (alias) == 0 && alias->opcode == inst->value)
-	{
-	  DEBUG_TRACE ("succeed with 0-operand opcode %s", alias->name);
-	  aarch64_replace_opcode (inst, alias);
+	  aarch64_replace_opcode (&copy, alias);
+	  if (aarch64_match_operands_constraint (&copy, NULL) != 1)
+	    {
+	      DEBUG_TRACE ("FAILED with alias %s ", alias->name);
+	    }
+	  else
+	    {
+	      DEBUG_TRACE ("succeed with %s via conversion", alias->name);
+	      memcpy (inst, &copy, sizeof (aarch64_inst));
+	    }
 	  return;
-	}
-      if (alias->flags & F_CONV)
-	{
-	  aarch64_inst copy;
-	  memcpy (&copy, inst, sizeof (aarch64_inst));
-	  /* ALIAS is the preference as long as the instruction can be
-	     successfully converted to the form of ALIAS.  */
-	  if (convert_to_alias (&copy, alias) == 1)
-	    {
-	      aarch64_replace_opcode (&copy, alias);
-	      if (aarch64_match_operands_constraint (&copy, NULL) != 1)
-		{
-		  DEBUG_TRACE ("FAILED with alias %s ", alias->name);
-		}
-	      else
-		{
-		  DEBUG_TRACE ("succeed with %s via conversion", alias->name);
-		  memcpy (inst, &copy, sizeof (aarch64_inst));
-		}
-	      return;
-	    }
-	}
-      else
-	{
-	  /* Directly decode the alias opcode.  */
-	  aarch64_inst temp;
-	  memset (&temp, '\0', sizeof (aarch64_inst));
-	  if (aarch64_opcode_decode (alias, inst->value, &temp, 1, errors) == 1)
-	    {
-	      DEBUG_TRACE ("succeed with %s via direct decoding", alias->name);
-	      memcpy (inst, &temp, sizeof (aarch64_inst));
-	      return;
-	    }
 	}
     }
 }
@@ -3732,11 +3704,33 @@ aarch64_opcode_decode (const aarch64_opcode *opcode, const aarch64_insn code,
   /* Clear inst.  */
   memset (inst, '\0', sizeof (aarch64_inst));
 
+  /* Check for unwanted aliases.  */
+  if (noaliases_p && alias_opcode_p (opcode))
+    {
+      DEBUG_TRACE ("skipping aliases");
+      return false;
+    }
+
+  /* Check for opcodes from the wrong profile (A-profile vs. R-profile).
+
+     We can't rely on arch_variant being set correctly when print_insn_aarch64
+     is called directly from GDB, so skip the check when noaliases_p is set.
+     This means we also skip the check if the -M no-aliases option is passed to the
+     disassembler.  There are no non-alias decode clashes between A-profile and
+     R-profile (aside from system register names, which are handled elsewhere),
+     so no valid instruction will be decoded incorrectly.  */
+  if (!(AARCH64_CPU_HAS_ALL_FEATURES (arch_variant, *opcode->avariant)
+	|| noaliases_p))
+    {
+      DEBUG_TRACE ("skip opcode from wrong profile");
+      return false;
+    }
+
   /* Check the base opcode.  */
   if ((code & opcode->mask) != (opcode->opcode & opcode->mask))
     {
       DEBUG_TRACE ("base opcode match FAIL");
-      goto decode_fail;
+      return false;
     }
 
   inst->opcode = opcode;
@@ -3756,7 +3750,7 @@ aarch64_opcode_decode (const aarch64_opcode *opcode, const aarch64_insn code,
   if (opcode_has_special_coder (opcode) && do_special_decoding (inst) == 0)
     {
       DEBUG_TRACE ("opcode flag-based decoder FAIL");
-      goto decode_fail;
+      return false;
     }
 
   /* Possibly use the instruction class to determine the correct
@@ -3764,7 +3758,7 @@ aarch64_opcode_decode (const aarch64_opcode *opcode, const aarch64_insn code,
   if (!aarch64_decode_variant_using_iclass (inst))
     {
       DEBUG_TRACE ("iclass-based decoder FAIL");
-      goto decode_fail;
+      return false;
     }
 
   /* Call operand decoders.  */
@@ -3782,7 +3776,7 @@ aarch64_opcode_decode (const aarch64_opcode *opcode, const aarch64_insn code,
 					 errors)))
 	{
 	  DEBUG_TRACE ("operand decoder FAIL at operand %d", i);
-	  goto decode_fail;
+	  return false;
 	}
     }
 
@@ -3791,29 +3785,26 @@ aarch64_opcode_decode (const aarch64_opcode *opcode, const aarch64_insn code,
       && opcode->verifier (inst, code, 0, false, errors, NULL) != ERR_OK)
     {
       DEBUG_TRACE ("operand verifier FAIL");
-      goto decode_fail;
+      return false;
     }
 
   /* Match the qualifiers.  */
-  if (aarch64_match_operands_constraint (inst, NULL) == 1)
-    {
-      /* Arriving here, the CODE has been determined as a valid instruction
-	 of OPCODE and *INST has been filled with information of this OPCODE
-	 instruction.  Before the return, check if the instruction has any
-	 alias and should be disassembled in the form of its alias instead.
-	 If the answer is yes, *INST will be updated.  */
-      if (!noaliases_p)
-	determine_disassembling_preference (inst, errors);
-      DEBUG_TRACE ("SUCCESS");
-      return true;
-    }
-  else
+  if (aarch64_match_operands_constraint (inst, NULL) != 1)
     {
       DEBUG_TRACE ("constraint matching FAIL");
+      return false;
     }
 
- decode_fail:
-  return false;
+  /* Arriving here, the CODE has been determined as a valid instruction
+     of OPCODE and *INST has been filled with information of this OPCODE
+     instruction.  Before the return, check if the instruction has any
+     F_CONV alias and should be disassembled in the form of its alias
+     instead.  If the answer is yes, *INST will be updated.  */
+  if (!noaliases_p)
+    do_alias_conversions (inst);
+
+  DEBUG_TRACE ("SUCCESS");
+  return true;
 }
 
 /* This does some user-friendly fix-up to *INST.  It is currently focus on
@@ -4439,7 +4430,6 @@ print_insn_aarch64 (bfd_vma pc,
   unsigned int	size = 4;
   unsigned long	data;
   aarch64_operand_error errors;
-  static bool set_features;
 
   if (info->disassembler_options)
     {
@@ -4451,11 +4441,7 @@ print_insn_aarch64 (bfd_vma pc,
       info->disassembler_options = NULL;
     }
 
-  if (!set_features)
-    {
-      select_aarch64_variant (info->mach);
-      set_features = true;
-    }
+  select_aarch64_variant (info->mach);
 
   /* Aarch64 instructions are always little-endian */
   info->endian_code = BFD_ENDIAN_LITTLE;

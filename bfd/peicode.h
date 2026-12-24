@@ -799,7 +799,7 @@ pe_ILF_build_a_bfd (bfd *	    abfd,
 		    unsigned int    magic,
 		    char *	    symbol_name,
 		    char *	    source_dll,
-		    unsigned int    ordinal,
+		    unsigned int    ordinal_or_hint,
 		    unsigned int    types,
 		    char *	    import_name)
 {
@@ -945,6 +945,8 @@ pe_ILF_build_a_bfd (bfd *	    abfd,
   /* Fill in the contents of these sections.  */
   if (import_name_type == IMPORT_ORDINAL)
     {
+      unsigned int ordinal = ordinal_or_hint;
+
       if (ordinal == 0)
 	/* See PR 20907 for a reproducer.  */
 	goto error_return;
@@ -964,6 +966,7 @@ pe_ILF_build_a_bfd (bfd *	    abfd,
     {
       char *symbol;
       unsigned int len;
+      unsigned int hint = ordinal_or_hint;
 
       /* Create .idata$6 - the Hint Name Table.  */
       id6 = pe_ILF_make_a_section (&vars, ".idata$6", SIZEOF_IDATA6, 0);
@@ -1002,8 +1005,8 @@ pe_ILF_build_a_bfd (bfd *	    abfd,
 	    len = at - symbol;
 	}
 
-      id6->contents[0] = ordinal & 0xff;
-      id6->contents[1] = ordinal >> 8;
+      id6->contents[0] = hint & 0xff;
+      id6->contents[1] = hint >> 8;
 
       memcpy ((char *) id6->contents + 2, symbol, len);
       id6->contents[len + 2] = '\0';
@@ -1207,7 +1210,7 @@ pe_ILF_object_p (bfd *abfd)
   char *	  import_name;
   unsigned int	  machine;
   bfd_size_type	  size;
-  unsigned int	  ordinal;
+  unsigned int	  ordinal_or_hint;
   unsigned int	  types;
   unsigned int	  magic;
 
@@ -1340,7 +1343,7 @@ pe_ILF_object_p (bfd *abfd)
       return NULL;
     }
 
-  ordinal = H_GET_16 (abfd, ptr);
+  ordinal_or_hint = H_GET_16 (abfd, ptr);
   ptr += 2;
 
   types = H_GET_16 (abfd, ptr);
@@ -1382,7 +1385,7 @@ pe_ILF_object_p (bfd *abfd)
 
   /* Now construct the bfd.  */
   if (! pe_ILF_build_a_bfd (abfd, magic, symbol_name,
-			    source_dll, ordinal, types,
+			    source_dll, ordinal_or_hint, types,
 			    import_name))
     {
       bfd_release (abfd, ptr);

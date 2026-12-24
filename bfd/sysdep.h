@@ -120,6 +120,10 @@ extern char *stpcpy (char *__dest, const char *__src);
 extern unsigned long long strtoull(const char *, char **, int);
 #endif
 
+#if defined (HAVE_DECL_STRTOLL) && !HAVE_DECL_STRTOLL
+extern long long int strtoll (const char *, char **, int);
+#endif
+
 #ifdef HAVE_FTELLO
 #if !HAVE_DECL_FTELLO
 extern off_t ftello (FILE *stream);

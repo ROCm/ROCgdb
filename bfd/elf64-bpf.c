@@ -63,8 +63,6 @@ bpf_index_for_rtype(unsigned int r_type)
   switch(r_type) {
 #include "bpf-reloc.def"
     default:
-      /* Unreachable code. */
-      BFD_ASSERT(0);
       return -1;
   };
 }
@@ -200,7 +198,7 @@ bpf_elf_relocate_section (struct bfd_link_info *info,
       bfd_vma			   relocation;
       bfd_reloc_status_type	   r;
       const char *		   name = NULL;
-      int			   r_type ATTRIBUTE_UNUSED;
+      unsigned int 		   r_type;
       bfd_signed_vma               addend;
       bfd_byte                   * where;
 
@@ -208,6 +206,15 @@ bpf_elf_relocate_section (struct bfd_link_info *info,
       r_symndx = ELF64_R_SYM (rel->r_info);
 
       howto_index = bpf_index_for_rtype (ELF64_R_TYPE (rel->r_info));
+      howto_index = bpf_index_for_rtype (r_type);
+      if (howto_index == (unsigned int) -1)
+       {
+         /* xgettext:c-format */
+         _bfd_error_handler (_("%pB: unsupported relocation type %#x"),
+                             input_bfd, r_type);
+         bfd_set_error (bfd_error_bad_value);
+         return false;
+       }
       howto  = &bpf_elf_howto_table[howto_index];
       h      = NULL;
       sym    = NULL;

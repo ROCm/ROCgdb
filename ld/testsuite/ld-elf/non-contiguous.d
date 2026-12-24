@@ -2,7 +2,8 @@
 #source: non-contiguous.s
 #ld: --enable-non-contiguous-regions -T non-contiguous.ld
 #objdump: -rdsh
-#xfail: xtensa*
+#xfail: hppa*64*-*-hpux* xtensa*
+# hppa64-hpux fails since elf64_hppa_modify_segment_map alters PHDR layout.
 
 .*:     file format .*
 

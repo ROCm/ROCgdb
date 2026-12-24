@@ -18,6 +18,11 @@
 # MA 02110-1301, USA.
 #
 
+if [istarget "hppa*-*-*"] {
+    unsupported "HPPA assembler uses %progbits rather than @progbits"
+    return 0
+}
+
 if [skip_ctf_tests] {
     unsupported "no CTF format support in the compiler, or CTF disabled"
     return 0

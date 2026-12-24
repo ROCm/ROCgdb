@@ -1857,27 +1857,6 @@ struct cplus_struct_type
     struct symbol **template_arguments;
   };
 
-/* Struct used to store conversion rankings.  */
-
-struct rank
-  {
-    short rank;
-
-    /* When two conversions are of the same type and therefore have
-       the same rank, subrank is used to differentiate the two.
-
-       Eg: Two derived-class-pointer to base-class-pointer conversions
-       would both have base pointer conversion rank, but the
-       conversion with the shorter distance to the ancestor is
-       preferable.  'subrank' would be used to reflect that.  */
-
-    short subrank;
-  };
-
-/* Used for ranking a function for overload resolution.  */
-
-using badness_vector = std::vector<rank>;
-
 /* GNAT Ada-specific information for various Ada types.  */
 
 struct gnat_aux_type
@@ -2816,6 +2795,27 @@ extern int is_public_ancestor (struct type *, struct type *);
 extern int is_unique_ancestor (struct type *, struct value *);
 
 /* Overload resolution */
+
+/* Struct used to store conversion rankings.  */
+
+struct rank
+{
+  short rank;
+
+  /* When two conversions are of the same type and therefore have
+     the same rank, subrank is used to differentiate the two.
+
+     Eg: Two derived-class-pointer to base-class-pointer conversions
+     would both have base pointer conversion rank, but the
+     conversion with the shorter distance to the ancestor is
+     preferable.  'subrank' would be used to reflect that.  */
+
+  short subrank;
+};
+
+/* Used for ranking a function for overload resolution.  */
+
+using badness_vector = std::vector<rank>;
 
 /* Badness if parameter list length doesn't match arg list length.  */
 extern const struct rank LENGTH_MISMATCH_BADNESS;

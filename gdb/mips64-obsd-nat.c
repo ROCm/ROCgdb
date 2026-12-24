@@ -47,7 +47,7 @@ static mips64_obsd_nat_target the_mips64_obsd_nat_target;
 static void
 mips64obsd_supply_gregset (struct regcache *regcache, const void *gregs)
 {
-  const char *regs = gregs;
+  const char *regs = (const char *) gregs;
   int regnum;
 
   for (regnum = MIPS_ZERO_REGNUM; regnum <= MIPS_PC_REGNUM; regnum++)
@@ -64,7 +64,7 @@ static void
 mips64obsd_collect_gregset (const struct regcache *regcache,
 			    void *gregs, int regnum)
 {
-  char *regs = gregs;
+  char *regs = (char *) gregs;
   int i;
 
   for (i = MIPS_ZERO_REGNUM; i <= MIPS_PC_REGNUM; i++)
@@ -99,7 +99,7 @@ mips64_obsd_nat_target::fetch_registers (struct regcache *regcache, int regnum)
 /* Store register REGNUM back into the inferior.  If REGNUM is -1, do
    this for all registers.  */
 
-static void
+void
 mips64_obsd_nat_target::store_registers (struct regcache *regcache, int regnum)
 {
   struct reg regs;

@@ -2561,7 +2561,7 @@ extern bool bfd_section_from_shdr
 extern bool bfd_section_from_phdr
   (bfd *, Elf_Internal_Phdr *, int);
 
-extern int _bfd_elf_symbol_from_bfd_symbol
+extern size_t _bfd_elf_symbol_from_bfd_symbol
   (bfd *, asymbol **) ATTRIBUTE_HIDDEN;
 
 extern Elf_Internal_Sym *bfd_sym_from_r_symndx

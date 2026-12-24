@@ -305,8 +305,8 @@ _bfd_link_section_stabs (bfd *abfd,
 	{
 	  _bfd_error_handler
 	    /* xgettext:c-format */
-	    (_("%pB(%pA+%#lx): stabs entry has invalid string index"),
-	     abfd, stabsec, (long) (sym - stabbuf));
+	    (_("%pB(%pA+%#" PRIx64 "): stabs entry has invalid string index"),
+	     abfd, stabsec, (uint64_t) (sym - stabbuf));
 	  bfd_set_error (bfd_error_bad_value);
 	  goto error_return;
 	}

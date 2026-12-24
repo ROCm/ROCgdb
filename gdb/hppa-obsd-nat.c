@@ -55,7 +55,7 @@ hppaobsd_fpregset_supplies_p (int regnum)
 static void
 hppaobsd_supply_gregset (struct regcache *regcache, const void *gregs)
 {
-  const char *regs = gregs;
+  const char *regs = (const char *) gregs;
   int regnum;
 
   regcache->raw_supply_zeroed (HPPA_R0_REGNUM);
@@ -94,7 +94,7 @@ hppaobsd_supply_gregset (struct regcache *regcache, const void *gregs)
 static void
 hppaobsd_supply_fpregset (struct regcache *regcache, const void *fpregs)
 {
-  const char *regs = fpregs;
+  const char *regs = (const char *) fpregs;
   int regnum;
 
   for (regnum = HPPA_FP0_REGNUM; regnum <= HPPA_FP31R_REGNUM;
@@ -112,7 +112,7 @@ static void
 hppaobsd_collect_gregset (const struct regcache *regcache,
 			  void *gregs, int regnum)
 {
-  char *regs = gregs;
+  char *regs = (char *) gregs;
   int i;
 
   for (i = HPPA_R1_REGNUM; i <= HPPA_R31_REGNUM; i++)
@@ -174,7 +174,7 @@ static void
 hppaobsd_collect_fpregset (struct regcache *regcache,
 			   void *fpregs, int regnum)
 {
-  char *regs = fpregs;
+  char *regs = (char *) fpregs;
   int i;
 
   for (i = HPPA_FP0_REGNUM; i <= HPPA_FP31R_REGNUM; i += 2, regs += 8)
@@ -223,6 +223,8 @@ hppa_obsd_nat_target::fetch_registers (struct regcache *regcache, int regnum)
 void
 hppa_obsd_nat_target::store_registers (struct regcache *regcache, int regnum)
 {
+  pid_t pid = regcache->ptid ().pid ();
+
   if (regnum == -1 || hppaobsd_gregset_supplies_p (regnum))
     {
       struct reg regs;

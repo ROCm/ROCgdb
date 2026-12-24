@@ -657,6 +657,9 @@ struct elf_s390_link_hash_entry
 #define GOT_TLS_IE_NLT	4	/* Initial Exec, no literal pool entry.  */
   unsigned char tls_type;
 
+  /* Don't call finish_dynamic_symbol on this symbol.  */
+  unsigned int no_finish_dynamic_symbol : 1;
+
   /* For pointer equality reasons we might need to change the symbol
      type from STT_GNU_IFUNC to STT_FUNC together with its value and
      section entry.  So after alloc_dynrelocs only these values should
@@ -784,6 +787,7 @@ link_hash_newfunc (struct bfd_hash_entry *entry,
       eh = (struct elf_s390_link_hash_entry *) entry;
       eh->gotplt_refcount = 0;
       eh->tls_type = GOT_UNKNOWN;
+      eh->no_finish_dynamic_symbol = 0;
       eh->ifunc_resolver_address = 0;
       eh->ifunc_resolver_section = NULL;
     }
@@ -1085,7 +1089,8 @@ elf_s390_check_relocs (bfd *abfd,
 		 address taking and require pointer equality.  */
 	      if (bfd_link_executable (info)
 		  && r_type == R_390_PLT32DBL
-		  && rel->r_offset >= 2)
+		  && rel->r_offset >= 2
+		  && rel->r_offset <= bfd_get_section_limit_octets (abfd, sec))
 		{
 		  bfd_byte *contents;
 		  void *insn_start;
@@ -1762,7 +1767,8 @@ allocate_dynrelocs (struct elf_link_hash_entry *h,
       /* Make sure this symbol is output as a dynamic symbol.
 	 Undefined weak syms won't yet be marked as dynamic.  */
       if (h->dynindx == -1
-	  && !h->forced_local)
+	  && !h->forced_local
+	  && h->root.type == bfd_link_hash_undefweak)
 	{
 	  if (! bfd_elf_link_record_dynamic_symbol (info, h))
 	    return false;
@@ -1844,7 +1850,8 @@ allocate_dynrelocs (struct elf_link_hash_entry *h,
       /* Make sure this symbol is output as a dynamic symbol.
 	 Undefined weak syms won't yet be marked as dynamic.  */
       if (h->dynindx == -1
-	  && !h->forced_local)
+	  && !h->forced_local
+	  && h->root.type == bfd_link_hash_undefweak)
 	{
 	  if (! bfd_elf_link_record_dynamic_symbol (info, h))
 	    return false;
@@ -1933,7 +1940,8 @@ allocate_dynrelocs (struct elf_link_hash_entry *h,
 	  /* Make sure this symbol is output as a dynamic symbol.
 	     Undefined weak syms won't yet be marked as dynamic.  */
 	  if (h->dynindx == -1
-	      && !h->forced_local)
+	      && !h->forced_local
+	      && h->root.type == bfd_link_hash_undefweak)
 	    {
 	      if (! bfd_elf_link_record_dynamic_symbol (info, h))
 		return false;
@@ -2264,6 +2272,66 @@ tpoff (struct bfd_link_info *info, bfd_vma address)
   return htab->tls_size + htab->tls_sec->vma - address;
 }
 
+/* Report a relocation NAME whose field does not lie inside its section.
+   A relocation at OFFSET accesses a field of SIZE octets, and the
+   section holds only LIMIT octets.  */
+
+static void
+elf_s390_reloc_offset_error (const bfd *abfd, const asection *sec,
+			     const char *name, bfd_vma offset, bfd_vma size,
+			     bfd_vma limit)
+{
+  if (offset > limit)
+    _bfd_error_handler
+      /* xgettext:c-format */
+      (_("%pB: bad reloc offset (%#" PRIx64 " > %#" PRIx64 ") "
+	 "for %s in section `%pA'"),
+       abfd, (uint64_t) offset, (uint64_t) limit, name, sec);
+  else
+    _bfd_error_handler
+      /* xgettext:c-format */
+      (_("%pB: bad reloc offset (%#" PRIx64 " + %#" PRIx64 " > %#" PRIx64 ") "
+	 "for %s in section `%pA'"),
+       abfd, (uint64_t) offset, (uint64_t) size, (uint64_t) limit, name, sec);
+  bfd_set_error (bfd_error_bad_value);
+}
+
+/* Return true if a field of SIZE octets at OFFSET lies inside SEC.  The
+   section contents hold LIMIT octets.  NAME is the relocation, for the
+   diagnostic.  */
+
+static bool
+elf_s390_reloc_offset_in_range (const bfd *abfd, const asection *sec,
+				const char *name, bfd_vma offset,
+				bfd_vma size, bfd_vma limit)
+{
+  if (offset > limit || size > limit - offset)
+    {
+      elf_s390_reloc_offset_error (abfd, sec, name, offset, size, limit);
+      return false;
+    }
+  return true;
+}
+
+/* Return the number of octets the relocation of type R_TYPE accesses in
+   the section contents.  R_390_TLS_LOAD, R_390_TLS_GDCALL and
+   R_390_TLS_LDCALL have no howto size, but the TLS transitions read and
+   rewrite the instruction at their offset, a 6-octet lg or brasl.  */
+
+static bfd_vma
+elf_s390_reloc_field_octets (unsigned int r_type, reloc_howto_type *howto)
+{
+  switch (r_type)
+    {
+    case R_390_TLS_LOAD:
+    case R_390_TLS_GDCALL:
+    case R_390_TLS_LDCALL:
+      return 6;
+    default:
+      return bfd_get_reloc_size (howto);
+    }
+}
+
 /* Complain if TLS instruction relocation is against an invalid
    instruction.  */
 
@@ -2283,6 +2351,37 @@ invalid_tls_insn (bfd *input_bfd,
      (uint64_t) rel->r_offset,
      howto->name);
   bfd_set_error (bfd_error_bad_value);
+}
+
+/* Return TRUE if relocation R_TYPE in INPUT_SECTION against the local
+   STT_GNU_IFUNC symbol R_SYMNDX of ABFD goes to the symbol's PLT slot.
+   A non-SEC_ALLOC section is not loaded, so, as for a global
+   STT_GNU_IFUNC symbol, R_390_8 to R_390_64 in it are relocated against
+   the symbol itself.  So are other relocations in it when there is no
+   slot: the relocation scan, which creates the slot, skips such
+   sections.  */
+
+static bool
+elf_s390_local_ifunc_plt_p (const bfd *abfd, const asection *input_section,
+			    unsigned long r_symndx, unsigned int r_type)
+{
+  const struct plt_entry *local_plt;
+
+  if ((input_section->flags & SEC_ALLOC) != 0)
+    return true;
+
+  switch (r_type)
+    {
+    case R_390_8:
+    case R_390_16:
+    case R_390_32:
+    case R_390_64:
+      return false;
+    default:
+      local_plt = elf_s390_local_plt (abfd);
+      return (local_plt != NULL
+	      && local_plt[r_symndx].plt.offset != (bfd_vma) -1);
+    }
 }
 
 /* Relocate a 390 ELF section.  */
@@ -2333,6 +2432,8 @@ elf_s390_relocate_section (struct bfd_link_info *info,
       bfd_reloc_status_type r;
       int tls_type;
       bool resolved_to_zero;
+      bool relative_reloc;
+      bool got_to_larl;
       bool relax;
 
       r_type = ELF64_R_TYPE (rel->r_info);
@@ -2346,6 +2447,20 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	}
 
       howto = elf_howto_table + r_type;
+
+      /* The relocation applies a field to the section contents, so the
+	 field must lie inside the section.  R_390_NONE has no field.
+	 The check runs before the relocatable-link handling, so ld -r
+	 rejects a bad offset too.  */
+      if (r_type != R_390_NONE
+	  && !elf_s390_reloc_offset_in_range (input_bfd, input_section,
+					      howto->name, rel->r_offset,
+					      elf_s390_reloc_field_octets
+					      (r_type, howto),
+					      bfd_get_section_limit_octets
+					      (input_bfd, input_section)))
+	return false;
+
       r_symndx = ELF64_R_SYM (rel->r_info);
 
       h = NULL;
@@ -2357,7 +2472,13 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	  sym = local_syms + r_symndx;
 	  sec = local_sections[r_symndx];
 
-	  if (ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC)
+	  /* A relocatable link keeps the relocation against the symbol.
+	     elf_s390_check_relocs does not run for it, so there is no PLT
+	     slot either.  */
+	  if (!bfd_link_relocatable (info)
+	      && ELF_ST_TYPE (sym->st_info) == STT_GNU_IFUNC
+	      && elf_s390_local_ifunc_plt_p (input_bfd, input_section,
+					     r_symndx, r_type))
 	    {
 	      struct plt_entry *local_plt = elf_s390_local_plt (input_bfd);
 	      if (local_plt == NULL)
@@ -2495,6 +2616,8 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 	  if (htab->elf.sgot == NULL)
 	    abort ();
 
+	  relative_reloc = false;
+	  got_to_larl = false;
 	  if (h != NULL)
 	    {
 	      bool dyn;
@@ -2545,9 +2668,10 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		     least significant bit to record whether we have
 		     initialized it already.
 
-		     When doing a dynamic link, we create a .rel.got
+		     When doing a dynamic link, we create a .rela.got
 		     relocation entry to initialize the value.  This
-		     is done in the finish_dynamic_symbol routine.  */
+		     is done in the finish_dynamic_symbol routine, or
+		     below for symbols that are not dynamic.  */
 		  if ((off & 1) != 0)
 		    off &= ~1;
 		  else
@@ -2555,6 +2679,17 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		      bfd_put_64 (info->output_bfd, relocation,
 				  htab->elf.sgot->contents + off);
 		      h->got.offset |= 1;
+
+		      /* If this symbol isn't dynamic in PIC,
+			 generate R_390_RELATIVE reloc below.  */
+		      if (h->dynindx == -1
+			  && !h->forced_local
+			  && h->root.type != bfd_link_hash_undefweak
+			  && bfd_link_pic (info))
+			{
+			  elf_s390_hash_entry (h)->no_finish_dynamic_symbol = 1;
+			  relative_reloc = true;
+			}
 		    }
 
 		  /* When turning a GOT slot dereference into a direct
@@ -2564,6 +2699,9 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		  if (relax
 		      && h->def_regular
 		      && SYMBOL_REFERENCES_LOCAL (info, h)
+		      /* The instruction starts two octets before the
+			 field.  */
+		      && rel->r_offset >= 2
 		      /* lgrl rx,sym@GOTENT -> larl rx, sym */
 		      && ((r_type == R_390_GOTENT
 			   && (bfd_get_16 (input_bfd,
@@ -2596,7 +2734,7 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		      relocation = h->root.u.def.value
 			+ h->root.u.def.section->output_section->vma
 			+ h->root.u.def.section->output_offset;
-		      goto do_relocation;
+		      got_to_larl = true;
 		    }
 		}
 	      else
@@ -2618,30 +2756,38 @@ elf_s390_relocate_section (struct bfd_link_info *info,
 		{
 		  bfd_put_64 (info->output_bfd, relocation,
 			      htab->elf.sgot->contents + off);
+		  local_got_offsets[r_symndx] |= 1;
 
 		  if (bfd_link_pic (info))
-		    {
-		      asection *s;
-		      Elf_Internal_Rela outrel;
-		      bfd_byte *loc;
-
-		      s = htab->elf.srelgot;
-		      if (s == NULL)
-			abort ();
-
-		      outrel.r_offset = (htab->elf.sgot->output_section->vma
-					 + htab->elf.sgot->output_offset
-					 + off);
-		      outrel.r_info = ELF64_R_INFO (0, R_390_RELATIVE);
-		      outrel.r_addend = relocation;
-		      loc = s->contents;
-		      loc += s->reloc_count++ * sizeof (Elf64_External_Rela);
-		      bfd_elf64_swap_reloca_out (info->output_bfd, &outrel, loc);
-		    }
-
-		  local_got_offsets[r_symndx] |= 1;
+		    relative_reloc = true;
 		}
 	    }
+
+	  /* Generate a R_390_RELATIVE reloc for the GOT entry.  For
+	     dynamic symbols this is done in finish_dynamic_symbol.  */
+	  if (relative_reloc)
+	    {
+	      asection *s;
+	      Elf_Internal_Rela outrel;
+	      bfd_byte *loc;
+
+	      s = htab->elf.srelgot;
+	      if (s == NULL)
+		abort ();
+
+	      outrel.r_offset = (htab->elf.sgot->output_section->vma
+				 + htab->elf.sgot->output_offset
+				 + off);
+	      outrel.r_info = ELF64_R_INFO (0, R_390_RELATIVE);
+	      outrel.r_addend = relocation;
+	      loc = s->contents;
+	      loc += s->reloc_count++ * sizeof (Elf64_External_Rela);
+	      bfd_elf64_swap_reloca_out (info->output_bfd, &outrel, loc);
+	    }
+
+	  /* The GOT slot load has been turned into a direct reference.  */
+	  if (got_to_larl)
+	    goto do_relocation;
 
 	  if (off >= (bfd_vma) -2)
 	    abort ();
@@ -3638,6 +3784,9 @@ elf_s390_finish_dynamic_symbol (struct bfd_link_info *info,
 {
   struct elf_s390_link_hash_table *htab;
   struct elf_s390_link_hash_entry *eh = (struct elf_s390_link_hash_entry*)h;
+
+  if (eh->no_finish_dynamic_symbol)
+    abort ();
 
   htab = elf_s390_hash_table (info);
 

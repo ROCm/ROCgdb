@@ -88,4 +88,5 @@ int linenumber;
 "." 		{ return '.';}
 "@"	 	{ return '@';}
 ","		{ return ',';}
+.		{ def_invalid_char ((unsigned char) *yytext); }
 %%

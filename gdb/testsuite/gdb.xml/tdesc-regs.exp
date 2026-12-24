@@ -27,6 +27,9 @@ switch -glob -- [istarget] {
     "aarch64*-*-*" {
 	set core-regs {aarch64-core.xml}
     }
+    "alpha*-*-*" {
+	set core-regs {alpha-core.xml}
+    }
     "arc*-*-*" {
 	set architecture "arc:ARCv2"
 	set regdir "arc/"

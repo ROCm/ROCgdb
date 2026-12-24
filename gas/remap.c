@@ -29,12 +29,11 @@ typedef struct debug_prefix_map
   const char *old_prefix;
   const char *new_prefix;
   size_t old_len;
-  size_t new_len;
   struct debug_prefix_map *next;
 } debug_prefix_map;
 
 /* Linked list of such structures.  */
-debug_prefix_map *debug_prefix_maps;
+static debug_prefix_map *debug_prefix_maps;
 
 
 /* Record a debug file prefix mapping.  ARG is the argument to
@@ -58,9 +57,7 @@ add_debug_prefix_map (const char *arg)
   map->old_prefix = o;
   map->old_len = p - arg;
   o[map->old_len] = 0;
-  p++;
-  map->new_prefix = xstrdup (p);
-  map->new_len = strlen (p);
+  map->new_prefix = o + map->old_len + 1;
   map->next = debug_prefix_maps;
   debug_prefix_maps = map;
 }
@@ -73,13 +70,25 @@ char *
 remap_debug_filename (const char *filename)
 {
   debug_prefix_map *map;
+  char *ret = NULL;
 
   for (map = debug_prefix_maps; map; map = map->next)
     if (filename_ncmp (filename, map->old_prefix, map->old_len) == 0)
       {
 	const char *name = filename + map->old_len;
-	return concat (map->new_prefix, name, (const char *) NULL);
+	ret = concat (map->new_prefix, name, (const char *) NULL);
+	break;
       }
-	
-  return xstrdup (filename);
+
+  if (ret == NULL)
+    ret = xstrdup (filename);
+
+#ifdef HAVE_DOS_BASED_FILE_SYSTEM
+  /* Convert backslashes to forward slashes.  */
+  for (char *p = ret; *p != '\0'; ++p)
+    if (*p == '\\')
+      *p = '/';
+#endif
+
+  return ret;
 }

@@ -2,7 +2,8 @@
 #ld: -T size-2.t
 #readelf: -lS --wide
 # v850 .tdata/.tbss are not TLS sections
-#xfail: v850*-*-*
+# hppa64-hpux uses SHF_HP_TLS (WAo) rather than SHF_TLS (WAT)
+#xfail: hppa*64*-*-hpux* v850*-*-*
 # The three alternatives for PHDR and LOAD are: 64-bit, 32-bit, 32-bit
 # not demand paged.  32-bit LOAD has a variant for spu-elf, which rounds
 # load size up to multiples of 16 bytes, and a variant for arm-elf embedded

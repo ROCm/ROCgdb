@@ -3084,9 +3084,9 @@ perform_relocation (const reloc_howto_type *howto,
 	if (new_len > len)
 	  {
 	    _bfd_error_handler
-	      (_("final size of uleb128 value at offset 0x%lx in %pA from "
-		 "%pB exceeds available space"),
-	       (long) rel->r_offset, input_section, input_bfd);
+	      (_("%pB(%pA+%#" PRIx64 "): error: final size of uleb128 value"
+		 " exceeds available space"),
+	       input_bfd, input_section, (uint64_t) rel->r_offset);
 	    return bfd_reloc_dangerous;
 	  }
 	else
@@ -6101,6 +6101,73 @@ _bfd_riscv_jvt_mark (bfd *abfd, asection *sec,
   return true;
 }
 
+/* Set on an output section that the linker script places right after the
+   output section before it, so that it moves when that one shrinks.  */
+#define riscv_os_follows_prev(sec) ((sec)->sec_flg1)
+
+/* Called by the linker before relaxing, for each output section SEC that
+   follows the output section before it in the linker script.  */
+
+void
+bfd_elfNN_riscv_set_os_follows_prev (asection *sec)
+{
+  riscv_os_follows_prev (sec) = 1;
+}
+
+/* Return true if output section TO follows FROM with only alignment
+   padding between them, so that TO moves when FROM shrinks.  Each output
+   section after FROM must follow the one before it in the linker script,
+   or two sections placed independently may happen to be adjacent.  Use
+   the sizes from the last sizing pass, which match the current VMAs of
+   the sections not yet sized in this pass.  */
+
+static bool
+riscv_relax_os_follows (asection *from, asection *to)
+{
+  bfd_vma end = from->vma + from->rawsize;
+  asection *o;
+
+  for (o = from->next; o != NULL; o = o->next)
+    {
+      if ((o->flags & SEC_ALLOC) == 0)
+	continue;
+      if (!riscv_os_follows_prev (o)
+	  || o->vma != align_power (end, o->alignment_power))
+	return false;
+      if (o == to)
+	return true;
+      end = o->vma + o->rawsize;
+    }
+  return false;
+}
+
+/* Return how much the distance from PC in SEC to SYMVAL in SYM_SEC can
+   still grow as later relaxations delete bytes.  This is zero within one
+   output section, or when the later output section follows the earlier
+   one.  Otherwise the later one may sit at a fixed address, so bytes
+   deleted before PC in its output section move PC away from a later
+   target, and bytes deleted before the symbol in its output section move
+   the target away from an earlier PC.  SYMVAL includes ADDEND, which
+   relaxation does not adjust, so only the symbol moves.  */
+
+static bfd_vma
+riscv_relax_xsec_growth (asection *sec, bfd_vma pc,
+			 asection *sym_sec, bfd_vma symval, bfd_vma addend)
+{
+  asection *os = sec->output_section;
+  asection *sym_os = sym_sec->output_section;
+  bfd_vma sym = symval - addend;
+
+  if (sym_os == os)
+    return 0;
+  if (symval >= pc)
+    return riscv_relax_os_follows (os, sym_os) ? 0 : pc - os->vma;
+  if (bfd_is_abs_section (sym_os) || bfd_is_und_section (sym_os)
+      || riscv_relax_os_follows (sym_os, os))
+    return 0;
+  return sym > sym_os->vma ? sym - sym_os->vma : 0;
+}
+
 /* Relax AUIPC + JALR into JAL.  */
 
 static bool
@@ -6125,12 +6192,18 @@ _bfd_riscv_relax_call (bfd *abfd, asection *sec, asection *sym_sec,
   /* If the call crosses section boundaries, an alignment directive could
      cause the PC-relative offset to later increase, so we need to add in the
      max alignment of any section inclusive from the call to the target.
-     Otherwise, we only need to use the alignment of the current section.  */
+     Otherwise, we only need to use the alignment of the current section.
+     Deleted bytes can also move the call away from a target in another
+     output section (PR 35029).  */
   if (VALID_JTYPE_IMM (foff))
     {
       if (sym_sec->output_section == sec->output_section
 	  && sym_sec->output_section != bfd_abs_section_ptr)
 	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
+      else
+	max_alignment += riscv_relax_xsec_growth (sec, symval - foff,
+						  sym_sec, symval,
+						  rel->r_addend);
       foff += ((bfd_signed_vma) foff < 0 ? -max_alignment : max_alignment);
     }
 
@@ -6215,12 +6288,18 @@ _bfd_riscv_relax_jal (bfd *abfd, asection *sec, asection *sym_sec,
   /* If the jump crosses section boundaries, an alignment directive could
      cause the PC-relative offset to later increase, so we need to add in the
      max alignment of any section inclusive from the jump to the target.
-     Otherwise, we only need to use the alignment of the current section.  */
+     Otherwise, we only need to use the alignment of the current section.
+     Deleted bytes can also move the jump away from a target in another
+     output section (PR 35029).  */
   if (VALID_CJTYPE_IMM (foff))
     {
       if (sym_sec->output_section == sec->output_section
 	  && sym_sec->output_section != bfd_abs_section_ptr)
 	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
+      else
+	max_alignment += riscv_relax_xsec_growth (sec, symval - foff,
+						  sym_sec, symval,
+						  rel->r_addend);
       foff += ((bfd_signed_vma) foff < 0 ? -max_alignment : max_alignment);
     }
 
@@ -6608,92 +6687,62 @@ _bfd_riscv_relax_align (bfd *abfd, asection *sec,
 				   NULL, NULL, false);
 }
 
-/* Relax PC-relative references to GP-relative references.  */
+/* Return true if the symbol has an absolute address that cannot change
+   during relaxation.  Note that this does not include values defined by
+   scripts, such as ABSOLUTE(.), because those may still change with the
+   layout.  */
 
 static bool
-_bfd_riscv_relax_pc (bfd *abfd ATTRIBUTE_UNUSED,
-		     asection *sec,
-		     asection *sym_sec,
-		     struct bfd_link_info *link_info,
-		     struct elf_link_hash_entry *_h,
-		     Elf_Internal_Rela *rel,
-		     bfd_vma symval,
-		     bfd_vma max_alignment,
-		     bfd_vma reserve_size,
-		     bool *again,
-		     riscv_pcgp_relocs *pcgp_relocs,
-		     bool undefined_weak)
+riscv_symbol_address_fixed_p (asection *sym_sec,
+			      const struct bfd_link_hash_entry *h)
+{
+  return bfd_is_abs_section (sym_sec) && (h == NULL || !h->ldscript_def);
+}
+
+/* Check whether the target is in range of x0 or gp.  */
+
+static bool
+riscv_relax_pc_in_range (asection *sec, asection *sym_sec,
+			 struct bfd_link_info *link_info,
+			 const struct bfd_link_hash_entry *h, bfd_vma symval,
+			 bfd_vma max_alignment, bfd_vma reserve_size,
+			 bool undefined_weak)
 {
   struct riscv_elf_link_hash_table *htab = riscv_elf_hash_table (link_info);
-  /* Can relax to x0 even when gp relaxation is disabled.  */
   bfd_vma gp = htab->params->relax_gp
 	       ? riscv_global_pointer_value (link_info)
 	       : 0;
+
+  /* Can relax to x0 even when gp relaxation is disabled or gp relaxation
+     is enabled while the global pointer is 0.  */
+  if (gp == 0)
+    return VALID_ITYPE_IMM (symval);
+
+  /* An undefined weak reference has no object size to reserve.  */
+  if (undefined_weak)
+    reserve_size = 0;
+
   bfd_vma data_segment_alignment = link_info->relro
 				   ? ELF_MAXPAGESIZE + ELF_COMMONPAGESIZE
 				   : ELF_MAXPAGESIZE;
 
-  BFD_ASSERT (rel->r_offset + 4 <= sec->size);
+  struct bfd_link_hash_entry *gp_h
+    = bfd_link_hash_lookup (link_info->hash, RISCV_GP_SYMBOL, false,
+			   false, true);
 
-  /* Chain the _LO relocs to their cooresponding _HI reloc to compute the
-     actual target address.  */
-  riscv_pcgp_hi_reloc hi_reloc;
-  memset (&hi_reloc, 0, sizeof (hi_reloc));
-  switch (ELFNN_R_TYPE (rel->r_info))
-    {
-    case R_RISCV_PCREL_LO12_I:
-    case R_RISCV_PCREL_LO12_S:
-      {
-	/* If the %lo has an addend, it isn't for the label pointing at the
-	   hi part instruction, but rather for the symbol pointed at by the
-	   hi part instruction.  So we must subtract it here for the lookup.
-	   It is still used below in the final symbol address.  */
-	bfd_vma hi_sec_off = symval - sec_addr (sym_sec) - rel->r_addend;
-	riscv_pcgp_hi_reloc *hi = riscv_find_pcgp_hi_reloc (pcgp_relocs,
-							    hi_sec_off);
-	if (hi == NULL)
-	  {
-	    riscv_record_pcgp_lo_reloc (pcgp_relocs, hi_sec_off);
-	    return true;
-	  }
+  bool target_is_fixed
+    = undefined_weak || riscv_symbol_address_fixed_p (sym_sec, h);
+  bool gp_is_fixed
+    = riscv_symbol_address_fixed_p (gp_h->u.def.section, gp_h);
 
-	hi_reloc = *hi;
-	symval = hi_reloc.hi_addr;
-	sym_sec = hi_reloc.sym_sec;
-
-	/* We can not know whether the undefined weak symbol is referenced
-	   according to the information of R_RISCV_PCREL_LO12_I/S.  Therefore,
-	   we have to record the 'undefined_weak' flag when handling the
-	   corresponding R_RISCV_HI20 reloc in riscv_record_pcgp_hi_reloc.  */
-	undefined_weak = hi_reloc.undefined_weak;
-      }
-      break;
-
-    case R_RISCV_PCREL_HI20:
-      /* Mergeable symbols and code might later move out of range.  */
-      if (! undefined_weak
-	  && sym_sec->flags & (SEC_MERGE | SEC_CODE))
-	return true;
-
-      /* If the cooresponding lo relocation has already been seen then it's not
-         safe to relax this relocation.  */
-      if (riscv_find_pcgp_lo_reloc (pcgp_relocs, rel->r_offset))
-	return true;
-
-      break;
-
-    default:
-      abort ();
-    }
-
-  if (!undefined_weak && gp)
+  /* No alignment margin is needed when both addresses are fixed.  */
+  if (target_is_fixed && gp_is_fixed)
+    max_alignment = 0;
+  else
     {
       /* If gp and the symbol are in the same output section, which is not the
 	 abs section, then consider only that output section's alignment.  */
-      struct bfd_link_hash_entry *h =
-	bfd_link_hash_lookup (link_info->hash, RISCV_GP_SYMBOL, false, false,
-			      true);
-      if (h->u.def.section->output_section == sym_sec->output_section
+      if (gp_h->u.def.section->output_section == sym_sec->output_section
 	  && sym_sec->output_section != bfd_abs_section_ptr)
 	max_alignment = (bfd_vma) 1 << sym_sec->output_section->alignment_power;
       else
@@ -6722,12 +6771,98 @@ _bfd_riscv_relax_pc (bfd *abfd ATTRIBUTE_UNUSED,
      Valid gp range conservatively because of alignment issue.
 
      Should we also consider the alignment issue for x0 base?  */
-  if (undefined_weak
-      || VALID_ITYPE_IMM (symval)
-      || (symval >= gp
-	  && VALID_ITYPE_IMM (symval - gp + max_alignment + reserve_size))
-      || (symval < gp
-	  && VALID_ITYPE_IMM (symval - gp - max_alignment - reserve_size)))
+
+  /* We shall not accept an undefined weak reference unconditionally
+     here because it may have a non-zero addend.
+     Check the actual GP displacement before applying the margin, and use
+     its sign to choose the margin direction.  */
+  bfd_signed_vma gp_offset = symval - gp;
+  if (VALID_ITYPE_IMM (symval)
+      || (VALID_ITYPE_IMM (gp_offset)
+	  && (gp_offset >= 0
+	      ? VALID_ITYPE_IMM (gp_offset + max_alignment + reserve_size)
+	      : VALID_ITYPE_IMM (gp_offset - max_alignment - reserve_size))))
+    return true;
+
+  return false;
+}
+
+/* Relax PC-relative references to GP-relative references.  */
+
+static bool
+_bfd_riscv_relax_pc (bfd *abfd ATTRIBUTE_UNUSED,
+		     asection *sec,
+		     asection *sym_sec,
+		     struct bfd_link_info *link_info,
+		     struct elf_link_hash_entry *_h,
+		     Elf_Internal_Rela *rel,
+		     bfd_vma symval,
+		     bfd_vma max_alignment,
+		     bfd_vma reserve_size,
+		     bool *again,
+		     riscv_pcgp_relocs *pcgp_relocs,
+		     bool undefined_weak)
+{
+  BFD_ASSERT (rel->r_offset + 4 <= sec->size);
+
+  /* Chain the _LO relocs to their cooresponding _HI reloc to compute the
+     actual target address.  */
+  riscv_pcgp_hi_reloc hi_reloc;
+  memset (&hi_reloc, 0, sizeof (hi_reloc));
+  switch (ELFNN_R_TYPE (rel->r_info))
+    {
+    case R_RISCV_PCREL_LO12_I:
+    case R_RISCV_PCREL_LO12_S:
+      {
+	/* If the %lo has an addend, it isn't for the label pointing at the
+	   hi part instruction, but rather for the symbol pointed at by the
+	   hi part instruction.  So we must subtract it here for the lookup.
+	   It is still used below in the final symbol address.  */
+	bfd_vma hi_sec_off = symval - sec_addr (sym_sec) - rel->r_addend;
+	riscv_pcgp_hi_reloc *hi = riscv_find_pcgp_hi_reloc (pcgp_relocs,
+							    hi_sec_off);
+	if (hi == NULL)
+	  {
+	    riscv_record_pcgp_lo_reloc (pcgp_relocs, hi_sec_off);
+	    return true;
+	  }
+
+	hi_reloc = *hi;
+	symval = hi_reloc.hi_addr;
+	sym_sec = hi_reloc.sym_sec;
+	_h = hi_reloc.h;
+
+	/* HI already checked the target size, do not count twice here.  */
+	reserve_size = 0;
+
+	/* We can not know whether the undefined weak symbol is referenced
+	   according to the information of R_RISCV_PCREL_LO12_I/S.  Therefore,
+	   we have to record the 'undefined_weak' flag when handling the
+	   corresponding R_RISCV_HI20 reloc in riscv_record_pcgp_hi_reloc.  */
+	undefined_weak = hi_reloc.undefined_weak;
+      }
+      break;
+
+    case R_RISCV_PCREL_HI20:
+      /* Mergeable symbols and code might later move out of range.  */
+      if (! undefined_weak
+	  && sym_sec->flags & (SEC_MERGE | SEC_CODE))
+	return true;
+
+      /* If the cooresponding lo relocation has already been seen then it's not
+         safe to relax this relocation.  */
+      if (riscv_find_pcgp_lo_reloc (pcgp_relocs, rel->r_offset))
+	return true;
+
+      break;
+
+    default:
+      abort ();
+    }
+
+  if (riscv_relax_pc_in_range (sec, sym_sec, link_info,
+			       _h ? &_h->root : NULL, symval,
+			       max_alignment, reserve_size, undefined_weak))
     {
       unsigned sym = hi_reloc.hi_sym;
       switch (ELFNN_R_TYPE (rel->r_info))
@@ -7039,6 +7174,33 @@ bfd_elfNN_riscv_init_relax_passes (struct bfd_link_info *info)
   return htab->num_relax_passes;
 }
 
+/* Return true if SEC has an R_RISCV_TPREL_LO12_I/S without
+   R_RISCV_RELAX, for the same symbol and addend as REL, or for any
+   symbol if REL is NULL.  Matching is by symbol, not by sequence, so
+   other relaxable sequences for the same symbol are kept too.  */
+
+static bool
+riscv_tls_le_has_unrelaxable_lo (asection *sec, Elf_Internal_Rela *relocs,
+				 Elf_Internal_Rela *rel)
+{
+  for (unsigned int i = 0; i < sec->reloc_count; i++)
+    {
+      Elf_Internal_Rela *r = relocs + i;
+      int type = ELFNN_R_TYPE (r->r_info);
+
+      if ((type == R_RISCV_TPREL_LO12_I || type == R_RISCV_TPREL_LO12_S)
+	  && (rel == NULL
+	      || (ELFNN_R_SYM (r->r_info) == ELFNN_R_SYM (rel->r_info)
+		  && r->r_addend == rel->r_addend)))
+	{
+	  unsigned int j = i;
+	  if (!riscv_relax_skip_paired_relax (sec, relocs, &j))
+	    return true;
+	}
+    }
+  return false;
+}
+
 /* Relax a section, using the pass that info->relax_pass selects.  */
 
 static bool
@@ -7056,6 +7218,7 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
   riscv_pcgp_relocs pcgp_relocs;
   const riscv_relax_pass *pass;
   static asection *first_section = NULL;
+  bool tls_le_unpaired_lo;
 
   *again = false;
 
@@ -7113,6 +7276,10 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
       htab->max_alignment = max_alignment;
     }
 
+  /* Unrelaxable TPREL_LO12 relocs are rare; check for them once.  */
+  tls_le_unpaired_lo
+    = riscv_tls_le_has_unrelaxable_lo (sec, relocs, NULL);
+
   /* Examine and consider relaxing each reloc.  */
   for (i = 0; i < sec->reloc_count; i++)
     {
@@ -7129,6 +7296,15 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
       if (!pass->select (abfd, sec, info, relocs, &i, &relax_func))
 	goto fail;
       if (relax_func == NULL)
+	continue;
+
+      /* Keep the lui/add if a TPREL_LO12 for the same symbol is not
+	 relaxable, since it still uses their result.  */
+      if (relax_func == _bfd_riscv_relax_tls_le
+	  && tls_le_unpaired_lo
+	  && (ELFNN_R_TYPE (rel->r_info) == R_RISCV_TPREL_HI20
+	      || ELFNN_R_TYPE (rel->r_info) == R_RISCV_TPREL_ADD)
+	  && riscv_tls_le_has_unrelaxable_lo (sec, relocs, rel))
 	continue;
 
       data->relocs = relocs;
@@ -7166,8 +7342,15 @@ _bfd_riscv_relax_section (bfd *abfd, asection *sec,
 	    sym_sec = sec, symval = rel->r_offset;
 	  else
 	    {
-	      BFD_ASSERT (isym->st_shndx < elf_numsections (abfd));
-	      sym_sec = elf_elfsections (abfd)[isym->st_shndx]->bfd_section;
+	      if (isym->st_shndx == SHN_ABS)
+		sym_sec = bfd_abs_section_ptr;
+	      else
+		{
+		  sym_sec = bfd_section_from_elf_index (abfd, isym->st_shndx);
+		  /* Do not relax against a bad or reserved section index.  */
+		  if (sym_sec == NULL)
+		    continue;
+		}
 #if 0
 	      /* The purpose of this code is unknown.  It breaks linker scripts
 		 for embedded development that place sections at address zero.

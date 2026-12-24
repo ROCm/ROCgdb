@@ -172,6 +172,9 @@ set run_tests [list \
     [list "Run indirect6 2" \
      "$NOPIE_LDFLAGS -Wl,--no-as-needed tmpdir/indirect6a.o tmpdir/libindirect5.so" "" \
      {dummy.c} "indirect6b" "indirect5.out" "$NOPIE_CFLAGS"] \
+]
+# HP-UX dld.sl does not support canonical function pointer equality across DSOs.
+run_ld_link_exec_tests [list \
     [list "Run with libpr18720c.so 1" \
      "-Wl,--no-as-needed tmpdir/pr18720a.o tmpdir/pr18720b.o tmpdir/libpr18720c.so" "" \
      {check-ptr-eq.c} "pr18720a" "pr18720.out"] \
@@ -187,6 +190,8 @@ set run_tests [list \
     [list "Run with libpr18720c.so 5" \
      "-Wl,--no-as-needed tmpdir/libpr18720c.so tmpdir/pr18720b1.o tmpdir/pr18720a.o" "" \
      {check-ptr-eq.c} "pr18720d" "pr18720.out"] \
+] "hppa*64*-*-hpux*"
+run_ld_link_exec_tests [list \
     [list "Run with libpr19553b.so" \
      "-Wl,--no-as-needed tmpdir/libpr19553b.so tmpdir/libpr19553d.so -Wl,-rpath-link,." "" \
      {pr19553a.c} "pr19553b" "pr19553b.out"]
@@ -252,7 +257,8 @@ set pie_tests {
      {dummy.c} "indirect6d" "indirect5.out" "-fPIE"}
 }
 
-run_ld_link_exec_tests $pie_tests
+# HP-UX 11.11 dld.sl does not support PIE executables.
+run_ld_link_exec_tests $pie_tests "hppa*64*-*-hpux*"
 
 foreach t [list indirect5c indirect5d indirect6c indirect6d] {
     set testname [concat $t "dynsym"]

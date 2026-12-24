@@ -1972,12 +1972,30 @@ main (int argc, char **argv)
 {
   int c;
   int retval;
+  const char *lc_collate = "";
 
 #ifdef HAVE_LC_MESSAGES
   setlocale (LC_MESSAGES, "");
 #endif
   setlocale (LC_CTYPE, "");
-  setlocale (LC_COLLATE, "");
+#if defined(_WIN32) && !defined(__CYGWIN__)
+  /* On Windows, setlocale() called with an empty locale string ("")
+     does not take environment variables into account.  We therefore
+     emulate this behaviour here for LC_COLLATE, which is required by
+     some GAS test cases.  */
+  lc_collate = getenv ("LC_ALL");
+  if (lc_collate == NULL)
+    {
+      lc_collate = getenv ("LC_COLLATE");
+      if (lc_collate == NULL)
+	{
+	  lc_collate = getenv ("LANG");
+	  if (lc_collate == NULL)
+	    lc_collate = "";
+	}
+    }
+#endif
+  setlocale (LC_COLLATE, lc_collate);
   bindtextdomain (PACKAGE, LOCALEDIR);
   textdomain (PACKAGE);
 
