@@ -1786,6 +1786,20 @@ sparc_ip (char *str, const struct sparc_opcode **pinsn)
 	    case 'K':
 	      {
 		int kmask = 0;
+		int is_stbar;
+		int (*encode_fn) (const char *);
+
+		if (strcmp (insn->name, "membar") == 0)
+		  {
+		    encode_fn = sparc_encode_membar;
+		    is_stbar = 0;
+		  }
+		else
+		  {
+		    gas_assert (strcmp (insn->name, "stbar") == 0);
+		    encode_fn = sparc_encode_leon_stbar;
+		    is_stbar = 1;
+		  }
 
 		/* Parse a series of masks.  */
 		if (*s == '#')
@@ -1794,10 +1808,9 @@ sparc_ip (char *str, const struct sparc_opcode **pinsn)
 		      {
 			int jmask;
 
-			if (! parse_keyword_arg (sparc_encode_membar, &s,
-						 &jmask))
+			if (! parse_keyword_arg (encode_fn, &s, &jmask))
 			  {
-			    error_message = _(": invalid membar mask name");
+			    error_message = _(": invalid barrier mask name");
 			    goto error;
 			  }
 			kmask |= jmask;
@@ -1813,17 +1826,17 @@ sparc_ip (char *str, const struct sparc_opcode **pinsn)
 		  {
 		    if (! parse_const_expr_arg (&s, &kmask))
 		      {
-			error_message = _(": invalid membar mask expression");
+			error_message = _(": invalid barrier mask expression");
 			goto error;
 		      }
-		    if (kmask < 0 || kmask > 127)
+		    if (kmask != (is_stbar ? STBAR (kmask) : MEMBAR (kmask)))
 		      {
-			error_message = _(": invalid membar mask number");
+			error_message = _(": invalid barrier mask number");
 			goto error;
 		      }
 		  }
 
-		opcode |= MEMBAR (kmask);
+		opcode |= is_stbar ? STBAR (kmask) : MEMBAR (kmask);
 		continue;
 	      }
 

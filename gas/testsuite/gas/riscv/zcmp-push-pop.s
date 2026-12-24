@@ -160,3 +160,7 @@ target:
 	cm.popretz {ra, s0-s11}, 128
 	cm.popretz {ra, s0-s11}, 144
 	cm.popretz {ra, s0-s11}, 160
+
+	# Alias for s0 and the first numeric range ending beyond x18.
+	cm.push {ra,fp-s1}, -32
+	cm.push {x1,x8-x9,x18-x19}, -48

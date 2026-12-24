@@ -196,7 +196,5 @@ verbose_command:
 static void
 yyerror (const char *x ATTRIBUTE_UNUSED)
 {
-  extern int linenumber;
-
   printf (_("Syntax error in archive script, line %d\n"), linenumber + 1);
 }

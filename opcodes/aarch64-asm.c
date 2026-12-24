@@ -2610,7 +2610,6 @@ aarch64_opcode_encode (const aarch64_opcode *opcode,
 		       aarch64_instr_sequence* insn_sequence)
 {
   int i;
-  const aarch64_opcode *aliased;
   aarch64_inst copy, *inst;
 
   DEBUG_TRACE ("enter with %s", opcode->name);
@@ -2651,13 +2650,12 @@ aarch64_opcode_encode (const aarch64_opcode *opcode,
 	*qlf_seq = inst->operands[i].qualifier;
     }
 
-  aliased = aarch64_find_real_opcode (opcode);
-  /* If the opcode is an alias and it does not ask for direct encoding by
-     itself, the instruction will be transformed to the form of real opcode
-     and the encoding will be carried out using the rules for the aliased
-     opcode.  */
-  if (aliased != NULL && (opcode->flags & F_CONV))
+  /* In some cases it is easier to convert an alias to the aliased opcode
+     before encoding the operands.  */
+  if (opcode->flags & F_CONV)
     {
+      const aarch64_opcode *aliased = aarch64_find_real_opcode (opcode);
+      assert (aliased != NULL);
       DEBUG_TRACE ("real opcode '%s' has been found for the alias  %s",
 		   aliased->name, opcode->name);
       /* Convert the operands to the form of the real opcode.  */

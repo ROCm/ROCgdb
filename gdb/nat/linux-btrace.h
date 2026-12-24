@@ -55,6 +55,8 @@ struct linux_btrace_target_info final : public btrace_target_info
     : btrace_target_info (ptid)
     {}
 
+  ~linux_btrace_target_info ();
+
 #if HAVE_LINUX_PERF_EVENT_H
   /* The Linux perf_event configuration for collecting the branch trace.  */
   struct perf_event_attr attr {};

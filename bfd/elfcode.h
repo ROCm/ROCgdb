@@ -330,7 +330,7 @@ elf_swap_shdr_in (bfd *abfd,
   /* PR 23657.  Check for invalid section size, in sections with contents.
      Note - we do not set an error value here because the contents
      of this particular section might not be needed by the consumer.  */
-  if (dst->sh_type != SHT_NOBITS)
+  if (dst->sh_type != SHT_NOBITS && dst->sh_type != SHT_NULL)
     {
       ufile_ptr filesize = bfd_get_file_size (abfd);
 
@@ -943,7 +943,7 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
   bfd_byte *dst_rela;
   unsigned int idx;
   asymbol *last_sym;
-  int last_sym_idx;
+  size_t last_sym_idx;
   size_t amt;
 
   /* If we have already failed, don't do anything.  */
@@ -1012,7 +1012,7 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
       Elf_Internal_Rela src_rela;
       arelent *ptr;
       asymbol *sym;
-      int n;
+      size_t n;
 
       ptr = sec->orelocation[idx];
       sym = *ptr->sym_ptr_ptr;
@@ -1030,8 +1030,17 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
 	{
 	  last_sym = sym;
 	  n = _bfd_elf_symbol_from_bfd_symbol (abfd, &sym);
-	  if (n < 0)
+	  if (n == (size_t) -1)
 	    {
+	      *failedp = true;
+	      return;
+	    }
+	  else if (ELF_R_SYM (ELF_R_INFO (n, 0)) != n)
+	    {
+	      _bfd_error_handler (_("%pB(%pA+%#" PRIx64 "): "
+				    "relocation symbol index %zu is too large"),
+				  abfd, sec, (uint64_t) ptr->address, n);
+	      bfd_set_error (bfd_error_bad_value);
 	      *failedp = true;
 	      return;
 	    }
@@ -1057,8 +1066,8 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
 	  && ptr->howto->bitsize > 32
 	  && ptr->addend - INT32_MIN > UINT32_MAX)
 	{
-	  _bfd_error_handler (_("%pB: %pA+%" PRIx64 ": "
-				"relocation addend %" PRIx64 " too large"),
+	  _bfd_error_handler (_("%pB(%pA+%#" PRIx64 "): "
+				"relocation addend %" PRIx64 " is too large"),
 			      abfd, sec, (uint64_t) ptr->address,
 			      (uint64_t) ptr->addend);
 	  *failedp = true;

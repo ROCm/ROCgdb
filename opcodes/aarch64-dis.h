@@ -41,11 +41,10 @@ const aarch64_opcode* aarch64_find_next_opcode (const aarch64_opcode *);
    In the case of multiple alias candidates, the one of the highest priority
    (or one of several aliases of the same highest priority) will be
    returned; for the other candidate(s), call aarch64_find_next_alias_opcode
-   to obtain.  Note that aarch64_find_next_alias_opcode finds the next
+   again to obtain.  Note that aarch64_find_next_alias_opcode finds the next
    alias candidate in a way as if all related aliases were in a single-link
    list with priority from the highest to the least.  */
 
-const aarch64_opcode* aarch64_find_alias_opcode (const aarch64_opcode *);
 const aarch64_opcode* aarch64_find_next_alias_opcode (const aarch64_opcode *);
 
 /* Switch-table-based high-level operand extractor.  */

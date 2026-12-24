@@ -4318,7 +4318,7 @@ mips_elf64_write_rel (bfd *abfd, asection *sec,
   Elf64_Mips_External_Rel *ext_rel;
   unsigned int idx;
   asymbol *last_sym = 0;
-  int last_sym_idx = 0;
+  size_t last_sym_idx = 0;
 
   rel_hdr->sh_size = rel_hdr->sh_entsize * *count;
   rel_hdr->contents = bfd_alloc (abfd, rel_hdr->sh_size);
@@ -4334,7 +4334,7 @@ mips_elf64_write_rel (bfd *abfd, asection *sec,
       arelent *ptr;
       Elf64_Mips_Internal_Rela int_rel;
       asymbol *sym;
-      int n;
+      size_t n;
       unsigned int i;
 
       ptr = sec->orelocation[idx];
@@ -4356,8 +4356,18 @@ mips_elf64_write_rel (bfd *abfd, asection *sec,
 	{
 	  last_sym = sym;
 	  n = _bfd_elf_symbol_from_bfd_symbol (abfd, &sym);
-	  if (n < 0)
+	  if (n == (size_t) -1)
 	    {
+	      *failedp = true;
+	      return;
+	    }
+	  else if (ELF64_R_SYM (ELF64_R_INFO (n, 0)) != n)
+	    {
+	      /* xgettext:c-format */
+	      _bfd_error_handler (_("%pB(%pA+%#" PRIx64 "): "
+				    "relocation symbol index %zu is too large"),
+				  abfd, sec, (uint64_t) ptr->address, n);
+	      bfd_set_error (bfd_error_bad_value);
 	      *failedp = true;
 	      return;
 	    }
@@ -4417,7 +4427,7 @@ mips_elf64_write_rela (bfd *abfd, asection *sec,
   Elf64_Mips_External_Rela *ext_rela;
   unsigned int idx;
   asymbol *last_sym = 0;
-  int last_sym_idx = 0;
+  size_t last_sym_idx = 0;
 
   rela_hdr->sh_size = rela_hdr->sh_entsize * *count;
   rela_hdr->contents = bfd_alloc (abfd, rela_hdr->sh_size);
@@ -4433,7 +4443,7 @@ mips_elf64_write_rela (bfd *abfd, asection *sec,
       arelent *ptr;
       Elf64_Mips_Internal_Rela int_rela;
       asymbol *sym;
-      int n;
+      size_t n;
       unsigned int i;
 
       ptr = sec->orelocation[idx];
@@ -4455,8 +4465,18 @@ mips_elf64_write_rela (bfd *abfd, asection *sec,
 	{
 	  last_sym = sym;
 	  n = _bfd_elf_symbol_from_bfd_symbol (abfd, &sym);
-	  if (n < 0)
+	  if (n == (size_t) -1)
 	    {
+	      *failedp = true;
+	      return;
+	    }
+	  else if (ELF64_R_SYM (ELF64_R_INFO (n, 0)) != n)
+	    {
+	      /* xgettext:c-format */
+	      _bfd_error_handler (_("%pB(%pA+%#" PRIx64 "): "
+				    "relocation symbol index %zu is too large"),
+				  abfd, sec, (uint64_t) ptr->address, n);
+	      bfd_set_error (bfd_error_bad_value);
 	      *failedp = true;
 	      return;
 	    }

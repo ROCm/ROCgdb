@@ -146,15 +146,6 @@ x86_linux_nat_target::disable_btrace (struct btrace_target_info *tinfo)
     error (_("Could not disable branch tracing."));
 }
 
-/* Teardown branch tracing.  */
-
-void
-x86_linux_nat_target::teardown_btrace (struct btrace_target_info *tinfo)
-{
-  /* Ignore errors.  */
-  linux_disable_btrace (tinfo);
-}
-
 enum btrace_error
 x86_linux_nat_target::read_btrace (struct btrace_data *data,
 				   struct btrace_target_info *btinfo,

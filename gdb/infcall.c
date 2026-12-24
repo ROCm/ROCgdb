@@ -1123,7 +1123,7 @@ call_function_by_hand_dummy (struct value *function,
 			  get_function_name (funaddr, name_buf,
 					     sizeof (name_buf))));
 
-  if (values_type == NULL || values_type->is_stub ())
+  if (values_type == nullptr || check_typedef (values_type)->is_stub ())
     values_type = default_return_type;
   if (values_type == NULL)
     {

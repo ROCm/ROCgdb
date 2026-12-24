@@ -1206,7 +1206,7 @@ new_afile (const char *name,
     }
 
   p = new_stat (lang_input_statement, stat_ptr);
-  memset (&p->the_bfd, 0,
+  memset ((char *) p + offsetof (lang_input_statement_type, the_bfd), 0,
 	  sizeof (*p) - offsetof (lang_input_statement_type, the_bfd));
   p->extra_search_path = NULL;
   p->target = target;

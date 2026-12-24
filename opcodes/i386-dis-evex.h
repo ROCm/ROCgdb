@@ -116,7 +116,7 @@ static const struct dis386 evex_table[][256] = {
     { "%XEvpacksswb",	{ XM, Vex, EXx }, PREFIX_DATA },
     { "vpcmpgtb",	{ MaskG, Vex, EXx }, PREFIX_DATA },
     { "vpcmpgtw",	{ MaskG, Vex, EXx }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0F66) },
+    { "vpcmpgt%DI",	{ MaskG, Vex, EXx }, PREFIX_DATA },
     { "%XEvpackuswb",	{ XM, Vex, EXx }, PREFIX_DATA },
     /* 68 */
     { "%XEvpunpckhbw",	{ XM, Vex, EXx }, PREFIX_DATA },
@@ -134,7 +134,7 @@ static const struct dis386 evex_table[][256] = {
     { REG_TABLE (REG_EVEX_0F73) },
     { "vpcmpeqb",	{ MaskG, Vex, EXx }, PREFIX_DATA },
     { "vpcmpeqw",	{ MaskG, Vex, EXx }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0F76) },
+    { "vpcmpeq%DI",	{ MaskG, Vex, EXx }, PREFIX_DATA },
     { Bad_Opcode },
     /* 78 */
     { PREFIX_TABLE (PREFIX_EVEX_0F78) },
@@ -238,7 +238,7 @@ static const struct dis386 evex_table[][256] = {
     /* D0 */
     { Bad_Opcode },
     { "%XEvpsrlw",	{ XM, Vex, EXxmm }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0FD2) },
+    { "%XEvpsrl%DI",	{ XM, Vex, EXxmm }, PREFIX_DATA },
     { VEX_W_TABLE (EVEX_W_0FD3) },
     { VEX_W_TABLE (EVEX_W_0FD4) },
     { "%XEvpmullw",	{ XM, Vex, EXx }, PREFIX_DATA },
@@ -274,7 +274,7 @@ static const struct dis386 evex_table[][256] = {
     /* F0 */
     { Bad_Opcode },
     { "%XEvpsllw",	{ XM, Vex, EXxmm }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0FF2) },
+    { "%XEvpsll%DI",	{ XM, Vex, EXxmm }, PREFIX_DATA },
     { VEX_W_TABLE (EVEX_W_0FF3) },
     { VEX_W_TABLE (EVEX_W_0FF4) },
     { "%XEvpmaddwd",	{ XM, Vex, EXx }, PREFIX_DATA },
@@ -283,11 +283,11 @@ static const struct dis386 evex_table[][256] = {
     /* F8 */
     { "%XEvpsubb",	{ XM, Vex, EXx }, PREFIX_DATA },
     { "%XEvpsubw",	{ XM, Vex, EXx }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0FFA) },
+    { "%XEvpsub%DI",	{ XM, Vex, EXx }, PREFIX_DATA },
     { VEX_W_TABLE (EVEX_W_0FFB) },
     { "%XEvpaddb",	{ XM, Vex, EXx }, PREFIX_DATA },
     { "%XEvpaddw",	{ XM, Vex, EXx }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0FFE) },
+    { "%XEvpadd%DI",	{ XM, Vex, EXx }, PREFIX_DATA },
     { Bad_Opcode },
   },
   /* EVEX_0F38 */
@@ -326,7 +326,7 @@ static const struct dis386 evex_table[][256] = {
     { EVEX_LEN_TABLE (EVEX_LEN_0F381B) },
     { "%XEvpabsb",		{ XM, EXx }, PREFIX_DATA },
     { "%XEvpabsw",		{ XM, EXx }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0F381E) },
+    { "%XEvpabs%DI",	{ XM, EXx }, PREFIX_DATA },
     { VEX_W_TABLE (EVEX_W_0F381F) },
     /* 20 */
     { PREFIX_TABLE (PREFIX_EVEX_0F3820) },
@@ -383,8 +383,8 @@ static const struct dis386 evex_table[][256] = {
     { "vrsqrt14p%XW",	{ XM, EXx }, 0 },
     { "vrsqrt14s%XW",	{ XMScalar, VexScalar, EXdq }, PREFIX_DATA },
     /* 50 */
-    { VEX_W_TABLE (VEX_W_0F3850) },
-    { VEX_W_TABLE (VEX_W_0F3851) },
+    { PREFIX_TABLE (PREFIX_VEX_0F3850) },
+    { PREFIX_TABLE (PREFIX_VEX_0F3851) },
     { PREFIX_TABLE (PREFIX_EVEX_0F3852) },
     { PREFIX_TABLE (PREFIX_EVEX_0F3853) },
     { "vpopcnt%BW",	{ XM, EXx }, PREFIX_DATA },
@@ -392,7 +392,7 @@ static const struct dis386 evex_table[][256] = {
     { Bad_Opcode },
     { Bad_Opcode },
     /* 58 */
-    { VEX_W_TABLE (VEX_W_0F3858) },
+    { "%XEvpbroadcast%DI",	{ XM, EXd }, PREFIX_DATA },
     { VEX_W_TABLE (EVEX_W_0F3859) },
     { EVEX_LEN_TABLE (EVEX_LEN_0F385A) },
     { EVEX_LEN_TABLE (EVEX_LEN_0F385B) },
@@ -529,8 +529,8 @@ static const struct dis386 evex_table[][256] = {
     /* D0 */
     { Bad_Opcode },
     { Bad_Opcode },
-    { VEX_W_TABLE (VEX_W_0F38D2) },
-    { VEX_W_TABLE (VEX_W_0F38D3) },
+    { PREFIX_TABLE (PREFIX_VEX_0F38D2) },
+    { PREFIX_TABLE (PREFIX_VEX_0F38D3) },
     { Bad_Opcode },
     { Bad_Opcode },
     { Bad_Opcode },

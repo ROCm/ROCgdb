@@ -1282,6 +1282,7 @@ static const arch_entry cpu_arch[] =
   SUBARCH (padlockxmodx, PADLOCKXMODX, PADLOCKXMODX, false),
   SUBARCH (movrs, MOVRS, MOVRS, false),
   SUBARCH (doitm, DOITM, DOITM, false),
+  SUBARCH (bhi_ctrl, BHI_CTRL, BHI_CTRL, false),
 };
 
 #undef SUBARCH

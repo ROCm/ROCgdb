@@ -5021,9 +5021,9 @@ elf_link_add_object_symbols (bfd *abfd, struct bfd_link_info *info)
   else
     {
       /* xgettext:c-format */
-      _bfd_error_handler (_("%pB: invalid version offset %lx (max %lx)"),
-			  abfd, (long) extsymoff,
-			  (long) (extversym_end - extversym) / sizeof (* extversym));
+      _bfd_error_handler (_("%pB: invalid version offset %#zx (max %#zx)"),
+			  abfd, extsymoff,
+			  (size_t) (extversym_end - extversym) / sizeof (*extversym));
       bfd_set_error (bfd_error_bad_value);
       goto error_free_vers;
     }
@@ -5086,20 +5086,21 @@ elf_link_add_object_symbols (bfd *abfd, struct bfd_link_info *info)
 	  if (elf_bad_symtab (abfd))
 	    continue;
 
+	  /* Dynamic object relocations are not processed by ld, so
+	     ld won't run into the problem mentioned above.  */
+	  if (dynamic)
+	    continue;
+
 	  /* If we aren't prepared to handle locals within the globals
 	     then we'll likely segfault on a NULL symbol hash if the
 	     symbol is ever referenced in relocations.  */
 	  shindex = elf_elfheader (abfd)->e_shstrndx;
 	  name = bfd_elf_string_from_elf_section (abfd, shindex, hdr->sh_name);
-	  _bfd_error_handler (_("%pB: %s local symbol at index %lu"
-				" (>= sh_info of %lu)"),
-			      abfd, name, (long) (isym - isymbuf + extsymoff),
-			      (long) extsymoff);
+	  _bfd_error_handler (_("%pB: %s local symbol at index %zu"
+				" (>= sh_info of %zu)"),
+			      abfd, name, isym - isymbuf + extsymoff,
+			      extsymoff);
 
-	  /* Dynamic object relocations are not processed by ld, so
-	     ld won't run into the problem mentioned above.  */
-	  if (dynamic)
-	    continue;
 	  bfd_set_error (bfd_error_bad_value);
 	  goto error_free_vers;
 
@@ -8278,8 +8279,11 @@ _bfd_elf_link_hash_newfunc (struct bfd_hash_entry *entry,
       ret->dynindx = -1;
       ret->got = htab->init_got_refcount;
       ret->plt = htab->init_plt_refcount;
-      memset (&ret->size, 0, (sizeof (struct elf_link_hash_entry)
-			      - offsetof (struct elf_link_hash_entry, size)));
+      memset (((char *) ret
+	       + offsetof (struct elf_link_hash_entry, size)),
+	      0,
+	      (sizeof (*ret)
+	       - offsetof (struct elf_link_hash_entry, size)));
       /* Assume that we have been called by a non-ELF symbol reader.
 	 This flag is then reset by the code which reads an ELF input
 	 file.  This ensures that a symbol created by a non-ELF symbol
@@ -9842,20 +9846,28 @@ elf_link_adjust_relocs (bfd *abfd,
       if (*rel_hash == NULL)
 	continue;
 
-      if ((*rel_hash)->indx == -2
-	  && info->gc_sections
-	  && ! info->gc_keep_exported)
+      /* -1, -2 and -3 are reserved by the linker (see elf-bfd.h
+	 struct elf_link_hash_entry).  If indx has these values the
+	 symbol has not been output.  */
+      if ((bfd_vma) ((*rel_hash)->indx + 3) < 3)
 	{
-	  /* PR 21524: Let the user know if a symbol was removed by garbage collection.  */
-	  _bfd_error_handler (_("%pB:%pA: error: relocation references symbol %s which was removed by garbage collection"),
+	  /* PR 21524: Let the user know if a symbol was removed.  */
+	  _bfd_error_handler (_("%pB:%pA: error: relocation symbol %s was removed"),
 			      abfd, sec,
 			      (*rel_hash)->root.root.string);
-	  _bfd_error_handler (_("%pB:%pA: error: try relinking with --gc-keep-exported enabled"),
-			      abfd, sec);
+	  if (info->gc_sections && !info->gc_keep_exported)
+	    _bfd_error_handler (_("hint: try relinking with --gc-keep-exported"));
 	  bfd_set_error (bfd_error_invalid_operation);
 	  return false;
 	}
-      BFD_ASSERT ((*rel_hash)->indx >= 0);
+      else if ((bfd_vma) (*rel_hash)->indx
+	       > (bed->s->arch_size == 32 ? 0xffffff : 0xffffffff))
+	{
+	  _bfd_error_handler (_("error: too many symbols for ELF%d"),
+			      bed->s->arch_size);
+	  bfd_set_error (bfd_error_invalid_operation);
+	  return false;
+	}
 
       (*swap_in) (abfd, erela, irela);
       for (j = 0; j < bed->s->int_rels_per_ext_rel; j++)

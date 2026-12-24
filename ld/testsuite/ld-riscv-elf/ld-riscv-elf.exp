@@ -182,8 +182,23 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "pcgp-relax-01"
     run_dump_test "pcgp-relax-01-norelaxgp"
     run_dump_test "pcgp-relax-02"
+    run_dump_test "pcrel-relax-range"
+    run_dump_test "pcrel-relax-range" \
+	{{ld --no-relax-gp} {name (--no-relax-gp)}}
+    run_dump_test "pcrel-relax-range" \
+	{{ld --defsym=__global_pointer$=0} {name (gp=0)}}
+    # With GP = 0x800, the displacement -4100 must not be accepted after
+    # adding 4096 bytes of alignment.
+    run_dump_test "pcrel-relax-range" \
+	{{ld --defsym=__global_pointer$=0x800} {name (gp=0x800)}}
+    run_dump_test "pcrel-relax-fixed-gp"
+    run_dump_test "pcrel-relax-fixed-gp-rv64"
+    run_dump_test "pcrel-relax-fixed-gp-script"
+    run_dump_test "pcrel-relax-moving-gp"
+    run_dump_test "pcrel-relax-moving-gp-align-rv64"
     run_dump_test "c-lui"
     run_dump_test "c-lui-2"
+    run_dump_test "relax-local-abs"
     run_dump_test "disas-jalr"
     run_dump_test "pcrel-lo-addend"
     run_dump_test "pcrel-lo-addend-2a"
@@ -216,6 +231,7 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "attr-merge-arch-failed-02"
     run_dump_test "attr-merge-arch-failed-03"
     run_dump_test "attr-merge-arch-failed-04"
+    run_dump_test "attr-merge-arch-failed-05"
     run_dump_test "attr-merge-strict-align-01"
     run_dump_test "attr-merge-strict-align-02"
     run_dump_test "attr-merge-strict-align-03"
@@ -470,6 +486,10 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "pie-bind-locally-rv64"
     run_dump_test "pr34979-rv32"
     run_dump_test "pr34979-rv64"
+    run_dump_test "pr35029-1"
+    run_dump_test "pr35029-2"
+    run_dump_test "pr35029-3"
+    run_dump_test "pr35029-4"
 
     run_dump_test "discard-exe"
     run_dump_test "discard-pie"
@@ -611,5 +631,6 @@ if [istarget "riscv*-*-*"] {
     run_dump_test "tlsdesc-le-norelax"
     run_dump_test "tlsdesc-unrelaxed"
     run_dump_test "tlsdesc-unrelaxed-le"
+    run_dump_test "tlsle-partial-relax"
     run_dump_test "absolute-no-relative"
 }

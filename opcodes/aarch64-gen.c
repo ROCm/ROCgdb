@@ -53,20 +53,6 @@ struct opcode_node
 
 typedef struct opcode_node opcode_node;
 
-/* Head of the list of the opcode_node after read_table.  */
-static opcode_node opcode_nodes_head;
-
-/* Node in the decoding tree.  */
-
-struct bittree
-{
-  unsigned int bitno;
-  /* 0, 1, and X (don't care).  */
-  struct bittree *bits[2];
-  /* List of opcodes; only valid for the leaf node.  */
-  opcode_node *list;
-};
-
 /* Allocate and initialize an opcode_node.  */
 static opcode_node*
 new_opcode_node (void)
@@ -84,39 +70,16 @@ new_opcode_node (void)
   return ent;
 }
 
-/* Multiple tables are supported, although currently only one table is
-   in use.  N.B. there are still some functions have the table name
-   'aarch64_opcode_table' hard-coded in, e.g. print_find_next_opcode;
-   therefore some amount of work needs to be done if the full support
-   for multiple tables needs to be enabled.  */
-static const struct aarch64_opcode * const aarch64_opcode_tables[] =
-{aarch64_opcode_table};
-
-/* Use top 2 bits to indiate which table.  */
-static unsigned int
-initialize_index (const struct aarch64_opcode* table)
+/* Free an entire opcode linked list.  HEAD is a pointer to the first
+   opcode_node in the list.  */
+static void free_opcode_list (opcode_node *head)
 {
-  int i;
-  const int num_of_tables = sizeof (aarch64_opcode_tables)
-    / sizeof (struct aarch64_opcode *);
-  for (i = 0; i < num_of_tables; ++i)
-    if (table == aarch64_opcode_tables [i])
-      break;
-  if (i == num_of_tables)
-    abort ();
-  return (unsigned int)i << 30;
-}
-
-static inline const struct aarch64_opcode *
-index2table (unsigned int index)
-{
-  return aarch64_opcode_tables[(index >> 30) & 0x3];
-}
-
-static inline unsigned int
-real_index (unsigned int index)
-{
-  return index & ((1 << 30) - 1);
+  while (head)
+    {
+      opcode_node *next = head->next;
+      free (head);
+      head = next;
+    }
 }
 
 /* Given OPCODE_NODE, return the corresponding aarch64_opcode*.  */
@@ -125,28 +88,74 @@ get_aarch64_opcode (const opcode_node *opcode_node)
 {
   if (opcode_node == NULL)
     return NULL;
-  return &index2table (opcode_node->index)[real_index (opcode_node->index)];
+  return &aarch64_opcode_table[opcode_node->index];
 }
 
-static bool iclass_has_subclasses_p[last_iclass + 1];
-
-static void
-read_table (const struct aarch64_opcode* table)
+/* Create a linked list of OPCODE_NODEs containing all opcodes marked
+   F_HAS_ALIAS.  */
+static opcode_node*
+generate_has_alias_list (void)
 {
-  const struct aarch64_opcode *ent = table;
-  opcode_node **new_ent;
-  unsigned int index = initialize_index (table);
-  unsigned int errors = 0;
+  opcode_node *head;
+  opcode_node **tail = &head;
+  for (unsigned int index = 0; ; index++)
+    {
+      const struct aarch64_opcode *ent = &aarch64_opcode_table[index];
+      if (!ent->name)
+	break;
 
-  if (!ent->name)
-    return;
+      if (!opcode_has_alias (ent))
+	  continue;
 
-  new_ent = &opcode_nodes_head.next;
+      opcode_node *node = new_opcode_node ();
+      node->opcode = ent->opcode;
+      node->mask = ent->mask;
+      node->index = index;
+      *tail = node;
+      tail = &node->next;
+    }
+  return head;
+}
 
-  while (*new_ent)
-    new_ent = &(*new_ent)->next;
+/* Return the first opcode_node in has_alias_list aliased by *ENT, or NULL if
+   no such opcode exists.  */
+static opcode_node*
+get_aliased_opcode (aarch64_insn opcode, aarch64_insn mask,
+		    opcode_node *has_alias_list)
+{
+  opcode_node *node;
+  for (node = has_alias_list; node != NULL; node = node->next)
+    if ((mask & node->mask) == node->mask
+	&& (opcode & node->mask) == (node->opcode & node->mask))
+      return node;
+  return NULL;
+}
 
-  do
+static unsigned int table_error_count = 0;
+
+static void __attribute__ ((format (printf, 2, 3)))
+report_error (const struct aarch64_opcode *ent, const char *format, ...)
+{
+  va_list ap;
+  va_start (ap, format);
+  fprintf (stderr, "%s (%08x,%08x): ",
+	    ent->name, ent->opcode, ent->mask);
+  vfprintf (stderr, format, ap);
+  fprintf (stderr, "\n");
+  va_end (ap);
+  table_error_count++;
+}
+
+/* Verify various properties of the opcode table.  This allows some errors to
+   be detected at build time.  */
+static void
+validate_table (opcode_node *has_alias_list)
+{
+  const struct aarch64_opcode *ent;
+
+  bool iclass_has_subclasses_p[last_iclass + 1] = { false };
+
+  for (ent = aarch64_opcode_table; ent->name; ent++)
     {
       bool match = false;
 
@@ -158,12 +167,34 @@ read_table (const struct aarch64_opcode* table)
       /* F_PSEUDO needs to be used together with F_ALIAS to indicate an alias
 	 opcode is a programmer friendly pseudo instruction available only in
 	 the assembly code (thus will not show up in the disassembly).  */
-      assert (!pseudo_opcode_p (ent) || alias_opcode_p (ent));
-      /* Skip alias (inc. pseudo) opcode.  */
-      if (alias_opcode_p (ent))
+      if (pseudo_opcode_p (ent) && !alias_opcode_p (ent))
+	report_error (ent, "pseudo instruction not marked as alias.");
+
+      /* The alias hierarchy is flat-structured to keep algorithms simple.  */
+      if (alias_opcode_p (ent) && opcode_has_alias (ent))
+	report_error (ent, "alias cannot also be marked F_HAS_ALIAS.");
+
+      if (alias_opcode_p (ent)
+	  && !get_aliased_opcode (ent->opcode, ent->mask, has_alias_list))
+	report_error (ent, "alias has no compatible aliased opcode.");
+
+      /* Check that opcodes marked F_HAS_ALIAS actually have an alias.  */
+      if (opcode_has_alias (ent))
 	{
-	  index++;
-	  continue;
+	  bool alias_found = false;
+	  const struct aarch64_opcode *ent2;
+	  for (ent2 = aarch64_opcode_table; ent2->name; ent2++)
+	    {
+	      if (alias_opcode_p (ent2)
+		  && (ent->mask & ent2->mask) == ent->mask
+		  && (ent->opcode & ent->mask) == (ent2->opcode & ent->mask))
+		{
+		  alias_found = true;
+		  break;
+		}
+	    }
+	  if (!alias_found)
+	    report_error (ent, "marked F_HAS_ALIAS with no aliases.");
 	}
 
       /* Check tied_operand against operands[].  */
@@ -177,22 +208,14 @@ read_table (const struct aarch64_opcode* table)
 	  match = true;
 
 	  if (i != ent->tied_operand)
-	    {
-	      fprintf (stderr,
-		       "%s (%08x,%08x): operands 1 and %u match, but tied=%u\n",
-		       ent->name, ent->opcode, ent->mask, i + 1,
-		       ent->tied_operand);
-	      ++errors;
-	    }
+	    report_error (ent, "operands 1 and %u match, but tied=%u",
+			  i + 1, ent->tied_operand);
 	}
       if (!match && ent->tied_operand
 	  /* SME LDR/STR (array vector) tie together inner immediates only.  */
 	  && ent->iclass != sme_ldr && ent->iclass != sme_str)
-	{
-	  fprintf (stderr, "%s: no operands match, but tied=%u\n",
-		   ent->name, ent->tied_operand);
-	  ++errors;
-	}
+	report_error (ent, "no operands match, but tied=%u",
+		      ent->tied_operand);
 
       /* Check that the qualifier sequence lengths match the number of
 	 operands.  */
@@ -204,12 +227,8 @@ read_table (const struct aarch64_opcode* table)
 	      if (j >= operand_count || qlf_end)
 		{
 		  if (ent->qualifiers_list[i][j] != AARCH64_OPND_QLF_UNUSED)
-		    {
-		      fprintf (stderr,
-			       "%s (%08x,%08x): Qualifier %u for sequence %u should be UNUSED.\n",
-			       ent->name, ent->opcode, ent->mask, j, i);
-		      ++errors;
-		    }
+		    report_error (ent, "Qualifier %u for sequence %u should be UNUSED.",
+				  j, i);
 		}
 	      else if (ent->qualifiers_list[i][j] == AARCH64_OPND_QLF_UNUSED)
 		{
@@ -217,54 +236,80 @@ read_table (const struct aarch64_opcode* table)
 		    {
 		      qlf_end = true;
 		      if (i == 0 && operand_count > 0)
-			{
-			  fprintf (stderr,
-				   "%s (%08x,%08x): No qualifiers specified.\n",
-				   ent->name, ent->opcode, ent->mask);
-			  ++errors;
-			}
+			report_error (ent, "no qualifiers specified.");
 		    }
 		  else
-		    {
-		      fprintf (stderr,
-			       "%s (%08x,%08x): Qualifier %u for sequence %u is missing.\n",
-			       ent->name, ent->opcode, ent->mask, j, i);
-		      ++errors;
-		    }
+		    report_error (ent, "Qualifier %u for sequence %u is missing.",
+				  j, i);
 		}
 	    }
 	}
 
       if (ent->flags & F_SUBCLASS)
 	iclass_has_subclasses_p[ent->iclass] = true;
+    }
 
-      *new_ent = new_opcode_node ();
-      (*new_ent)->opcode = ent->opcode;
-      (*new_ent)->mask = ent->mask;
-      (*new_ent)->index = index++;
-      new_ent = &((*new_ent)->next);
-    } while ((++ent)->name);
-
-  ent = table;
-  do
+  for (ent = aarch64_opcode_table; ent->name; ent++)
     {
       /* If a subclass is set for one insn of an iclass, every insn of that
 	 iclass must have non-zero subclass field.  */
       if ((iclass_has_subclasses_p[ent->iclass] && !(ent->flags & F_SUBCLASS))
 	  || (!iclass_has_subclasses_p[ent->iclass]
 	      && (ent->flags & F_SUBCLASS)))
-	{
-	  fprintf (stderr, "%s: unexpected subclass\n", ent->name);
-	  ++errors;
-	}
-      ent++;
-    } while (ent->name);
+	report_error (ent, "unexpected subclass");
+    }
 
-  if (errors)
+  if (table_error_count)
     {
-      fprintf (stderr, "%u errors, exiting\n", errors);
+      fprintf (stderr, "%u errors, exiting\n", table_error_count);
       xexit (3);
     }
+}
+
+/* Create linked lists of opcode table entries sorted by priority then by
+   opcode table order.  We build up several linked lists for each relevant set
+   of alias and priority flags, then splice the lists together at the end.
+   *TREE_OPCODES points to the list of opcode_nodes used in the decode tree.
+   *ALIAS_OPCODES contains opcodes used in aarch64_find_next_alias_opcode.  */
+static void
+read_table (opcode_node **tree_opcodes, opcode_node **alias_opcodes)
+{
+  opcode_node *heads[12] = {};
+  opcode_node **tails[12];
+  for (int i = 0; i < 12; i++)
+    tails[i] = &heads[i];
+
+  for (unsigned int index = 0; ; index++)
+    {
+      const struct aarch64_opcode *ent = &aarch64_opcode_table[index];
+      if (!ent->name)
+	break;
+
+      /* Pseudo instructions are never used in disassembly.  */
+      if (pseudo_opcode_p (ent))
+	continue;
+
+      unsigned int part = (alias_opcode_p (ent)
+			   ? (ent->flags & F_CONV ? 8 : 4)
+			   : 0)
+			  + opcode_priority (ent);
+
+      opcode_node *node = new_opcode_node ();
+      node->opcode = ent->opcode;
+      node->mask = ent->mask;
+      node->index = index;
+      *tails[part] = node;
+      tails[part] = &node->next;
+    }
+
+  /* Splice the lists together.  */
+  for (int i = 1; i < 12; i++)
+    if (i != 8)
+      /* Append list i-1 to list i.  */
+      *tails[i] = heads[i - 1];
+
+  *tree_opcodes = heads[7];
+  *alias_opcodes = heads[11];
 }
 
 static inline void
@@ -272,53 +317,57 @@ print_one_opcode_node (opcode_node* ent)
 {
   printf ("%s\t%08x\t%08x\t%d\n", get_aarch64_opcode (ent)->name,
 	  get_aarch64_opcode (ent)->opcode, get_aarch64_opcode (ent)->mask,
-	  (int)real_index (ent->index));
+	  (int) ent->index);
 }
 
 /* As an internal debugging utility, print out the list of nodes pointed
-   by opcode_nodes_head.  */
+   by the linked list HEAD.  */
 static void
-print_opcode_nodes (void)
+print_opcode_nodes (opcode_node *head)
 {
-  opcode_node* ent = opcode_nodes_head.next;
+  opcode_node* node = head;
   printf ("print_opcode_nodes table:\n");
-  while (ent)
+  while (node)
     {
-      print_one_opcode_node (ent);
-      ent = ent->next;
+      print_one_opcode_node (node);
+      node = node->next;
     }
 }
 
-static struct bittree*
-new_bittree_node (void)
+/* Record details of the longest chain of opcode entries starting from a leaf of the
+   decoding decision tree.  */
+static int longest_decode_chain_length = 0;
+static int longest_decode_chain_start_index;
+
+/* The mapping used for the switch statement in aarch64_find_next_opcode.  After
+   failing to decode an instruction using the opcode at position INDEX in the
+   opcode table, we should next try the opcode at position
+   next_opcode_map[INDEX].  If that entry is -1, then there are no more opcodes
+   left to try, in which case aarch64_find_next_opcode will return null
+
+   The map will be filled in incrementally by divide_table_1.  */
+static int *next_opcode_map;
+
+static void __attribute__ ((format (printf, 2, 3)))
+indented_print (unsigned int indent, const char *format, ...)
 {
-  struct bittree* node;
-  node = malloc (sizeof (struct bittree));
-  if (!node)
-    abort ();
-  node->bitno = -1;
-  node->bits[0] = NULL;
-  node->bits[1] = NULL;
-  return node;
+  va_list ap;
+  va_start (ap, format);
+  printf ("%*s", (int) indent, "");
+  vprintf (format, ap);
+  va_end (ap);
 }
 
-/* The largest number of opcode entries that exist at a leaf node of the
-   decoding decision tree.  The reason that there can be more than one
-   opcode entry is because some opcodes have shared field that is partially
-   constrained and thus cannot be fully isolated using the algorithm
-   here.  */
-static int max_num_opcodes_at_leaf_node = 0;
-
-/* Given a list of opcodes headed by *OPCODE, try to establish one bit that
+/* Given a list of opcodes headed by *OPCODES, try to establish one bit that
    is shared by all the opcodes in the list as one of base opcode bits.  If
    such a bit is found, divide the list of the opcodes into two based on the
    value of the bit.
 
-   Store the bit number in BITTREE->BITNO if the division succeeds.  If unable
-   to determine such a bit or there is only one opcode in the list, the list
-   is decided to be undividable and OPCODE will be assigned to BITTREE->LIST.
-
    The function recursively call itself until OPCODE is undividable.
+
+   LIVE_MASK indicates which bits might be relevant for choosing between the
+   remaining opcodes.  Any unset bit in the mask is a position where all
+   remaining opcodes have the same bit value.
 
    N.B. the nature of this algrithm determines that given any value in the
    32-bit space, the computed decision tree will always be able to find one or
@@ -331,215 +380,157 @@ static int max_num_opcodes_at_leaf_node = 0;
    in which case call aarch64_opcode_decode to carry out further checks).  */
 
 static void
-divide_table_1 (struct bittree *bittree, opcode_node *opcode)
+print_decision_tree_1 (unsigned int indent,
+		       opcode_node *opcodes,
+		       aarch64_insn live_mask,
+		       unsigned int chain_length)
 {
-  aarch64_insn mask_and;
-  opcode_node *ent;
-  unsigned int bitno;
-  aarch64_insn bitmask;
-  opcode_node list0, list1, **ptr0, **ptr1;
-  static int depth = 0;
+  assert (opcodes != NULL);
 
-  ++depth;
-
-  if (debug)
-    printf ("Enter into depth %d\n", depth);
-
-  assert (opcode != NULL);
-
-  /* Succeed when there is only one opcode left.  */
-  if (!opcode->next)
-    {
-      if (debug)
-	{
-	  printf ("opcode isolated:\n");
-	  print_one_opcode_node (opcode);
-	}
-      goto divide_table_1_finish;
-    }
-
- divide_table_1_try_again:
-  mask_and = -1;
-  ent = opcode;
-  while (ent)
-    {
-      mask_and &= ent->mask;
-      ent = ent->next;
-    }
-
-  if (debug)
-    printf ("mask and result: %08x\n", (unsigned int)mask_and);
-
-  /* If no more bit to look into, we have to accept the reality then.  */
-  if (!mask_and)
-    {
-      int i;
-      opcode_node *ptr;
-      if (debug)
-	{
-	  ptr = opcode;
-	  printf ("Isolated opcode group:\n");
-	  do {
-	      print_one_opcode_node (ptr);
-	      ptr = ptr->next;
-	  } while (ptr);
-	}
-      /* Count the number of opcodes.  */
-      for (i = 0, ptr = opcode; ptr; ++i)
-	ptr = ptr->next;
-      if (i > max_num_opcodes_at_leaf_node)
-	max_num_opcodes_at_leaf_node = i;
-      goto divide_table_1_finish;
-    }
-
-  /* Pick up the right most bit that is 1.  */
-  bitno = 0;
-  while (!(mask_and & (1 << bitno)))
-    ++bitno;
-  bitmask = (1 << bitno);
-
-  if (debug)
-    printf ("use bit %d\n", bitno);
-
-  /* Record in the bittree.  */
-  bittree->bitno = bitno;
-
-  /* Get two new opcode lists; adjust their masks.  */
-  list0.next = NULL;
-  list1.next = NULL;
-  ptr0 = &list0.next;
-  ptr1 = &list1.next;
-  ent = opcode;
-  while (ent)
-    {
-      if (ent->opcode & bitmask)
-	{
-	  ent->mask &= (~bitmask);
-	  *ptr1 = ent;
-	  ent = ent->next;
-	  (*ptr1)->next = NULL;
-	  ptr1 = &(*ptr1)->next;
-	}
-      else
-	{
-	  ent->mask &= (~bitmask);
-	  *ptr0 = ent;
-	  ent = ent->next;
-	  (*ptr0)->next = NULL;
-	  ptr0 = &(*ptr0)->next;
-	}
-    }
-
-  /* If BITNO can NOT divide the opcode group, try next bit.  */
-  if (list0.next == NULL)
-    {
-      opcode = list1.next;
-      goto divide_table_1_try_again;
-    }
-  else if (list1.next == NULL)
-    {
-      opcode = list0.next;
-      goto divide_table_1_try_again;
-    }
-
-  /* Further divide.  */
-  bittree->bits[0] = new_bittree_node ();
-  bittree->bits[1] = new_bittree_node ();
-  divide_table_1 (bittree->bits[0], list0.next);
-  divide_table_1 (bittree->bits[1], list1.next);
-
- divide_table_1_finish:
-  if (debug)
-    printf ("Leave from depth %d\n", depth);
-  --depth;
-
-  /* Record the opcode entries on this leaf node.  */
-  bittree->list = opcode;
-
-  return;
-}
-
-/* Call divide_table_1 to divide the all the opcodes and thus create the
-   decoding decision tree.  */
-static struct bittree *
-divide_table (void)
-{
-  struct bittree *bittree = new_bittree_node ();
-  divide_table_1 (bittree, opcode_nodes_head.next);
-  return bittree;
-}
-
-/* Read in all of the tables, create the decoding decision tree and return
-   the tree root.  */
-static struct bittree *
-initialize_decoder_tree (void)
-{
-  int i;
-  const int num_of_tables = (sizeof (aarch64_opcode_tables)
-			     / sizeof (struct aarch64_opcode *));
-  for (i = 0; i < num_of_tables; ++i)
-    read_table (aarch64_opcode_tables [i]);
-  if (debug)
-    print_opcode_nodes ();
-  return divide_table ();
-}
-
-static void __attribute__ ((format (printf, 2, 3)))
-indented_print (unsigned int indent, const char *format, ...)
-{
-  va_list ap;
-  va_start (ap, format);
-  printf ("%*s", (int) indent, "");
-  vprintf (format, ap);
-  va_end (ap);
-}
-
-/* N.B. read the comment above divide_table_1 for the reason why the generated
-   decision tree function never returns NULL.  */
-
-static void
-print_decision_tree_1 (unsigned int indent, struct bittree* bittree)
-{
   /* PATTERN is only used to generate comment in the code.  */
   static char pattern[33] = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
   /* Low bits in PATTERN will be printed first which then look as the high
      bits in comment.  We need to reverse the index to get correct print.  */
   unsigned int msb = sizeof (pattern) - 2;
-  assert (bittree != NULL);
 
-  /* Leaf node located.  */
-  if (bittree->bits[0] == NULL && bittree->bits[1] == NULL)
+  opcode_node *node;
+
+  aarch64_insn mask_and = live_mask;
+  aarch64_insn opcode_or = 0;
+  aarch64_insn opcode_and = -1;
+  for (node = opcodes; node; node = node->next)
     {
-      assert (bittree->list != NULL);
-      indented_print (indent, "/* 33222222222211111111110000000000\n");
-      indented_print (indent, "   10987654321098765432109876543210\n");
-      indented_print (indent, "   %s.  */\n", pattern);
-      indented_print (indent, "return %s;\n",
-		      opcode_node_labels[real_index (bittree->list->index)]);
+      if (!(mask_and & node->mask))
+	  break;
+      mask_and &= node->mask;
+      opcode_or |= node->opcode;
+      opcode_and &= node->opcode;
+    }
+
+  opcode_node *blocked_node = node;
+
+  if (blocked_node)
+    {
+      /* No usable bits can fully split the remaining opcodes.  If there are
+	 any more opcodes after node, chain them together now.  */
+      chain_length++;
+      for (node = blocked_node; node->next; node = node->next, chain_length++)
+	next_opcode_map[node->index] = node->next->index;
+
+      if (blocked_node == opcodes)
+	{
+	  /* No usable bits can eliminate the first opcode value, so this will
+	     be a leaf.  */
+	  indented_print (indent, "/* 33222222222211111111110000000000\n");
+	  indented_print (indent, "   10987654321098765432109876543210\n");
+	  indented_print (indent, "   %s.  */\n", pattern);
+	  indented_print (indent, "return %s;\n",
+			  opcode_node_labels[opcodes->index]);
+	  free_opcode_list (opcodes);
+	  if (chain_length > longest_decode_chain_length)
+	    {
+	      longest_decode_chain_length = chain_length;
+	      longest_decode_chain_start_index = opcodes->index;
+	    }
+	  return;
+	}
+
+      /* We can still do a partial split.  Any earlier nodes will need to chain
+	 to blocked_node.  Link them directly for now, but this may be
+	 overridden at a deeper recursion level.  */
+      for (node = opcodes; ; node = node->next)
+	{
+	  next_opcode_map[node->index] = blocked_node->index;
+	  if (node->next == blocked_node)
+	    {
+	      /* Truncate the remaining opcodes list here.  */
+	      node->next = NULL;
+	      free_opcode_list (blocked_node);
+	      break;
+	    }
+	}
+    }
+
+  /* Any bits that are always one or zero in the remaining opcodes aren't
+     usable.  */
+  live_mask &= ~(mask_and & (opcode_and | ~opcode_or));
+
+  /* Check whether any of the masked bits split the remaining opcodes into
+     two nonempty lists.  */
+  mask_and &= (opcode_or & ~opcode_and);
+  if (!mask_and)
+    {
+      /* None of our selected bits work, so recurse to look for an earlier
+	 blocking node (with these bits removed from live_mask).  */
+      print_decision_tree_1 (indent, opcodes, live_mask, chain_length);
       return;
     }
 
-  /* Walk down the decoder tree.  */
-  indented_print (indent, "if (((word >> %d) & 0x1) == 0)\n", bittree->bitno);
+  /* We've found some usable bits.  Pick the least significant one.  */
+  unsigned int bitno = 0;
+  while (!(mask_and & (1 << bitno)))
+    ++bitno;
+
+  aarch64_insn bitmask = (1 << bitno);
+  live_mask &= ~bitmask;
+
+  /* Split the list in two, according to the value of the chosen bit.  */
+  opcode_node *list0;
+  opcode_node *list1;
+  opcode_node **tail0 = &list0;
+  opcode_node **tail1 = &list1;
+
+  for (node = opcodes; node; node = node->next)
+    {
+      if ((node->opcode & bitmask) == 0)
+	{
+	  *tail0 = node;
+	  tail0 = &node->next;
+	}
+      else
+	{
+	  *tail1 = node;
+	  tail1 = &node->next;
+	}
+    }
+  *tail0 = NULL;
+  *tail1 = NULL;
+
+  if (debug)
+    {
+      printf ("List 0\n");
+      print_opcode_nodes (list0);
+      printf ("List 1\n");
+      print_opcode_nodes (list1);
+    }
+
+  /* Walk down the decoder tree, and recurse.  */
+  indented_print (indent, "if (((word >> %d) & 0x1) == 0)\n", bitno);
   indented_print (indent, "  {\n");
-  pattern[msb - bittree->bitno] = '0';
-  print_decision_tree_1 (indent + 4, bittree->bits[0]);
+  pattern[msb - bitno] = '0';
+  print_decision_tree_1 (indent + 4, list0, live_mask, chain_length);
   indented_print (indent, "  }\n");
   indented_print (indent, "else\n");
   indented_print (indent, "  {\n");
-  pattern[msb - bittree->bitno] = '1';
-  print_decision_tree_1 (indent + 4, bittree->bits[1]);
+  pattern[msb - bitno] = '1';
+  print_decision_tree_1 (indent + 4, list1, live_mask, chain_length);
   indented_print (indent, "  }\n");
-  pattern[msb - bittree->bitno] = 'x';
+  pattern[msb - bitno] = 'x';
 }
 
 /* Generate aarch64_opcode_lookup in C code to the standard output.  */
 
 static void
-print_decision_tree (struct bittree* bittree)
+print_decision_tree (opcode_node *opcodes)
 {
   if (debug)
     printf ("Enter print_decision_tree\n");
+
+  /* Allocate and initialise next_opcode_map.  */
+  unsigned count = sizeof (aarch64_opcode_table) / sizeof (aarch64_opcode);
+  next_opcode_map = malloc (count * sizeof (int));
+  for (int i = 0; i < count; i++)
+    next_opcode_map[i] = -1;
 
   printf ("/* Called by aarch64_opcode_lookup.  */\n\n");
 
@@ -547,7 +538,7 @@ print_decision_tree (struct bittree* bittree)
   printf ("aarch64_opcode_lookup_1 (uint32_t word)\n");
   printf ("{\n");
 
-  print_decision_tree_1 (2, bittree);
+  print_decision_tree_1 (2, opcodes, -1, 0);
 
   printf ("}\n\n");
 
@@ -560,49 +551,17 @@ print_decision_tree (struct bittree* bittree)
   printf ("{\n");
   printf ("  return aarch64_opcode_table + aarch64_opcode_lookup_1 (word);\n");
   printf ("}\n");
-}
 
-static void
-print_find_next_opcode_1 (struct bittree* bittree)
-{
-  assert (bittree != NULL);
-
-  /* Leaf node located.  */
-  if (bittree->bits[0] == NULL && bittree->bits[1] == NULL)
-    {
-      assert (bittree->list != NULL);
-      /* Find multiple opcode entries in one leaf node.  */
-      if (bittree->list->next != NULL)
-	{
-	  opcode_node *list = bittree->list;
-	  while (list != NULL)
-	    {
-	      const aarch64_opcode *curr = get_aarch64_opcode (list);
-	      const aarch64_opcode *next = get_aarch64_opcode (list->next);
-
-	      printf ("    case %s:\n",
-		      opcode_node_labels[curr - aarch64_opcode_table]);
-	      if (list->next != NULL)
-		printf ("      value = %s;\n      break;\n",
-			opcode_node_labels[real_index (list->next->index)]);
-	      else
-		printf ("      return NULL;\n");
-
-	      list = list->next;
-	    }
-	}
-      return;
-    }
-
-  /* Walk down the decoder tree.  */
-  print_find_next_opcode_1 (bittree->bits[0]);
-  print_find_next_opcode_1 (bittree->bits[1]);
+  if (debug)
+    printf ("Longest decode chain is length %d, starting from %s\n",
+	    longest_decode_chain_length,
+	    opcode_node_labels[longest_decode_chain_start_index]);
 }
 
 /* Generate aarch64_find_next_opcode in C code to the standard output.  */
 
 static void
-print_find_next_opcode (struct bittree* bittree)
+print_find_next_opcode ()
 {
   if (debug)
     printf ("Enter print_find_next_opcode\n");
@@ -617,7 +576,16 @@ print_find_next_opcode (struct bittree* bittree)
   printf ("  switch (key)\n");
   printf ("    {\n");
 
-  print_find_next_opcode_1 (bittree);
+  unsigned count = sizeof (aarch64_opcode_table) / sizeof (aarch64_opcode);
+  for (int i = 0; i < count; i++)
+    {
+      if (next_opcode_map[i] != -1)
+	{
+	  printf ("    case %s:\n", opcode_node_labels[i]);
+	  printf ("      value = %s;\n      break;\n",
+		  opcode_node_labels[next_opcode_map[i]]);
+	}
+    }
 
   printf ("    default: return NULL;\n");
   printf ("    }\n\n");
@@ -626,45 +594,12 @@ print_find_next_opcode (struct bittree* bittree)
   printf ("}\n");
 }
 
-/* Release the dynamic memory resource allocated for the generation of the
-   decoder tree.  */
-
-static void
-release_resource_decoder_tree (struct bittree* bittree)
-{
-  assert (bittree != NULL);
-
-  /* Leaf node located.  */
-  if (bittree->bits[0] == NULL && bittree->bits[1] == NULL)
-    {
-      assert (bittree->list != NULL);
-      /* Free opcode_nodes.  */
-      opcode_node *list = bittree->list;
-      while (list != NULL)
-	{
-	  opcode_node *next = list->next;
-	  free (list);
-	  list = next;
-	}
-      /* Free the tree node.  */
-      free (bittree);
-      return;
-    }
-
-  /* Walk down the decoder tree.  */
-  release_resource_decoder_tree (bittree->bits[0]);
-  release_resource_decoder_tree (bittree->bits[1]);
-
-  /* Free the tree node.  */
-  free (bittree);
-}
-
 /* Generate aarch64_find_real_opcode in C code to the standard output.
    TABLE points to the alias info table, while NUM indicates the number of
    entries in the table.  */
 
 static void
-print_find_real_opcode (const opcode_node *table, int num)
+print_find_real_opcode (opcode_node *has_alias_list)
 {
   int i;
 
@@ -681,72 +616,38 @@ print_find_real_opcode (const opcode_node *table, int num)
   printf ("  switch (key)\n");
   printf ("    {\n");
 
-  for (i = 0; i < num; ++i)
+  for (unsigned int index = 0; ; index++)
     {
-      const opcode_node *real = table + i;
-      const opcode_node *alias = real->next;
-      for (; alias; alias = alias->next)
-	printf ("    case %s:\n",
-		opcode_node_labels[real_index (alias->index)]);
-      printf ("      value = %s;\n",
-	      opcode_node_labels[real_index (real->index)]);
-      printf ("      break;\n");
+      const struct aarch64_opcode *ent = &aarch64_opcode_table[index];
+      if (!ent->name)
+	break;
+
+      if ((ent->flags & F_ALIAS) && (ent->flags & F_CONV))
+	{
+	  opcode_node *aliased = get_aliased_opcode (ent->opcode, ent->mask,
+						     has_alias_list);
+	  printf ("    case %s:\n", opcode_node_labels[index]);
+	  printf ("      value = %s;\n", opcode_node_labels[aliased->index]);
+	  printf ("      break;\n");
+	}
     }
 
   printf ("    default: return NULL;\n");
   printf ("    }\n\n");
-
-  printf ("  return aarch64_opcode_table + value;\n");
-  printf ("}\n");
-}
-
-/* Generate aarch64_find_alias_opcode in C code to the standard output.
-   TABLE points to the alias info table, while NUM indicates the number of
-   entries in the table.  */
-
-static void
-print_find_alias_opcode (const opcode_node *table, int num)
-{
-  int i;
-
-  if (debug)
-    printf ("Enter print_find_alias_opcode\n");
-
-  printf ("\n");
-  printf ("const aarch64_opcode *\n");
-  printf ("aarch64_find_alias_opcode (const aarch64_opcode *opcode)\n");
-  printf ("{\n");
-  printf ("  /* Use the index as the key to locate the alias opcode.  */\n");
-  printf ("  enum aarch64_opcode_idx key = opcode - aarch64_opcode_table;\n");
-  printf ("  enum aarch64_opcode_idx value;\n");
-  printf ("  switch (key)\n");
-  printf ("    {\n");
-
-  for (i = 0; i < num; ++i)
-    {
-      const opcode_node *node = table + i;
-      assert (node->next);
-      printf ("    case %s:\n      value = %s;\n      break;\n",
-	      opcode_node_labels[real_index (node->index)],
-	      opcode_node_labels[real_index (node->next->index)]);
-    }
-
-  printf ("    default: return NULL;\n");
-  printf ("    }\n\n");
-
   printf ("  return aarch64_opcode_table + value;\n");
   printf ("}\n");
 }
 
 /* Generate aarch64_find_next_alias_opcode in C code to the standard output.
-   TABLE points to the alias info table, while NUM indicates the number of
-   entries in the table.  */
+   HAS_ALIAS_LIST points to the list of aliased opcodes, while alias_opcodes
+   points to the list of alias opcodes sorted by priority.  We compute the
+   alias/aliased pairings on the fly, and print each corresponding
+   case statement immediately.  */
 
 static void
-print_find_next_alias_opcode (const opcode_node *table, int num)
+print_find_next_alias_opcode (opcode_node *has_alias_list,
+			      opcode_node *alias_opcodes)
 {
-  int i;
-
   if (debug)
     printf ("Enter print_find_next_alias_opcode\n");
 
@@ -760,19 +661,16 @@ print_find_next_alias_opcode (const opcode_node *table, int num)
   printf ("  switch (key)\n");
   printf ("    {\n");
 
-  for (i = 0; i < num; ++i)
+  for (opcode_node *alias = alias_opcodes; alias; alias = alias->next)
     {
-      const opcode_node *node = table + i;
-      assert (node->next);
-      if (node->next->next == NULL)
-	continue;
-      while (node->next->next)
-	{
-	  printf ("    case %s:\n      value = %s;\n      break;\n",
-		  opcode_node_labels[real_index (node->next->index)],
-		  opcode_node_labels[real_index (node->next->next->index)]);
-	  node = node->next;
-	}
+      opcode_node *aliased = get_aliased_opcode (alias->opcode, alias->mask,
+						 has_alias_list);
+      printf ("    case %s:\n      value = %s;\n      break;\n",
+	      opcode_node_labels[aliased->index],
+	      opcode_node_labels[alias->index]);
+
+      /* Use aliased->index to store the last alias index in the chain.  */
+      aliased->index = alias->index;
     }
 
   printf ("    default: return NULL;\n");
@@ -780,189 +678,6 @@ print_find_next_alias_opcode (const opcode_node *table, int num)
 
   printf ("  return aarch64_opcode_table + value;\n");
   printf ("}\n");
-}
-
-/* Given OPCODE, establish and return a link list of alias nodes in the
-   preferred order.  */
-
-opcode_node *
-find_alias_opcode (const aarch64_opcode *opcode)
-{
-  int i;
-  /* Assume maximum of 64 disassemble preference candidates.  */
-  const int max_num_aliases = 64;
-  const aarch64_opcode *ent;
-  const aarch64_opcode *preferred[max_num_aliases + 1];
-  opcode_node head, **next;
-
-  assert (opcode_has_alias (opcode));
-
-  i = 0;
-  if (opcode->name != NULL)
-    preferred[i++] = opcode;
-  ent = aarch64_opcode_table;
-  while (ent->name != NULL)
-    {
-      /* The mask of an alias opcode must be equal to or a super-set (i.e.
-	 more constrained) of that of the aliased opcode; so is the base
-	 opcode value.  */
-      if (alias_opcode_p (ent)
-	  && (ent->mask & opcode->mask) == opcode->mask
-	  && (opcode->mask & ent->opcode) == (opcode->mask & opcode->opcode))
-	{
-	  assert (i < max_num_aliases);
-	  preferred[i++] = ent;
-	  if (debug)
-	    printf ("found %s for %s.", ent->name, opcode->name);
-	}
-      ++ent;
-    }
-
-  if (debug)
-    {
-      int m;
-      printf ("un-orderd list: ");
-      for (m = 0; m < i; ++m)
-	printf ("%s, ", preferred[m]->name);
-      printf ("\n");
-    }
-
-  /* There must be at least one alias.  */
-  assert (i >= 1);
-
-  /* Sort preferred array according to the priority (from the lowest to the
-     highest.  */
-  if (i > 1)
-    {
-      int j, k;
-      for (j = 0; j < i - 1; ++j)
-	{
-	  for (k = 0; k < i - 1 - j; ++k)
-	    {
-	      const aarch64_opcode *t;
-	      t = preferred [k+1];
-	      if (opcode_priority (t) < opcode_priority (preferred [k]))
-		{
-		  preferred [k+1] = preferred [k];
-		  preferred [k] = t;
-		}
-	    }
-	}
-    }
-
-  if (debug)
-    {
-      int m;
-      printf ("orderd list: ");
-      for (m = 0; m < i; ++m)
-	printf ("%s, ", preferred[m]->name);
-      printf ("\n");
-    }
-
-  /* Create a link-list of opcode_node with disassemble preference from
-     higher to lower.  */
-  next = &head.next;
-  --i;
-  while (i >= 0)
-    {
-      const aarch64_opcode *alias = preferred [i];
-      opcode_node *node = new_opcode_node ();
-
-      if (debug)
-	printf ("add %s.\n", alias->name);
-
-      node->index = alias - aarch64_opcode_table;
-      *next = node;
-      next = &node->next;
-
-      --i;
-    }
-  *next = NULL;
-
-  return head.next;
-}
-
-/* Create and return alias information.
-   Return the address of the created alias info table; return the number
-   of table entries in *NUM_PTR.  */
-
-opcode_node *
-create_alias_info (int *num_ptr)
-{
-  int i, num;
-  opcode_node *ret;
-  const aarch64_opcode *ent;
-
-  /* Calculate the total number of opcodes that have alias.  */
-  num = 0;
-  ent = aarch64_opcode_table;
-  while (ent->name != NULL)
-    {
-      if (opcode_has_alias (ent))
-	{
-	  /* Assert the alias relationship be flat-structured to keep
-	     algorithms simple; not allow F_ALIAS and F_HAS_ALIAS both
-	     specified.  */
-	  assert (!alias_opcode_p (ent));
-	  ++num;
-	}
-      ++ent;
-    }
-  assert (num_ptr);
-  *num_ptr = num;
-
-  /* The array of real opcodes that have alias(es).  */
-  ret = malloc (sizeof (opcode_node) * num);
-
-  /* For each opcode, establish a list of alias nodes in a preferred
-     order.  */
-  for (i = 0, ent = aarch64_opcode_table; i < num; ++i, ++ent)
-    {
-      opcode_node *node = ret + i;
-      while (ent->name != NULL && !opcode_has_alias (ent))
-	++ent;
-      assert (ent->name != NULL);
-      node->index = ent - aarch64_opcode_table;
-      node->next = find_alias_opcode (ent);
-      assert (node->next);
-    }
-  assert (i == num);
-
-  return ret;
-}
-
-/* Release the dynamic memory resource allocated for the generation of the
-   alias information.  */
-
-void
-release_resource_alias_info (opcode_node *alias_info, int num)
-{
-  int i = 0;
-  opcode_node *node = alias_info;
-
-  /* Free opcode_node list.  */
-  for (; i < num; ++i, ++node)
-    {
-      opcode_node *list = node->next;
-      do
-	{
-	  opcode_node *next = list->next;
-	  free (list);
-	  list = next;
-	} while (list != NULL);
-    }
-
-  /* Free opcode_node array.  */
-  free (alias_info);
-}
-
-/* As a debugging utility, print out the result of the table division, although
-   it is not doing much this moment.  */
-static void
-print_divide_result (const struct bittree *bittree ATTRIBUTE_UNUSED)
-{
-  printf ("max_num_opcodes_at_leaf_node: %d\n", max_num_opcodes_at_leaf_node);
-  return;
 }
 
 /* Structure to help generate the operand table.  */
@@ -1450,11 +1165,9 @@ main (int argc, char **argv)
       xexit (2);
     }
 
-  struct bittree *decoder_tree;
+  opcode_node *has_alias_list = generate_has_alias_list ();
 
-  decoder_tree = initialize_decoder_tree ();
-  if (debug)
-    print_divide_result (decoder_tree);
+  validate_table (has_alias_list);
 
   label_opcode_nodes ();
 
@@ -1496,28 +1209,30 @@ main (int argc, char **argv)
   /* Generate opcode entry lookup for the disassembler.  */
   if (gen_disassembler_p)
     {
-      print_decision_tree (decoder_tree);
-      print_find_next_opcode (decoder_tree);
-      release_resource_decoder_tree (decoder_tree);
-    }
 
-  /* Generate alias opcode handling for the assembler or the disassembler.  */
-  if (gen_assembler_p || gen_disassembler_p)
-    {
-      int num;
-      opcode_node *alias_info = create_alias_info (&num);
-
-      if (gen_assembler_p)
-	print_find_real_opcode (alias_info, num);
-
-      if (gen_disassembler_p)
+      opcode_node *tree_opcodes;
+      opcode_node *alias_opcodes;
+      read_table (&tree_opcodes, &alias_opcodes);
+      if (debug)
 	{
-	  print_find_alias_opcode (alias_info, num);
-	  print_find_next_alias_opcode (alias_info, num);
+	  print_opcode_nodes (tree_opcodes);
+	  print_opcode_nodes (alias_opcodes);
 	}
 
-      release_resource_alias_info (alias_info, num);
+      print_decision_tree (tree_opcodes);
+      print_find_next_opcode ();
+      free (next_opcode_map);
+
+      /* print_find_next_alias_opcode modifies the indices in has_alias_list
+	 destructively, but we don't need them afterwards.  */
+      print_find_next_alias_opcode (has_alias_list, alias_opcodes);
+      free_opcode_list (alias_opcodes);
     }
+
+  if (gen_assembler_p)
+    print_find_real_opcode (has_alias_list);
+
+  free_opcode_list (has_alias_list);
 
   /* Generate operand table.  */
   process_operand_table ();

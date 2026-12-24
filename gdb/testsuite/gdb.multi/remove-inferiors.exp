@@ -21,7 +21,7 @@ if { [build_executable ${testfile}.exp ${binfile} "${srcfile}" {debug}] != 0 } {
 
 proc switch_to_inferior { num message } {
     gdb_test "inferior ${num}" \
-	     "\\\[Switching to inferior ${num} \\\[<null>\\\] \\\(<noexec>\\\)\\\]" \
+	     "\\\[Switching to inferior ${num} .*" \
 	     "${message}"
 }
 
@@ -65,6 +65,10 @@ proc test_remove_inferiors { } {
     gdb_test "remove-inferiors 2" \
 	     "warning: Can not remove active inferior 2." \
 	     "can't remove active inferior"
+
+    # Back to inferior 2 for the target to be exited properly, in case
+    # it is remote.
+    switch_to_inferior 2 "back to second inferior"
 }
 
 test_remove_inferiors

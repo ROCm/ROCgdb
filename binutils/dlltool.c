@@ -985,6 +985,27 @@ yyerror (const char * err ATTRIBUTE_UNUSED)
   non_fatal (_("Syntax error in def file %s:%d"), def_file, linenumber);
 }
 
+/* Report a character C in the def file that no token can contain.
+   It is ignored.  */
+
+void
+def_invalid_char (int c)
+{
+  char buf[5];
+
+  if (ISPRINT (c))
+    {
+      buf[0] = c;
+      buf[1] = '\0';
+    }
+  else
+    sprintf (buf, "0x%02x", (unsigned char) c);
+
+  /* xgettext:c-format */
+  non_fatal (_("%s:%d: ignoring invalid character `%s'"),
+	     def_file, linenumber + 1, buf);
+}
+
 void
 def_exports (const char *name, const char *internal_name, int ordinal,
 	     int noname, int constant, int data, int private,

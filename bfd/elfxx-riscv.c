@@ -1286,10 +1286,12 @@ static const struct riscv_implicit_subset riscv_implicit_subsets[] =
   {"xsfvfnrclipxfqf", "+zve32f", check_implicit_always},
 
   {"xsmtvdot", "+zve32x", check_implicit_always},
-  {"xsmtvdotii", "+xsmtvdot", check_implicit_always},
+  {"xsmtvdotii", "+xsmtvdot,+zve32x", check_implicit_always},
 
   {"xtheadvector", "+zicsr", check_implicit_always},
   {"xtheadzvamo", "+zaamo", check_implicit_always},
+
+  {"xwchc", "+zca",	check_implicit_always},
 
   {"xxtvarith", "+v",	check_implicit_always},
   {"xxtvcoder", "+v",	check_implicit_always},
@@ -1522,7 +1524,7 @@ struct riscv_supported_ext
 
 static const struct riscv_supported_ext riscv_supported_std_ext[] =
 {
-  {"e",			1, 9, 0 },
+  {"e",			2, 0, 0 },
   {"i",			2, 1, 0 },
   /* The g is a special case which we don't want to output it,
      but still need it when adding implicit extensions.  */
@@ -1562,7 +1564,7 @@ static const struct riscv_supported_ext riscv_supported_std_z_ext[] =
   {"zicfiss",		1, 0, 0 },
   {"zicfilp",		1, 0, 0 },
   {"zilsd",		1, 0, 0 },
-  {"zibi",		0, 9, 0 },
+  {"zibi",		1, 0, 0 },
   {"zmmul",		1, 0, 0 },
   {"za64rs",		1, 0, 0 },
   {"za128rs",		1, 0, 0 },
@@ -1764,6 +1766,7 @@ static const struct riscv_supported_ext riscv_supported_vendor_x_ext[] =
   {"xtheadvector",	1, 0, 0 },
   {"xtheadzvamo",	1, 0, 0 },
   {"xventanacondops",	1, 0, 0 },
+  {"xwchc",		2, 2, 0 },
   {"xxtvarith",		1, 0, 0 },
   {"xxtvcoder",		1, 0, 0 },
   {NULL, 0, 0, 0}
@@ -2346,6 +2349,13 @@ riscv_parse_check_conflicts (riscv_parse_subset_t *rps)
 	(_("zcmp' is incompatible with `d' and `c', or `zcd' extension"));
       no_conflict = false;
     }
+  if (riscv_subset_supports (rps, "zcmt")
+      && riscv_subset_supports (rps, "zcd"))
+    {
+      rps->error_handler
+	(_("`zcmt' conflicts with the `c+d'/`zcd' extension"));
+      no_conflict = false;
+    }
   if (riscv_lookup_subset (rps->subset_list, "zcf", &subset)
       && xlen > 32)
     {
@@ -2411,6 +2421,30 @@ riscv_parse_check_conflicts (riscv_parse_subset_t *rps)
       rps->error_handler (_ ("rv%d does not support the `supm' extension"),
 			  xlen);
       no_conflict = false;
+    }
+  if (riscv_lookup_subset (rps->subset_list, "xwchc", &subset))
+    {
+      static const char *const conflicting_subset_list[] =
+	{ "zcb", "zcd", "zcmp", "zcmt" };
+      size_t i;
+      for (i = 0; i < ARRAY_SIZE (conflicting_subset_list); i++)
+	{
+	  if (riscv_lookup_subset (rps->subset_list,
+				   conflicting_subset_list[i],
+				   &subset))
+	    {
+	      rps->error_handler
+		(_("`xwchc' conflicts with the `%s' extension"),
+		 conflicting_subset_list[i]);
+	      no_conflict = false;
+	    }
+	}
+      if (xlen != 32)
+	{
+	  rps->error_handler
+	    (_("rv%d does not support the `xwchc' extension"), xlen);
+	  no_conflict = false;
+	}
     }
 
   bool support_zve = false;
@@ -2915,7 +2949,7 @@ riscv_update_subset_norvc (riscv_parse_subset_t *rps)
 {
   return riscv_update_subset1 (rps,
 			       "-c,-zca,-zcd,-zcf,-zcb,-zce,-zcmp,-zcmt,"
-			       "-zcmop,-zclsd",
+			       "-zcmop,-zclsd,-xwchc",
 			       true /* implicit */);
 }
 
@@ -3166,6 +3200,9 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
       return riscv_subset_supports (rps, "smrnmi");
     case INSN_CLASS_SVINVAL:
       return riscv_subset_supports (rps, "svinval");
+    case INSN_CLASS_SVINVAL_AND_H:
+      return (riscv_subset_supports (rps, "svinval")
+	      && riscv_subset_supports (rps, "h"));
     case INSN_CLASS_H:
       return riscv_subset_supports (rps, "h");
     case INSN_CLASS_XANDESBFHCVT:
@@ -3255,6 +3292,8 @@ riscv_multi_subset_supports (riscv_parse_subset_t *rps,
     case INSN_CLASS_XSMTVDOT_OR_XSMTVDOTII:
       return (riscv_subset_supports (rps, "xsmtvdot")
 	      || riscv_subset_supports (rps, "xsmtvdotii"));
+    case INSN_CLASS_XWCHC:
+      return riscv_subset_supports (rps, "xwchc");
     default:
       rps->error_handler
         (_("internal: unreachable INSN_CLASS_*"));
@@ -3530,6 +3569,15 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
       return "smrnmi";
     case INSN_CLASS_SVINVAL:
       return "svinval";
+    case INSN_CLASS_SVINVAL_AND_H:
+      if (!riscv_subset_supports (rps, "svinval"))
+	{
+	  if (!riscv_subset_supports (rps, "h"))
+	    return _("svinval' and `h");
+	  else
+	    return "svinval";
+	}
+      return "h";
     case INSN_CLASS_H:
       return _("h");
     case INSN_CLASS_XANDESBFHCVT:
@@ -3614,6 +3662,8 @@ riscv_multi_subset_supports_ext (riscv_parse_subset_t *rps,
       return "xtheadzvamo";
     case INSN_CLASS_XVENTANACONDOPS:
       return "xventanacondops";
+    case INSN_CLASS_XWCHC:
+      return "xwchc";
     case INSN_CLASS_XXTVARITH:
       return "xxtvarith";
     case INSN_CLASS_XXTVCODER:
@@ -4037,12 +4087,31 @@ riscv_merge_attributes (bfd *ibfd, struct bfd_link_info *info,
   if (bfd_get_section_by_name (ibfd, sec_name) == NULL)
     return true;
 
-  if (!elf_known_obj_attributes_proc (obfd)[0].i)
+  in_attr = elf_known_obj_attributes_proc (ibfd);
+  out_attr = elf_known_obj_attributes_proc (obfd);
+
+  /* The first architecture string is copied without merging.  Check it
+     too, since it may come from an assembler that accepted conflicts.  */
+  if (in_attr[Tag_RISCV_arch].s && !out_attr[Tag_RISCV_arch].s)
+    {
+      unsigned int xlen;
+      riscv_subset_list_t subsets = { 0 };
+      riscv_parse_subset_t rps = {
+	.subset_list = &subsets,
+	.error_handler = _bfd_error_handler,
+	.xlen = &xlen
+      };
+      bool valid = riscv_parse_subset (&rps, in_attr[Tag_RISCV_arch].s);
+
+      riscv_release_subset_list (&subsets);
+      if (!valid)
+	return false;
+    }
+
+  if (!out_attr[0].i)
     {
       /* This is the first object.  Copy the attributes.  */
       _bfd_elf_copy_obj_attributes (ibfd, obfd);
-
-      out_attr = elf_known_obj_attributes_proc (obfd);
 
       /* Use the Tag_null value to indicate the attributes have been
 	 initialized.  */
@@ -4091,9 +4160,6 @@ riscv_merge_attributes (bfd *ibfd, struct bfd_link_info *info,
 
       return result;
     }
-
-  in_attr = elf_known_obj_attributes_proc (ibfd);
-  out_attr = elf_known_obj_attributes_proc (obfd);
 
   for (i = LEAST_KNOWN_OBJ_ATTRIBUTE; i < NUM_KNOWN_OBJ_ATTRIBUTES; i++)
     {

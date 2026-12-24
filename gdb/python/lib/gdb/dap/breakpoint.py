@@ -23,7 +23,7 @@ from typing import Optional, Sequence
 import gdb
 
 from .server import capability, export_line, import_line, request, send_event
-from .sources import make_source
+from .sources import decode_source, make_source
 from .startup import (
     DAPException,
     LogLevel,
@@ -262,8 +262,6 @@ def _set_one_breakpoint(*, logMessage=None, **args):
 @type_check
 def _rewrite_src_breakpoint(
     *,
-    # This is a Source but we don't type-check it.
-    source,
     line: int,
     condition: Optional[str] = None,
     hitCondition: Optional[str] = None,
@@ -271,7 +269,6 @@ def _rewrite_src_breakpoint(
     **args,
 ):
     return {
-        "source": source["path"],
         "line": import_line(line),
         "condition": condition,
         "hitCondition": hitCondition,
@@ -284,20 +281,16 @@ def _rewrite_src_breakpoint(
 @capability("supportsConditionalBreakpoints")
 @capability("supportsLogPoints")
 def set_breakpoint(*, source, breakpoints: Sequence = (), **args):
-    if "path" not in source:
-        result = []
-    else:
-        # Setting 'source' in BP avoids any Python error if BP already
-        # has a 'source' parameter.  Setting this isn't in the spec,
-        # but it is better to be safe.  See PR dap/30820.
-        specs = []
-        for bp in breakpoints:
-            bp["source"] = source
-            specs.append(_rewrite_src_breakpoint(**bp))
-        # Be sure to include the path in the key, so that we only
-        # clear out breakpoints coming from this same source.
-        key = "source:" + source["path"]
-        result = _set_breakpoints(key, specs, _set_one_breakpoint)
+    path = decode_source(**source)
+    specs = []
+    for bp in breakpoints:
+        this_spec = _rewrite_src_breakpoint(**bp)
+        this_spec["source"] = path
+        specs.append(this_spec)
+    # Be sure to include the path in the key, so that we only
+    # clear out breakpoints coming from this same source.
+    key = "source:" + path
+    result = _set_breakpoints(key, specs, _set_one_breakpoint)
     return {
         "breakpoints": result,
     }

@@ -29,12 +29,11 @@
 #include "ansidecl.h"
 #include "libiberty.h"
 #include "arparse.h"
+#include "arsup.h"
 
 #ifndef YY_NO_UNPUT
 #define YY_NO_UNPUT
 #endif
-
-extern int yylex (void);
 
 int linenumber;
 %}
@@ -84,7 +83,8 @@ int linenumber;
 		}
 "*".* 		{ }
 ";".* 		{ }
-" "		{ }
+[ \t\r]		{ }
 "\n"	 	 { linenumber ++; return NEWLINE; }
+.		{ ar_invalid_char ((unsigned char) *yytext); }
 
 %%

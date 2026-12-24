@@ -1711,6 +1711,7 @@ md_gather_operands (char *str,
 		 register operands as well as optional operands may be
 		 skipped. Neither vector index nor length operands may
 		 be skipped.  */
+	      gas_assert (opindex_ptr[1] != '\0');
 	      operand = s390_operands + *(++opindex_ptr);
 	      if (!(((operand->flags & S390_OPERAND_INDEX) &&
 		     !(operand->flags & S390_OPERAND_VR))
@@ -1720,7 +1721,10 @@ md_gather_operands (char *str,
 
 	      /* Ok, skip all operands until S390_OPERAND_BASE.  */
 	      while (!(operand->flags & S390_OPERAND_BASE))
-		operand = s390_operands + *(++opindex_ptr);
+		{
+		  gas_assert (opindex_ptr[1] != '\0');
+		  operand = s390_operands + *(++opindex_ptr);
+		}
 
 	      /* If there is no further input and the remaining operands are
 	         optional then have these optional operands processed.  */
@@ -1808,11 +1812,13 @@ md_gather_operands (char *str,
 	     D(X,) or D(L,).  */
 	  if (*str == ')' || (str[0] == ',' && str[1] == ')'))
 	    {
-	      operand = s390_operands + *(++opindex_ptr);
-
-	      if (!(operand->flags & S390_OPERAND_BASE))
+	      /* Only skip over base register operand.  */
+	      if (opindex_ptr[1] == '\0'
+		  || !(s390_operands[opindex_ptr[1]].flags & S390_OPERAND_BASE))
 		as_bad (_("operand %d: syntax error; '%c' not allowed here"),
 			operand_number, *str);
+	      else
+		operand = s390_operands + *(++opindex_ptr);
 	      if (*str == ',')
 		str++;
 	      str++;

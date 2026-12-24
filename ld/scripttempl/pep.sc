@@ -53,8 +53,8 @@ if test "${RELOCATING}"; then
   R_DIDAT67='
     KEEP (SORT(*)(.didat$6))
     KEEP (SORT(*)(.didat$7))'
-  R_CRT_XC='KEEP (*(SORT(.CRT$XC*)))  /* C initialization */'
-  R_CRT_XI='KEEP (*(SORT(.CRT$XI*)))  /* C++ initialization */'
+  R_CRT_XC='KEEP (*(SORT(.CRT$XC*)))  /* C++ initialization */'
+  R_CRT_XI='KEEP (*(SORT(.CRT$XI*)))  /* C initialization */'
   R_CRT_XL='KEEP (*(SORT(.CRT$XL*)))  /* TLS callbacks */'
   R_CRT_XP='KEEP (*(SORT(.CRT$XP*)))  /* Pre-termination */'
   R_CRT_XT='KEEP (*(SORT(.CRT$XT*)))  /* Termination */'

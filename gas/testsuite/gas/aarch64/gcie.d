@@ -24,10 +24,10 @@ Disassembly of section \.text:
 [^:]+:	d508c15f 	gic	cdpri, xzr
 [^:]+:	d508c1a0 	gic	cdrcfg, x0
 [^:]+:	d508c1bf 	gic	cdrcfg, xzr
-[^:]+:	d508c300 	gicr	x0, cdia
-[^:]+:	d508c31f 	gicr	xzr, cdia
-[^:]+:	d508c320 	gicr	x0, cdnmia
-[^:]+:	d508c33f 	gicr	xzr, cdnmia
+[^:]+:	d528c300 	gicr	x0, cdia
+[^:]+:	d528c31f 	gicr	xzr, cdia
+[^:]+:	d528c320 	gicr	x0, cdnmia
+[^:]+:	d528c33f 	gicr	xzr, cdnmia
 [^:]+:	d50cc160 	gic	vdaff, x0
 [^:]+:	d50cc17f 	gic	vdaff, xzr
 [^:]+:	d50cc200 	gic	vddi, x0

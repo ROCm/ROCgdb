@@ -2,7 +2,7 @@
 #source: pr30791d.s
 #ld: -r
 #readelf: -S --wide
-#xfail: hppa-*-* z80-*-*
+#xfail: hppa*-*-* z80-*-*
 # hppa fails since .text sections aren't merged for relocatable link.
 # z80 fails since a, b, c, d are registers for z80.
 

@@ -1,5 +1,12 @@
 -*- text -*-
 
+* Add support for RISC-V vendor extension:
+  Qinheng (WCH) QingKe: xwchc v2.2.
+
+* Add support for the x86 BHI_CTRL instruction.
+
+* Add support for the LEON5 STBAR barrier arguments.
+
 * Add support for the x86 ACE_OP_FP16, ACE_OP_FP32 and ACE_OP_FP64
   instructions.
 
@@ -24,6 +31,8 @@
 * The avr target supports .gnu_attribute 4 (Tag_GNU_AVR_VTABLE_AS).
   For details, see https://sourceware.org/PR34305
 
+* Use version 1.0 by default for the RISC-V Zibi extension.
+
 * Add support for new variants and encodings of RISC-V Zvabd extension v0.9.
 
 * Add support for the RISC-V RVA20S64 and RVA22S64 profiles in -march.
@@ -31,6 +40,8 @@
 * Add support for RISC-V standard extensions:
   ziccamoc 1.0, zama16b v1.0, sspmp v1.0, sspmpen v1.0, smpmpdeleg v1.0,
   shlcofideleg v1.0 and svukte v1.0.
+
+* Use version 2.0 by default for the RISC-V RV32E and RV64E base ISAs.
 
 * The RISC-V option -mpriv-spec, the configure option --with-priv-spec and
   the privileged elf attributes set by .attribute are deprecated and have no

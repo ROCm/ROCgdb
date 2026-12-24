@@ -341,7 +341,7 @@ elf64_sparc_write_relocs (bfd *abfd, asection *sec, void * data)
   Elf64_External_Rela *outbound_relocas, *src_rela;
   unsigned int idx, count;
   asymbol *last_sym = 0;
-  int last_sym_idx = 0;
+  size_t last_sym_idx = 0;
 
   /* If we have already failed, don't do anything.  */
   if (*failedp)
@@ -411,7 +411,7 @@ elf64_sparc_write_relocs (bfd *abfd, asection *sec, void * data)
       Elf_Internal_Rela dst_rela;
       arelent *ptr;
       asymbol *sym;
-      int n;
+      size_t n;
 
       ptr = sec->orelocation[idx];
       sym = *ptr->sym_ptr_ptr;
@@ -423,8 +423,18 @@ elf64_sparc_write_relocs (bfd *abfd, asection *sec, void * data)
 	{
 	  last_sym = sym;
 	  n = _bfd_elf_symbol_from_bfd_symbol (abfd, &sym);
-	  if (n < 0)
+	  if (n == (size_t) -1)
 	    {
+	      *failedp = true;
+	      return;
+	    }
+	  else if (ELF64_R_SYM (ELF64_R_INFO (n, 0)) != n)
+	    {
+	      /* xgettext:c-format */
+	      _bfd_error_handler (_("%pB(%pA+%#" PRIx64 "): "
+				    "relocation symbol index %zu is too large"),
+				  abfd, sec, (uint64_t) ptr->address, n);
+	      bfd_set_error (bfd_error_bad_value);
 	      *failedp = true;
 	      return;
 	    }

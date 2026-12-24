@@ -12,11 +12,11 @@
   {
     { "vpror%DQ",	{ Vex, EXx, Ib }, PREFIX_DATA },
     { "vprol%DQ",	{ Vex, EXx, Ib }, PREFIX_DATA },
-    { VEX_W_TABLE (EVEX_W_0F72_R_2) },
+    { "%MEvpsrl%DI",	{ Vex, EXx, Ib }, PREFIX_DATA },
     { Bad_Opcode },
     { VEX_W_TABLE (EVEX_W_0F72_R_4) },
     { Bad_Opcode },
-    { VEX_W_TABLE (EVEX_W_0F72_R_6) },
+    { "%MEvpsll%DI",	{ Vex, EXx, Ib }, PREFIX_DATA },
   },
   /* REG_EVEX_0F73 */
   {

@@ -91,7 +91,7 @@ static i386_bsd_nat_target<obsd_nat_target> the_i386_obsd_nat_target;
 
 INIT_GDB_FILE (i386obsd_nat)
 {
-  add_inf_child_target (&i386_obsd_nat_target);
+  add_inf_child_target (&the_i386_obsd_nat_target);
 
   /* Support debugging kernel virtual memory images.  */
   bsd_kvm_add_target (i386obsd_supply_pcb);

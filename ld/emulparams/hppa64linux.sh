@@ -4,6 +4,7 @@ OUTPUT_FORMAT="elf64-hppa-linux"
 NO_REL_RELOCS=yes
 TEXT_START_ADDR=0x10000
 TARGET_PAGE_SIZE=0x10000
+OPTION_STUBGROUP_SIZE=16
 MAXPAGESIZE="CONSTANT (MAXPAGESIZE)"
 COMMONPAGESIZE="CONSTANT (COMMONPAGESIZE)"
 if test "$LD_FLAG" = "N"; then
@@ -23,6 +24,7 @@ NOP=0x08000240
 ENTRY="main"
 TEMPLATE_NAME=elf
 GENERATE_SHLIB_SCRIPT=yes
+EXTRA_EM_FILE=hppa64elf
 
 # We really want multiple .stub sections, one for each input .text section,
 # but for now this is good enough.

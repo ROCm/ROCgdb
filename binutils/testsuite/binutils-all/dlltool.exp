@@ -252,3 +252,26 @@ if [regexp $want $got] then {
 } else {
     fail "dlltool -p (import name leading underscore) alias-2.def"
 }
+
+# A character that no token can contain is reported and ignored, and
+# the exports after it are still read.
+set testname "dlltool invalid character"
+set def tmpdir/invalid-char.def
+set fd [open $def w]
+puts $fd "LIBRARY foo.dll"
+puts $fd "EXPORTS"
+puts $fd "  bar & \001baz"
+close $fd
+catch "exec $DLLTOOL -l tmpdir/libinvalid.a -d $def $dlltool_gas_flag" err
+if { ![regexp "invalid-char.def:3: ignoring invalid character `&'" $err]
+     || ![regexp "def:3: ignoring invalid character `0x01'" $err] } {
+    send_log "$err\n"
+    fail $testname
+} else {
+    set got [binutils_run $NM "tmpdir/libinvalid.a"]
+    if { [regexp "__imp__?bar" $got] && [regexp "__imp__?baz" $got] } {
+	pass $testname
+    } else {
+	fail $testname
+    }
+}

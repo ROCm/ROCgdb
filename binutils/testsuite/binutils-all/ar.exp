@@ -1025,6 +1025,57 @@ tek2.obj:
 }
 
 
+# Test that an archive script reports a character no command can
+# contain on stderr, ignores it and runs the rest of the line.
+
+proc mri_invalid_char { } {
+    global AR
+    global srcdir
+    global subdir
+    global obj
+
+    set testname "ar -M invalid character"
+
+    if [is_remote host] {
+	unsupported $testname
+	return
+    }
+
+    if ![binutils_assemble $srcdir/$subdir/bintest.s tmpdir/bintest.${obj}] {
+	unresolved $testname
+	return
+    }
+
+    set archive tmpdir/mri-invalid.a
+    set script tmpdir/mri-invalid.scr
+    remote_file host delete $archive
+    set fd [open $script w]
+    puts $fd "create $archive"
+    puts $fd "addmod tmpdir/bintest.${obj} @ \001"
+    puts $fd "save"
+    puts $fd "end"
+    close $fd
+
+    set got [remote_exec host "$AR -M" "" $script]
+    set output [lindex $got 1]
+    if { ![regexp "ignoring invalid character `@' in archive script, line 2" \
+	       $output]
+	 || ![regexp "ignoring invalid character `0x01' in archive script, line 2" \
+		 $output] } {
+	send_log "$output\n"
+	fail $testname
+	return
+    }
+
+    set got [binutils_run $AR "t $archive"]
+    if { [string trim $got] ne "bintest.${obj}" } {
+	fail $testname
+	return
+    }
+
+    pass $testname
+}
+
 # Run the tests.
 
 # Only run the bfdtest checks if the programs exist.  Since these
@@ -1057,6 +1108,7 @@ empty_archive
 extract_an_element
 many_files
 test_add_dependencies
+mri_invalid_char
 
 if { [is_elf_format] && [supports_gnu_unique] } {
     unique_symbol

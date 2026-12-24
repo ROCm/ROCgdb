@@ -24,6 +24,9 @@
    language is requested. */
 #undef ENABLE_NLS
 
+/* Define if printf supports C99 format specifiers. */
+#undef HAVE_C99_PRINTF
+
 /* Define to 1 if you have the Mac OS X function
    CFLocaleCopyPreferredLanguages in the CoreFoundation framework. */
 #undef HAVE_CFLOCALECOPYPREFERREDLANGUAGES
@@ -74,6 +77,10 @@
 /* Define to 1 if you have the declaration of `strnlen', and to 0 if you
    don't. */
 #undef HAVE_DECL_STRNLEN
+
+/* Define to 1 if you have the declaration of `strtoll', and to 0 if you
+   don't. */
+#undef HAVE_DECL_STRTOLL
 
 /* Define to 1 if you have the declaration of `strtoull', and to 0 if you
    don't. */
@@ -227,6 +234,9 @@
 
 /* Define to 1 if you have the <string.h> header file. */
 #undef HAVE_STRING_H
+
+/* Define to 1 if you have the `strtoll' function. */
+#undef HAVE_STRTOLL
 
 /* Define if struct core_dumpx has member c_impl */
 #undef HAVE_ST_C_IMPL

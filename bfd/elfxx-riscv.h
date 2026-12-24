@@ -176,6 +176,11 @@ bfd_elf32_riscv_set_data_segment_info (struct bfd_link_info *, int *);
 extern void
 bfd_elf64_riscv_set_data_segment_info (struct bfd_link_info *, int *);
 
+extern void
+bfd_elf32_riscv_set_os_follows_prev (asection *);
+extern void
+bfd_elf64_riscv_set_os_follows_prev (asection *);
+
 extern unsigned int
 bfd_elf32_riscv_init_relax_passes (struct bfd_link_info *);
 extern unsigned int
