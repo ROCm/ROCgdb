@@ -76,6 +76,10 @@ file rename -force -- $bkpsrc $srcfile
 # assume that the binary is unchanged.
 sleep 1
 
+if {[target_msvc_abi]} {
+    gdb_test "with confirm off -- kill" ".*killed.*" "release executable"
+}
+
 # Recompile the modified source.  We use "gdb_compile" here instead of
 # "prepare_for_testing" because we don't want to call "clean_restart".
 if { [gdb_compile "${srcfile}" "${binfile}" executable {debug}] != "" } {
@@ -89,6 +93,9 @@ set q \
     [multi_line \
 	 "The program being debugged has been started already\\." \
 	 "Start it from the beginning\\? \\(y or n\\) "]
+if {[target_msvc_abi]} {
+    set q ""
+}
 set binregex [string_to_regexp $binfile]
 set re \
     [multi_line \

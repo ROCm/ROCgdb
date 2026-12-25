@@ -116,6 +116,9 @@ check_bp_tracked $bp_num_hdr $lineno_hdr \
 # that source file, but the header breakpoint is unchanged.
 
 sleep 1
+if {[target_msvc_abi]} {
+    gdb_test "with confirm off -- kill" ".*killed.*" "release executable"
+}
 remote_exec build "cp $srcdir/$subdir/$srcfile2 $build_srcfile"
 if { [build_executable "failed to build" $testfile \
 	  [list $build_srcfile $build_other_srcfile]] } {

@@ -463,6 +463,29 @@ Example:
 
 	make check-gdb TESTS="gdb.base/exitsignal.exp" RUNTESTFLAGS="WIN32_CC_FOR_TARGET=x86_64-w64-mingw32-gcc"
 
+WINDOWS_DEBUG_FORMAT
+
+When the C and C++ compilers target the Microsoft ABI, as clang does
+for x86_64-pc-windows-msvc, gdb_compile builds the test programs for
+that ABI: it links no separate math library, spells the GCC and GNU ld
+options tests pass for clang and lld-link, exports a DLL's externals
+and gives an image without debug information a COFF symbol table.
+
+Set WINDOWS_DEBUG_FORMAT to "pdb" to give the programs PDB debug
+information, which the gdb.pdb tests need.  The tests then also link
+the C runtime as a DLL, add column information, and keep the symbol
+server variables _NT_SYMBOL_PATH and _NT_ALT_SYMBOL_PATH away from GDB.
+
+Example, with the HIP SDK's clang and lld-link:
+
+	ROCM=C:/AMD/ROCm/7.2/bin
+	make check-gdb TESTS="gdb.pdb/*.exp" RUNTESTFLAGS="\
+	  CC_FOR_TARGET='$ROCM/clang.exe -resource-dir=$ROCM/lib/clang/21 \
+	    -fstack-protector-strong' \
+	  CXX_FOR_TARGET='$ROCM/clang++.exe -resource-dir=$ROCM/lib/clang/21 \
+	    -fstack-protector-strong' \
+	  LDFLAGS_FOR_TARGET=-fuse-ld=lld WINDOWS_DEBUG_FORMAT=pdb"
+
 Race detection
 **************
 

@@ -253,6 +253,7 @@ proc gdb_default_target_compile_1 {source destfile type options} {
     global target_triplet
     global tool_root_dir
     global CFLAGS_FOR_TARGET
+    global LDFLAGS_FOR_TARGET
     global compiler_flags
 
     if { $destfile == "" && $type != "preprocess" && $type != "none" } {
@@ -275,6 +276,10 @@ proc gdb_default_target_compile_1 {source destfile type options} {
 
     if {[info exists CFLAGS_FOR_TARGET]} {
 	append add_flags " $CFLAGS_FOR_TARGET"
+    }
+
+    if {[info exists LDFLAGS_FOR_TARGET]} {
+	append ldflags " $LDFLAGS_FOR_TARGET"
     }
 
     if {[info exists target_info(host,name)]} {

@@ -6681,6 +6681,273 @@ proc gdb_windows_manifest_obj {} {
     return $saved
 }
 
+# Return 1 if the C compiler targets the Microsoft ABI on Windows, as
+# clang does for x86_64-pc-windows-msvc, otherwise 0.  Such a compiler
+# uses the MSVC headers and libraries, and links with link or
+# lld-link, not GNU ld.
+
+gdb_caching_proc target_msvc_abi {} {
+    if {![istarget *-*-mingw*]} {
+	return 0
+    }
+    set src [standard_temp_file msvc-abi.c]
+    gdb_produce_source $src {
+	#ifdef _MSC_VER
+	msvc_abi
+	#endif
+    }
+    set output [target_compile $src "" preprocess {quiet}]
+    file delete $src
+    return [regexp {(^|\n)\s*msvc_abi\s*(\n|$)} $output]
+}
+
+# Return 1 if the test programs are to carry PDB debug information
+# instead of DWARF.  Set WINDOWS_DEBUG_FORMAT=pdb on the runtest command
+# line for that; it applies to compilers that target the Microsoft ABI.
+
+proc windows_debug_format_pdb {} {
+    return [expr {[info exists ::WINDOWS_DEBUG_FORMAT]
+		  && $::WINDOWS_DEBUG_FORMAT eq "pdb"
+		  && [target_msvc_abi]}]
+}
+
+# Return 1 if the test programs are built as for
+# WINDOWS_DEBUG_FORMAT=pdb but carry DWARF.  Set WINDOWS_DEBUG_FORMAT=dwarf
+# for that: only the debug format then differs from a PDB run.
+
+proc windows_debug_format_dwarf {} {
+    return [expr {[info exists ::WINDOWS_DEBUG_FORMAT]
+		  && $::WINDOWS_DEBUG_FORMAT eq "dwarf"
+		  && [target_msvc_abi]}]
+}
+
+# GCC and GNU ld options that tests pass, mapped to their spelling for
+# clang and lld-link when targeting the Microsoft ABI.  An empty
+# spelling drops the option, because clang or lld-link reports it and
+# gdb_compile fails on any compiler output.
+
+set msvc_abi_gcc_options {
+    -Wl,--gc-sections -Wl,-opt:ref -Wl,-gc-sections -Wl,-opt:ref
+    -Wl,--build-id -Wl,-build-id -Wl,--build-id=none -Wl,-build-id:no
+    -fPIC {} -fpic {} -fPIE {} -fpie {}
+    -fvar-tracking {} -gstatement-frontiers {}
+    -fuse-ld=gold {} -fuse-ld=bfd {} -fuse-ld=mold {}
+}
+
+# Translate the GCC options FLAGS for clang targeting the Microsoft ABI.
+# TYPE is the gdb_compile output type.  C_COMPILE is true when the
+# sources are compiled as C, where GCC only warns about a C++ standard.
+
+proc msvc_abi_flags {flags type c_compile} {
+    set translated {}
+    foreach flag $flags {
+	if {[dict exists $::msvc_abi_gcc_options $flag]} {
+	    lappend translated {*}[dict get $::msvc_abi_gcc_options $flag]
+	} elseif {[string match -Wl,-e,* $flag]} {
+	    # The CRT startup stays the entry point: it pulls in the C runtime.
+	    continue
+	} elseif {[regexp {^-std=(c|gnu)\+\+} $flag] && $c_compile} {
+	    continue
+	} elseif {[regexp {^-std=(c|gnu)\+\+(98|03|0x|11)$} $flag -> dialect]} {
+	    # The MSVC STL headers need C++14.
+	    lappend translated -std=${dialect}++14
+	} elseif {$flag eq "-nostdlib"} {
+	    # As with GNU ld: no default libraries, entry point _start.  The
+	    # stack protector needs the C runtime.
+	    lappend translated -fno-stack-protector
+	    if {$type ni {object preprocess assembly}} {
+		lappend translated -Xlinker -nodefaultlib \
+		    -Xlinker -entry:_start -Xlinker -subsystem:console
+	    }
+	} elseif {[regexp {^-Wl,--out-implib,(.*)$} $flag -> implib]} {
+	    lappend translated -Xlinker -implib:$implib
+	} elseif {[regexp {^-Wl,(--|-z,|-B|-T|-soname|-rpath)} $flag]} {
+	    # GNU ld's options mean nothing to lld-link.
+	    continue
+	} else {
+	    lappend translated $flag
+	}
+    }
+    return $translated
+}
+
+# Return -export options for the externals the objects OBJECTS define, as
+# read from their COFF symbol tables, so that a DLL exports what MinGW's
+# GNU ld would.  GNU ld exports every external a DLL defines; link and
+# lld-link export only the dllexport ones.
+
+proc msvc_abi_dll_exports {objects} {
+    set objdump [gdb_find_objdump]
+    set exports {}
+    set seen [dict create]
+    foreach object $objects {
+	if {[catch {exec $objdump -t $object} table]} {
+	    error "$objdump failed on $object: $table"
+	}
+	set found 0
+	set re {\(sec +([0-9]+)\).*\(scl +2\) \(nx [0-9]+\)}
+	append re { 0x[0-9a-f]+ (\S+)$}
+	foreach line [split $table \n] {
+	    if {[regexp $re $line -> section name]
+		&& $section != 0 && ![string match {\?\?_C@*} $name]} {
+		set found 1
+		if {![dict exists $seen $name]} {
+		    dict set seen $name 1
+		    lappend exports $name
+		}
+	    }
+	}
+	if {!$found && [regexp {\(sec +[1-9]} $table]} {
+	    warning "no external definitions found in $object"
+	}
+    }
+    set options {}
+    foreach name $exports {
+	lappend options -Xlinker -export:$name
+    }
+    return $options
+}
+
+# Adjust the gdb_compile arguments SOURCE, DEST, TYPE and OPTIONS of a
+# C or C++ compile for a compiler that targets the Microsoft ABI, and
+# return the new SOURCE and OPTIONS as a list.
+
+proc msvc_abi_compile_args {source dest type options} {
+    set compiling [expr {$type ne "executable"}]
+    set cxx_source 0
+    set objects {}
+    foreach filename $source {
+	set extension [file extension $filename]
+	if {$extension in {.c .cc .cpp .cxx .C .CPP .c++}} {
+	    set compiling 1
+	}
+	if {$extension in {.cc .cpp .cxx .c++ .C .CPP}} {
+	    set cxx_source 1
+	}
+	if {$extension ni {"" .a}} {
+	    lappend objects $filename
+	}
+    }
+
+    # "-x LANG" applies to every later input, which includes the objects
+    # gdb_compile links in through ldflags, such as set_unbuffered_mode.o;
+    # give it to the sources only.
+    set x_lang ""
+    set without_x {}
+    foreach option $options {
+	if {[regexp {^(early_flags|additional_flags)=(.*)$} $option \
+		 -> key flags]
+	    && [regexp {(^|\s)-x\s+(\S+)} $flags -> _ x_lang]} {
+	    regsub -all {(^|\s)-x\s+\S+} $flags { } flags
+	    lappend without_x "$key=$flags"
+	} else {
+	    lappend without_x $option
+	}
+    }
+    if {$x_lang ne ""} {
+	set source [concat -x $x_lang $source -x none]
+	set options $without_x
+    }
+
+    set shared [regexp {(^|[\s=])-shared(\s|$)} [join $options]]
+    if {$shared} {
+	lappend options "ldflags=[msvc_abi_dll_exports $objects]"
+	# The linker names the PDB after the output's stem, so NAME.so and
+	# NAME would overwrite one NAME.pdb.
+	if {"debug" in $options} {
+	    lappend options "ldflags=-Xlinker -pdb:$dest.pdb"
+	}
+    }
+
+    set c_compile [expr {"c++" ni $options && !$cxx_source && $x_lang eq ""}]
+    set translated {}
+    # Compile C++ as C++17, GCC's default, unless the test chooses a
+    # standard or a language; clang's default for this target is C++14.
+    if {!$c_compile && $compiling && $x_lang eq ""
+	&& ![regexp {(^|[\s=])-std=} [join $options]]} {
+	lappend translated "additional_flags=-std=c++17"
+    }
+    set re {^(early_flags|additional_flags|ldflags|libs|optimize)=(.*)$}
+    foreach option $options {
+	if {[regexp $re $option -> key flags]} {
+	    lappend translated "$key=[msvc_abi_flags $flags $type $c_compile]"
+	} else {
+	    lappend translated $option
+	}
+    }
+
+    # Silence the CRT deprecation warnings, and the warnings GCC-oriented
+    # sources give only under clang.  As GCC does, accept compile options
+    # on a link and link options on a compile.  -fgnu-keywords accepts
+    # typeof in C++, as GCC's GNU dialects do.
+    lappend translated "additional_flags=-D_CRT_SECURE_NO_WARNINGS\
+	-D_CRT_NONSTDC_NO_WARNINGS -Wno-unknown-attributes\
+	-Wno-int-to-pointer-cast -Wno-pointer-to-int-cast\
+	-Wno-void-pointer-to-int-cast -Wno-literal-conversion\
+	-Wno-unused-value -Wno-vla-cxx-extension -Wno-dangling\
+	-Wno-reinterpret-base-class -Wno-unused-command-line-argument\
+	-fgnu-keywords"
+
+    if {[windows_debug_format_pdb] || [windows_debug_format_dwarf]} {
+	# Link the CRT dynamically, which keeps its CodeView in its DLLs.
+	# The static CRT's CodeView for ~200 modules floods listings such
+	# as "maint info symtabs" past the test timeouts.
+	lappend translated "additional_flags=-fms-runtime-lib=dll"
+	# Without columns, a later inline site in a statement has no line
+	# row of its own.
+	if {"debug" in $options} {
+	    lappend translated "additional_flags=-gcolumn-info"
+	}
+    }
+    if {[windows_debug_format_dwarf] && "debug" in $options} {
+	lappend translated "additional_flags=-gdwarf"
+	# lld-link writes a PDB for any -g unless -debug:none comes first;
+	# -debug:dwarf then keeps the DWARF sections.
+	if {$type ni {object preprocess assembly}} {
+	    lappend translated \
+		"additional_flags=-Xlinker -debug:none -Xlinker -debug:dwarf"
+	}
+    }
+
+    set ldflags ""
+    if {[info exists ::LDFLAGS_FOR_TARGET]} {
+	set ldflags $::LDFLAGS_FOR_TARGET
+    }
+    # DejaGnu adds LDFLAGS_FOR_TARGET only for type "executable"; add it
+    # for every other type that links.
+    if {$type ni {executable object preprocess assembly} && $ldflags ne ""} {
+	lappend translated "additional_flags=$ldflags"
+    }
+    # The UCRT defines printf and its family inline in <stdio.h>; a test
+    # that declares them itself links them from this library.
+    if {$type ni {object preprocess assembly}} {
+	lappend translated "additional_flags=-llegacy_stdio_definitions"
+    }
+    # Link a no-debug image with -debug:symtab, so that GDB still has
+    # minimal symbols.  A link without -debug writes no PDB and no COFF
+    # symbol table, where a no-debug ELF image keeps .symtab.
+    if {$type ni {object preprocess assembly} && "debug" ni $options
+	&& ![string match "*-debug*" $ldflags]} {
+	lappend translated "additional_flags=-Xlinker -debug:symtab"
+    }
+
+    # Move an existing image aside before linking a new one.  Windows
+    # refuses to overwrite a loaded image but lets it be renamed, unless
+    # GDB holds it open as its executable; then GDB must exit first.  An
+    # image moved aside earlier is deleted unless a process still runs it.
+    if {$type ni {object preprocess assembly} && [file isfile $dest]} {
+	foreach old [glob -nocomplain -- "$dest.old*"] {
+	    catch {file delete -- $old}
+	}
+	if {[catch {file rename -force $dest "$dest.old[clock clicks]"}]} {
+	    gdb_exit
+	    catch {file rename -force $dest "$dest.old[clock clicks]"}
+	}
+    }
+
+    return [list $source $translated]
+}
+
 # Compile source files specified by SOURCE into a binary of type TYPE at path
 # DEST.  gdb_compile is implemented using DejaGnu's target_compile, so the type
 # parameter and most options are passed directly to it.
@@ -6739,15 +7006,17 @@ proc gdb_compile {source dest type options} {
     global objdir
     global gdb_saved_set_unbuffered_mode_obj
 
-    if {[lsearch -exact $options hip] != -1
+    if {([lsearch -exact $options hip] != -1
+	 || ([lsearch -exact $options getting_compiler_info] == -1
+	     && [target_msvc_abi]))
 	&& [istarget "*-*-mingw*"]} {
 	# target_compile by default links with -lm, if the target
 	# board does not have 'mathlib' set to point to an alternative
-	# math library.  The Windows HIP compiler targets the MSVC ABI
-	# and uses the MSVC headers and libraries, and there is no
-	# separate math lib in that case, the math functions are found
-	# in the C runtime library instead.  If mathlib is not set
-	# already in the target board, set it to empty and recurse, to
+	# math library.  The Windows HIP compiler, like any compiler that
+	# targets the MSVC ABI, uses the MSVC headers and libraries, and
+	# there is no separate math lib in that case, the math functions
+	# are found in the C runtime library instead.  If mathlib is not
+	# set already in the target board, set it to empty and recurse, to
 	# override target_compile's default.
 	global board
 	set board [target_info name]
@@ -7434,6 +7703,13 @@ proc gdb_compile {source dest type options} {
 	    lappend new_source "-x" "none"
 	}
 	set source $new_source
+    }
+
+    if {!$getting_compiler_info && [target_msvc_abi]
+	&& [lsearch -regexp $options \
+		 {^(ada|d|f77|f90|go|rust|hip|omp-rocm)$}] == -1} {
+	lassign [msvc_abi_compile_args $source $dest $type $options] \
+	    source options
     }
 
     cond_wrap [expr {$pie != -1 || $nopie != -1}] \
@@ -8474,8 +8750,20 @@ proc exec_symbol_file { binfile } {
 # Rename the executable file.  Normally this is just BINFILE1 being renamed
 # to BINFILE2, but some targets require multiple binary files.
 proc gdb_rename_execfile { binfile1 binfile2 } {
-    file rename -force [exec_target_file ${binfile1}] \
-	[exec_target_file ${binfile2}]
+    set from [exec_target_file ${binfile1}]
+    set to [exec_target_file ${binfile2}]
+    if {[catch {file rename -force $from $to} err]} {
+	# Windows refuses to rename the image of a running process;
+	# kill the program and retry.
+	if {![is_windows_based_target]
+	    || [lindex $::errorCode 0] ne "POSIX"
+	    || [lindex $::errorCode 1] ni {EACCES EBUSY}} {
+	    error $err
+	}
+	gdb_test -nopass "kill" ".*" "kill to rename [file tail $from]" \
+	    "Kill the program being debugged\\? \\(y or n\\) $" "y"
+	file rename -force $from $to
+    }
     if { [exec_target_file ${binfile1}] != [exec_symbol_file ${binfile1}] } {
 	file rename -force [exec_symbol_file ${binfile1}] \
 	    [exec_symbol_file ${binfile2}]
@@ -8867,6 +9155,8 @@ proc default_gdb_init { test_file_name } {
 	# with the gdb.debuginfod test-cases, so use the unsetenv method for
 	# non-remote host.
 	unset -nocomplain ::env(DEBUGINFOD_URLS)
+	# Likewise for the symbol servers a PDB reader consults.
+	unset -nocomplain ::env(_NT_SYMBOL_PATH) ::env(_NT_ALT_SYMBOL_PATH)
     }
 
     # Ensure that GDBHISTFILE and GDBHISTSIZE are removed from the
@@ -8964,6 +9254,14 @@ proc default_gdb_init { test_file_name } {
     global warncnt
     set errcnt 0
     set warncnt 0
+
+    if {[windows_debug_format_pdb] || [windows_debug_format_dwarf]} {
+	# A test's Ctrl-C to GDB (send_gdb "\003") can also reach runtest,
+	# whose SIGINT trap would end the whole run.  gdb_finish restores the
+	# trap.
+	set ::gdb_saved_sigint_trap [trap SIGINT]
+	trap SIG_IGN SIGINT
+    }
 }
 
 # Return a path using GDB_PARALLEL.
@@ -9286,6 +9584,11 @@ proc gdb_finish { } {
     # Exit first, so that the files are no longer in use.
     gdb_exit
 
+    if {[info exists ::gdb_saved_sigint_trap]} {
+	trap $::gdb_saved_sigint_trap SIGINT
+	unset ::gdb_saved_sigint_trap
+    }
+
     if { [llength $cleanfiles_target] > 0 } {
 	remote_file target delete {*}$cleanfiles_target
 	set cleanfiles_target {}
@@ -9453,9 +9756,7 @@ proc gdb_get_line_number { text { file "" } } {
     if {"$file" == ""} {
 	set file "$srcfile"
     }
-    if {![regexp "^/" "$file"]} {
-	set file "$srcdir/$subdir/$file"
-    }
+    set file [host_file_join $srcdir/$subdir $file]
 
     if {[catch { set fd [open "$file"] } message]} {
 	error "$message"
@@ -10186,30 +10487,20 @@ proc build_executable_from_specs {testname executable options args} {
     if {[string match gdb_compile_shlib* $func]} {
 	set sources_path {}
 	foreach {s local_options} $args {
-	    if {[regexp "^/" "$s"]} {
-		lappend sources_path "$s"
-	    } else {
-		lappend sources_path "$srcdir/$subdir/$s"
-	    }
+	    lappend sources_path [host_file_join $srcdir/$subdir $s]
 	}
 	set ret [$func $sources_path "${binfile}" $options]
     } elseif {[lsearch -exact $options rust] != -1} {
 	set sources_path {}
 	foreach {s local_options} $args {
-	    if {[regexp "^/" "$s"]} {
-		lappend sources_path "$s"
-	    } else {
-		lappend sources_path "$srcdir/$subdir/$s"
-	    }
+	    lappend sources_path [host_file_join $srcdir/$subdir $s]
 	}
 	set ret [gdb_compile_rust $sources_path "${binfile}" $options]
     } else {
 	set objects {}
 	set i 0
 	foreach {s local_options} $args {
-	    if {![regexp "^/" "$s"]} {
-		set s "$srcdir/$subdir/$s"
-	    }
+	    set s [host_file_join $srcdir/$subdir $s]
 	    if  { [$func "${s}" "${binfile}${i}.o" object $local_options] != "" } {
 		untested $testname
 		return -1
@@ -10548,6 +10839,12 @@ gdb_caching_proc target_endianness {} {
 # will return "ls".
 
 proc relative_filename {root full} {
+    # On a MinGW host one may be spelled /home/... and the other
+    # C:/msys64/home/...
+    if {[ishost *-*-mingw*]} {
+	set root [host_file_normalize $root]
+	set full [host_file_normalize $full]
+    }
     set root_split [file split $root]
     set full_split [file split $full]
 
