@@ -155,21 +155,39 @@ Every compiled test uses `pdb_prepare_for_testing` with the selected board.
 | Test | Loads | Named source | Inferior | Covers |
 |---|---|---|---|---|
 | [`pdb-load.exp`](pdb-load.exp) | built at test time | `pdb-test.cpp` | no | A program the run's compiler built gets its PDB loaded |
-| [`pdb-simple-info.exp`](pdb-simple-info.exp) | built at test time | `pdb-test.cpp` | yes | End-to-end session: breakpoints, `info sources/functions/line`, `backtrace`, `list`, stepping, `finish`, function types, public symbols |
+| [`pdb-simple-info.exp`](pdb-simple-info.exp) | built at test time | `pdb-test.cpp` | yes | End-to-end session: breakpoints, `info sources/functions/variables/frame/args/locals`, stepping, `finish`, `set variable`, shadowed constants |
 | [`pdb-publics.exp`](pdb-publics.exp) | built at test time, also with Microsoft cl | `pdb-publics.cpp` | no | Public symbols as minimal symbols: `main` is found by its address and section, the C++ global `g_counter` by its source name rather than its decorated public name, and a function called through an import thunk is a trampoline |
 | [`pdb-readnever.exp`](pdb-readnever.exp) | built at test time | `pdb-test.cpp` | no | `symbol-file -readnever` still loads the PDB for its public symbols, so `main` is a minimal symbol, but reads no symbol table |
 | [`pdb-bss-tail.exp`](pdb-bss-tail.exp) | built at test time | `pdb-bss-tail.c` | no | A global in the uninitialized tail of `.data`, past the bytes `.data` has in the file, as lld links `.bss`, still gets the minimal symbol of its public |
 | [`pdb-i386.exp`](pdb-i386.exp) | built at test time (clang-cl i686, lld-link, no CRT) | `pdb-i386.c` | no | The PDB of an i386 image is refused with a warning; only x86-64 is read |
 | [`pdb-lines.exp`](pdb-lines.exp) | built at test time with `/Gy`, by the board and by Microsoft cl and link | `pdb-lines.c` | no | Line tables of functions that each have a section contribution of their own: a source line maps to its code and a function's address to its line, a line breakpoint and `list` |
 | [`pdb-prologue.exp`](pdb-prologue.exp) | built at test time | `pdb-prologue.c` | yes | A breakpoint on a one-line function lands where its parameters become readable, without `DbgStart` |
+| [`pdb-info-cmd.exp`](pdb-info-cmd.exp) | built at test time | `pdb-test.cpp` | no | `maint info pdb-gsi`: header, hash records and selected linker-produced symbols, captured from the test's GDB session |
+| [`pdb-restrict.exp`](pdb-restrict.exp) | built at test time | `pdb-restrict.c` | no | `restrict` and `const restrict` pointers, an unqualified pointer and a restrict parameter |
+| [`pdb-noreturn.exp`](pdb-noreturn.exp) | built at test time | `pdb-noreturn.c` | yes | `CV_PFLAG_NEVER` makes `finish` ask before leaving a noreturn function but not one sharing its signature; near C calling convention |
+| [`pdb-tls.exp`](pdb-tls.exp) | built at test time | `pdb-tls.c` | yes | `S_GTHREAD32` / `S_LTHREAD32` read per thread: worker and main thread see their own copies; no thread before `run` |
+| [`pdb-module-globals.exp`](pdb-module-globals.exp) | built at test time | `pdb-module-globals-a.c`, `pdb-module-globals-b.c` | yes | Initialized, read-only, zero-initialized and thread-local globals are listed by `info variables` under the file that defines them, found by a file-qualified name and read; a C tentative definition that Microsoft cl makes common data stays in `<pdb-globals>`. Also built with cl, linked with lld-link and with link |
 
-## 1.2 YAML-fixture tests
+## 1.2 Overlap between compiled and YAML fixtures
+
+These tests overlap in reader behavior, but retain different record provenance
+and assertions. Synthetic records do not establish what the selected compiler
+emitted.
+Overlap alone does not justify deleting a compiled test.
+
+| Compiled test | Related YAML test | Distinction |
+|---|---|---|
+| [`pdb-info-cmd.exp`](pdb-info-cmd.exp) | [`pdb-yaml-globals.exp`](pdb-yaml-globals.exp) | Both dump `maint info pdb-gsi`. The YAML fixture's hash table is injected (section 3.4) so every record and offset is known exactly; the compiled one shows what a real linker produced |
+
+Load-only coverage and compiler provenance are separate properties.
+
+## 1.3 YAML-fixture tests
 
 Each test calls `pdb_prepare_yaml` to assemble its committed
 `pdb-yaml-<name>.in.yaml` into `pdb-yaml-stub.pdb` in its own output directory.
 The raw-symbol test generates the shared fixture sources it needs.
 The helper reuses `pdb_llvm_pdbutil` for tool discovery and applies
-the section-contribution patcher.
+the section-contribution and optional globals-stream patchers.
 Each test copies the companion PE built once per run from
 [`pdb-yaml-stub.c`](pdb-yaml-stub.c) and loads it with the freshly generated
 `pdb-yaml-stub.pdb`. No synthetic fixture starts an inferior; its symbols do
@@ -182,11 +200,14 @@ not describe the stub's code.
 | [`pdb-yaml-scopes.exp`](pdb-yaml-scopes.exp) | `pdb-yaml-scopes` | The scope each local lands in: two sibling `S_BLOCK32` blocks, and an `S_INLINESITE` without code ranges, whose `S_INLINESITE_END` closes only its own scope. Checked through `info scope` |
 | [`pdb-yaml-dbgstart.exp`](pdb-yaml-dbgstart.exp) | `pdb-yaml-dbgstart` | A procedure whose `DbgStart` is set, as cl writes it, and with one line row: the line table gets a prologue-end row at `DbgStart`, where a breakpoint on the procedure lands |
 | [`pdb-yaml-prologue.exp`](pdb-yaml-prologue.exp) | `pdb-yaml-prologue` | Procedures with `DbgStart` 0, as clang-cl writes them, each with one line row: the prologue end comes from where every parameter's first `S_DEFRANGE_*` record starts. A parameter `S_LOCAL` without `S_DEFRANGE_*` records is skipped, a non-parameter local ends the parameters, registers from the entry flag the entry row, as does an empty frame without parameters; differing starts, no ranges, or a frame without parameters give no prologue-end row. Checked through `maint info line-table` and `break` |
+| [`pdb-yaml-staticrange.exp`](pdb-yaml-staticrange.exp) | `pdb-yaml-staticrange` | A file-static procedure that an `S_LPROCREF` names gets a minimal symbol only when its offset is inside its section |
+| [`pdb-yaml-infocmd.exp`](pdb-yaml-infocmd.exp) | `pdb-yaml-infocmd` | The dump commands: `pdb-loaded-files`, `pdb-modules`, `pdb-files`, `pdb-files-c13`, `pdb-lines`, `pdb-symbols`, `pdb-psi` |
 | [`pdb-yaml-rawsyms.exp`](pdb-yaml-rawsyms.exp) | `pdb-yaml-symbols` (shared) | `maint info pdb-symbols` against authored bytes: record kind, type index, value and address range for each |
+| [`pdb-yaml-globals.exp`](pdb-yaml-globals.exp) | `pdb-yaml-globals` | The globals stream and its GSI hash table, injected after `yaml2pdb` (section 3.4): header constants, populated hash records, `S_GDATA32` / `S_LDATA32` / `S_CONSTANT` reachable both in the dump and in the symbol tables, and `S_UDT` in the dump |
 
 ---
 
-## 1.3 Which PDB gets loaded
+## 1.4 Which PDB gets loaded
 
 Where the reader looks for a PDB, and whether it accepts the one it finds,
 are checked by the selftests `pdb-find-pdb-file`, `pdb-find-pdb-file-search`,
@@ -204,7 +225,8 @@ memory. The tests below load what a compiler produced.
 
 | File | Purpose |
 |---|---|
-| [`pdb-yaml-setsc.py`](pdb-yaml-setsc.py) | Patches a module's DBI module-info section/offset/size in place, so that its procedures are read, or hides a module's C13 subsections of one kind |
+| [`pdb-yaml-setsc.py`](pdb-yaml-setsc.py) | Patches a module's DBI module-info section/offset/size in place, so that its procedures are read |
+| [`pdb-yaml-addglobals.py`](pdb-yaml-addglobals.py) | Adds the records in a `.globals` specification and their GSI hash table to the generated PDB |
 | [`pdb-yaml-stub.c`](pdb-yaml-stub.c) | Source of the companion PE, compiled once per run by `pdb_yaml_shared_stub` |
 | [`lib-pdb.exp`](../lib/lib-pdb.exp) | Shared support probe and fixture utilities, and the Microsoft cl builds |
 
@@ -239,7 +261,8 @@ addresses from the PE. Address-bearing fixtures use segment 1, the stub's
 Running a YAML test regenerates its PDB in that test's output directory.
 The companion PE is compiled once per run. The helper reads its GUID/age
 with `llvm-readobj`, substitutes the YAML placeholders, runs `yaml2pdb`,
-and applies the module-contribution patch.
+and applies the module-contribution and optional globals
+patches.
 No separate rebuild script is required. Commit fixture sources, not generated
 executables or PDBs.
 
@@ -250,18 +273,69 @@ executables or PDBs.
 - **`!Lines` blocks require an explicit `Columns: []`.**
 - **A module may carry both a line table and symbol records.** `yaml2pdb`
   preserves `Modi: Records` alongside `!Lines` / `!InlineeLines` /
-  `!FileChecksums`.
+  `!FileChecksums` — `pdb-yaml-infocmd` does it.
 
-## 3.4 Adding a YAML fixture
+## 3.4 The globals stream: injected, not authored
+
+`yaml2pdb` cannot write it. `MappingTraits<PdbObject>::mapping` has no globals
+key, and `yamlToPdb` feeds the GSI builder only through
+`GsiBuilder.addPublicSymbols()`, deserializing every `PublicsStream` record as
+`PublicSym32` under `cantFail`. Rechecked on LLVM 22.1.0: `pdb2yaml` offers
+`--publics-stream` and no globals flag, and `llvm-pdbutil merge` is types-only
+(it emits an empty DBI and no globals stream at all).
+
+So the stream is filled in afterwards by
+[`pdb-yaml-addglobals.py`](pdb-yaml-addglobals.py). `pdb_prepare_yaml` invokes
+it after `yaml2pdb` when a sidecar `<feat>.globals` specification exists.
+That specification supplies one record per line.
+
+This is cheap because `yaml2pdb` already emits a correctly shaped *empty* GSI -
+a 16-byte header plus 516 bytes of all-zero bucket data (512-byte bitmap, a
+4-byte gap, no filled buckets) - and both streams sit well inside their
+allocated blocks:
+
+| Stream | Size | Capacity | Slack |
+|---|---|---|---|
+| Symbol Records | 24 B | 4096 B | 4072 B |
+| Global Symbol Hash | 532 B | 4096 B | 3564 B |
+
+So injection only rewrites bytes in place and patches one size field per
+stream in the MSF directory. The block map and free page map never change, and
+no block-allocation code is needed. `--check` reports the sizes without
+writing; the script refuses to run if a fixture ever outgrows its blocks.
+
+The encoding follows `create_globals_stream()` in `ld/pdb.c`, this tree's own
+PDB writer. The one trap: a bucket's stored offset is its first record's index
+times `0xc`, the size of Microsoft's *in-memory* hash record, not the 8-byte
+on-disk one. Using 8 produces a file that still parses.
+
+GDB cannot validate the writer on its own, so check new fixtures with
+`llvm-pdbutil dump --globals` as well.
+
+Consequences:
+
+- `pdb-yaml-globals.exp` checks the authored GSI and symbol records;
+  `pdb-info-cmd.exp` checks a linker-produced GSI from a test-time build.
+
+The post-processor separates symbol-record insertion from GSI construction.
+The global-symbol
+pass reads the Symbol Records Stream linearly. The GSI dump additionally
+needs hash records referencing that stream, and a valid writer also needs
+correct bucket serialization. The patcher refuses
+to allocate new blocks; supporting growth beyond the existing capacity would
+require MSF directory and allocation-metadata updates. Recheck LLVM's
+authoring schema when changing versions.
+
+## 3.5 Adding a YAML fixture
 
 1. Write `pdb-yaml-<name>.in.yaml` using the `__GUID__` / `__AGE__`
    placeholders.
 2. Write `pdb-yaml-<name>.exp` calling `pdb_prepare_yaml`. The helper detects
-   module symbols from `Modi:`.
+   module symbols from `Modi:` and globals from the optional `.globals` file.
 3. Run the test with `WINDOWS_DEBUG_FORMAT=pdb`. Commit the source and test,
    not the generated `.pdb`.
 
-## 3.5 Adding a compiled fixture
+## 3.6 Adding a compiled fixture
 
 Add source files and an `.exp` using `standard_testfile` and
 `pdb_prepare_for_testing`, as "Per-test compiler options" above says. Supply

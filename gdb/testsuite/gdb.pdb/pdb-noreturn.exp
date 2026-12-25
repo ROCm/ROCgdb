@@ -1,0 +1,58 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Function attributes from the procedure and signature records.
+#
+# never_returns is noreturn, recorded in its S_GPROC32 flags.  "finish"
+# from it must ask before running a function that never returns, while
+# checkpoint, which shares its void (void) signature record, must not.
+# Both signatures use the ordinary C calling convention.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+# finish has to run the program.
+require isnative
+
+standard_testfile .c
+
+set exe ${binfile}.exe
+if {[pdb_prepare_for_testing "prepare fixture" [file tail $exe] \
+	 $srcfile {debug c optimize=-O0}] != 0} {
+    return
+}
+
+clean_restart [file tail $exe]
+disable_pdb_symbol_server
+
+gdb_test "maint print type checkpoint" "calling_convention 1" \
+    "ordinary calling convention"
+
+gdb_breakpoint "checkpoint"
+gdb_breakpoint "never_returns"
+gdb_test "run" "Breakpoint 1, checkpoint \\(\\).*" "stop in checkpoint"
+gdb_test "finish" "Run till exit from #0 +checkpoint \\(\\).*" \
+    "finish from a function that returns"
+
+gdb_test "continue" "Breakpoint 2, never_returns \\(\\).*" \
+    "stop in never_returns"
+gdb_test "finish" "Not confirmed\\." \
+    "finish from a function that does not return" \
+    "warning: Function never_returns does not return normally\\.\r\nTry to finish anyway\\? \\(y or n\\) $" \
+    "n"

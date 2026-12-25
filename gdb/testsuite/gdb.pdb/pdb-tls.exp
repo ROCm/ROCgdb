@@ -1,0 +1,57 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Thread-local variables (S_GTHREAD32 / S_LTHREAD32).  Each thread has its
+# own copy, so the value read depends on the selected thread: the worker
+# has stored new values while the main thread keeps the initial ones.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+# The per-thread copies exist only in a running program.
+require isnative
+
+standard_testfile .c
+
+set exe ${binfile}.exe
+if {[pdb_prepare_for_testing "prepare fixture" [file tail $exe] \
+	 $srcfile {debug optimize=-O0}] != 0} {
+    return
+}
+
+clean_restart [file tail $exe]
+disable_pdb_symbol_server
+
+gdb_test "print thread_value" \
+    "Cannot read `thread_value' without registers" \
+    "no thread before the program runs"
+foreach var {thread_value file_thread_value} {
+    gdb_test "info address $var" \
+	"Symbol \"$var\" is a thread-local variable at offset $hex in the thread-local storage for `\[^\r\n\]*[file tail $exe]'\\." \
+	"$var location"
+}
+
+gdb_breakpoint checkpoint
+gdb_test "run" "Breakpoint 1, checkpoint .*" "stop in the worker"
+gdb_test "print thread_value" " = 100" "worker's global copy"
+gdb_test "print file_thread_value" " = 4" "worker's file-static copy"
+
+gdb_test "thread 1" "Switching to thread 1 .*" "select the main thread"
+gdb_test "print thread_value" " = 57" "main thread's global copy"
+gdb_test "print file_thread_value" " = 3" "main thread's file-static copy"

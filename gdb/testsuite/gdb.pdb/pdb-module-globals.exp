@@ -1,0 +1,88 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# The linker moves a unit's global data records into the PDB's global
+# symbol stream, where they name no module.  The module that contributed
+# the bytes at a global's address gets its symbol: "info variables" lists
+# initialized, read-only, zero-initialized and thread-local globals under
+# the file that defines them, a file-qualified name finds them, and their
+# values are read.  A C
+# tentative definition is common data under Microsoft cl, which the linker
+# allocates; it stays in <pdb-globals>, as no unit defines it.  The program
+# is built with clang-cl and lld-link, and with Microsoft cl linked by
+# lld-link and by Microsoft link when cl is installed.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+# The values are read from a running program.
+require isnative
+
+standard_testfile pdb-module-globals-a.c pdb-module-globals-b.c
+
+# COMMON_FILE is the file "info variables" lists global_common under.
+
+proc check_globals {exe common_file} {
+    global srcfile srcfile2 decimal
+
+    clean_restart [file tail $exe]
+    disable_pdb_symbol_server
+
+    foreach {var type file} [list global_a int $srcfile \
+				 global_const_a "const int" $srcfile \
+				 global_b int $srcfile2 \
+				 global_common int $common_file \
+				 global_tls_b int $srcfile2] {
+	gdb_test "info variables ^${var}\$" \
+	    [multi_line \
+		 "All variables matching regular expression \"\\^${var}\\$\":" \
+		 "" \
+		 "File \[^\r\n\]*[string_to_regexp $file]:" \
+		 "\\s+[string_to_regexp $type] ${var};"] \
+	    "$var under its file"
+    }
+
+    gdb_breakpoint "$srcfile2:[gdb_get_line_number "read globals" $srcfile2]"
+    gdb_test "run" "Breakpoint $decimal, in_b .*" "stop in in_b"
+    gdb_test "print global_a" " = 11"
+    gdb_test "print global_const_a" " = 12"
+    gdb_test "print global_b" " = 14"
+    gdb_test "print global_common" " = 15"
+    gdb_test "print global_tls_b" " = 13"
+    gdb_test "print '$srcfile2'::global_b" " = 14" \
+	"global_b qualified by its file"
+}
+
+set exe ${binfile}.exe
+if {[pdb_prepare_for_testing "prepare fixture" [file tail $exe] \
+	 [list $srcfile $srcfile2] {debug optimize=-O0}] == 0} {
+    # clang-cl compiles a tentative definition as a definition.
+    check_globals $exe $srcfile2
+}
+
+foreach linker {lld link} {
+    with_test_prefix "cl, $linker" {
+	set exe ${binfile}-cl-${linker}.exe
+	if {[pdb_cl_prepare_for_testing "prepare fixture" $exe \
+		 [list $srcdir/$subdir/$srcfile $srcdir/$subdir/$srcfile2] \
+		 c /Od $linker] == 0} {
+	    check_globals $exe <pdb-globals>
+	}
+    }
+}

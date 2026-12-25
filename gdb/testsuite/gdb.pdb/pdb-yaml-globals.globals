@@ -1,0 +1,16 @@
+# Records a linker puts in the globals stream, which yaml2pdb cannot author.
+# Consumed by pdb-yaml-addglobals.py; see README.md, section 3.4.
+#
+# Segments follow the stub PE: 1 = .text, 2 = .rdata, 3 = .data.  Data goes
+# in .data and .rdata so the dump shows the section a linker would use.
+#
+# imod in the S_PROCREF / S_LPROCREF entries is 1-based.
+S_PROCREF  imod=1 ibsym=0x74 name=gfunc
+S_LPROCREF imod=1 ibsym=0xF4 name=lfunc
+
+S_GDATA32  ti=0x0074 seg=3 off=0x10  name=gsi_gdata
+S_LDATA32  ti=0x0074 seg=3 off=0x14  name=gsi_sdata
+S_GDATA32  ti=0x0074 seg=2 off=0x20  name=gsi_rodata
+
+S_CONSTANT ti=0x0074 val=1234        name=gsi_kconst
+S_UDT      ti=0x0074                 name=gsi_alias

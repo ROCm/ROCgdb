@@ -16,10 +16,10 @@ Full documentation for ROCgdb is available at
   in the _NT_ALT_SYMBOL_PATH and _NT_SYMBOL_PATH directories and in the
   registry's SymbolSearchPath.  GDB names each compilation unit after its
   source file.  GDB reads its public symbols, line tables,
-  functions, types, local variables, lexical blocks and prologue ends.
-  The reader is built for Windows targets and with --enable-targets=all;
-  the new configure option --enable-gdb-pdb-support=yes|no|auto
-  overrides that.
+  functions, types, local and global variables, lexical blocks and
+  prologue ends.  The reader is built for Windows targets and with
+  --enable-targets=all; the new configure option
+  --enable-gdb-pdb-support=yes|no|auto overrides that.
   "set debug pdb-read" reports what the reader does.
   "maint info pdb-loaded-files" lists the PDB files read, and the other
   "maint info pdb-*" commands print their contents.

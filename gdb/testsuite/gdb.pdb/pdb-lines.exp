@@ -149,6 +149,10 @@ if {[file exists [file rootname $exe].pdb]} {
 	"File Info substream out of bounds; module file lists are not read"
     gdb_test "info address first" $first_re \
 	"file-info: the PDB is still read"
+    # The first contribution is empty; the module index is at offset 16.
+    pdb_check_corrupt contribution-module $exe \
+	[list contribs set 0 1 16 2 0x7fff] \
+	"section contribution 1 has bad module 32767"
 }
 
 with_test_prefix "cl-lld" {

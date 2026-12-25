@@ -1,0 +1,149 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Test "maintenance info pdb-gsi" against the PDB's globals stream.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+standard_testfile pdb-test.cpp
+
+set exe ${binfile}.exe
+if {[pdb_prepare_for_testing "prepare fixture" [file tail $exe] \
+	 $srcfile {debug c++ optimize=-O0}] != 0} {
+    return
+}
+
+disable_pdb_symbol_server
+match_max 2097152
+
+# maintenance info pdb-gsi
+# Validate: GSI stream, GSI header, hash records, sum_with_refs,
+# internal_helper, g_counter
+
+set t8_gsi_stream 0
+set t8_gsi_header 0
+set t8_hash_records 0
+set t8_fast_abs 0
+set t8_internal_helper 0
+set t8_g_counter 0
+set t8_s_accumulator 0
+set t8_g_max_iterations 0
+
+set gsi_diag "FAIL diag: Test maintenance info pdb-gsi"
+set gsi_result [catch {
+	capture_command_output "maintenance info pdb-gsi" ""
+} gsi_output]
+
+if {$gsi_result != 0 || $gsi_output eq ""} {
+    fail "test maintenance info pdb-gsi"
+    verbose -log "$gsi_diag - no output (result=$gsi_result)\n"
+} else {
+    send_log "DEBUG Test maintenance info pdb-gsi raw output:\n$gsi_output\n"
+    foreach line [split $gsi_output "\n"] {
+	# 1. GSI stream N: where N > 3
+	if {[regexp {GSI stream (\d+):} $line -> stream]} {
+	    if {$stream > 3} {
+		set t8_gsi_stream 1
+	    }
+	}
+	# 2. GSI header: sig:0xFFFFFFFF ver:0xF12F091A hr_bytes:N bucket_bytes:M
+	set re {GSI header: sig:0xFFFFFFFF ver:0xF12F091A }
+	append re {hr_bytes:(\d+) bucket_bytes:(\d+)}
+	if {[regexp $re $line -> hrb bb]} {
+	    if {$hrb > 0 && $bb > 0} {
+		set t8_gsi_header 1
+	    }
+	}
+	# 3. N hash records:
+	if {[regexp {(\d+) hash records:} $line -> nhr]} {
+	    if {$nhr > 0} {
+		set t8_hash_records $nhr
+	    }
+	}
+	# 4. sum_with_refs: S_PROCREF mod=A/B.  A force-inlined function is not
+	# usable here: clang-cl emits no standalone copy for one.
+	if {[regexp {sum_with_refs} $line]} {
+	    if {[regexp {offset:\d+\s+S_PROCREF\s+mod=\d+/\d+} $line]} {
+		set t8_fast_abs 1
+	    }
+	}
+	# 5. internal_helper: S_LPROCREF mod=A/B
+	if {[regexp {internal_helper} $line]} {
+	    if {[regexp {offset:\d+\s+S_LPROCREF\s+mod=\d+/\d+} $line]} {
+		set t8_internal_helper 1
+	    }
+	}
+	# 6. g_counter: S_GDATA32 .data:HEXADDR
+	if {[regexp {g_counter} $line]} {
+	    if {[regexp {offset:\d+\s+S_GDATA32\s+\.data:[0-9a-fA-F]+} $line]} {
+		set t8_g_counter 1
+	    }
+	}
+	# 7. s_accumulator: S_LDATA32 .data:HEXADDR ti=0074 (int)
+	if {[regexp {s_accumulator} $line]} {
+	    set re {offset:\d+\s+S_LDATA32\s+\.data:[0-9a-fA-F]+\s+ti=0074}
+	    if {[regexp $re $line]} {
+		set t8_s_accumulator 1
+	    }
+	}
+	# 9. g_max_iterations: S_CONSTANT (val=100) when the producer folds it,
+	# S_GDATA32 in .rdata when it gets storage.
+	if {[regexp {g_max_iterations} $line]} {
+	    set re {S_CONSTANT\s+ti=[0-9a-fA-F]+\s+}
+	    append re {.*val=100\s+`g_max_iterations`}
+	    set rdata_re {offset:\d+\s+S_GDATA32\s+\.rdata:[0-9a-fA-F]+}
+	    if {[regexp $re $line] || [regexp $rdata_re $line]} {
+		set t8_g_max_iterations 1
+	    }
+	}
+    }
+
+    if {!$t8_gsi_stream} {
+	verbose -log "$gsi_diag missing/invalid GSI stream line\n"
+    }
+    if {!$t8_gsi_header} {
+	verbose -log "$gsi_diag missing/invalid GSI header\n"
+    }
+    if {$t8_hash_records == 0} {
+	verbose -log "$gsi_diag no hash records found\n"
+    }
+    if {!$t8_fast_abs} {
+	verbose -log "$gsi_diag sum_with_refs not found or wrong format\n"
+    }
+    if {!$t8_internal_helper} {
+	verbose -log "$gsi_diag internal_helper not found or wrong format\n"
+    }
+    if {!$t8_g_counter} {
+	verbose -log "$gsi_diag g_counter not found or wrong format\n"
+    }
+    if {!$t8_s_accumulator} {
+	verbose -log "$gsi_diag s_accumulator not found or wrong format\n"
+    }
+    if {!$t8_g_max_iterations} {
+	verbose -log "$gsi_diag g_max_iterations not found or wrong format\n"
+    }
+    if {$t8_gsi_stream && $t8_gsi_header && $t8_hash_records > 0
+	&& $t8_fast_abs && $t8_internal_helper && $t8_g_counter
+	&& $t8_s_accumulator && $t8_g_max_iterations} {
+	pass "test maintenance info pdb-gsi"
+    } else {
+	fail "test maintenance info pdb-gsi"
+    }
+}

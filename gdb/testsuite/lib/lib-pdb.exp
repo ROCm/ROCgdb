@@ -294,6 +294,20 @@ gdb_caching_proc pdb_lld_link {} {
     return [pdb_find_llvm_tool lld-link]
 }
 
+# Run `llvm-pdbutil dump` with ARGS on PDBFILE and return its output, or ""
+# if the tool is missing or fails.
+proc pdb_llvm_dump {pdbfile args} {
+    set prog [pdb_llvm_pdbutil]
+    if {$prog eq ""} {
+	return ""
+    }
+    if {[catch {eval exec [list $prog] dump $args [list $pdbfile]} out]} {
+	verbose "pdb_llvm_dump failed: $out"
+	return ""
+    }
+    return $out
+}
+
 # Build the companion PE the generated PDBs are stamped against, in
 # DIRECTORY, and return its path ("" on failure).  Its RSDS identity is read
 # back from the built file, so a different GUID on every build is fine; what
@@ -459,6 +473,21 @@ proc pdb_prepare_yaml {fixture executable} {
 			[host_file_normalize $pdb] 1 0 4096 0 \
 			2>@1} output]} {
 	    perror "section contribution patch failed for $fixture: $output"
+	    return -1
+	}
+    }
+    set globals $srcdir/$subdir/${fixture}.globals
+    if {[file exists $globals]} {
+	if {[auto_execok python3] eq ""} {
+	    unsupported "python3 is required to generate $fixture"
+	    return -1
+	}
+	if {[catch {exec python3 -B \
+			[host_file_normalize \
+			     $srcdir/$subdir/pdb-yaml-addglobals.py] \
+			[host_file_normalize $pdb] \
+			[host_file_normalize $globals] 2>@1} output]} {
+	    perror "global stream generation failed for $fixture: $output"
 	    return -1
 	}
     }

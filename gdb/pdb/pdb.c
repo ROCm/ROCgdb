@@ -797,8 +797,9 @@ pdb_print_streams (const pdb_per_objfile *pdb, bool blocks)
 	gdb_printf ("  %s -> stream %u\n", e.name, e.stream_idx);
     }
 
-  gdb_printf ("DBI: public symbols stream %u, symbol records stream %u\n",
-	      pdb->psgsi_stream, pdb->sym_record_stream);
+  gdb_printf ("DBI: global symbols stream %u, public symbols stream %u,"
+	      " symbol records stream %u\n",
+	      pdb->gsi_stream, pdb->psgsi_stream, pdb->sym_record_stream);
 
   gdb_printf ("Streams: %zu\n", pdb->streams.size ());
   for (size_t i = 0; i < pdb->streams.size (); i++)
@@ -896,11 +897,12 @@ pdb_skip_cstring (const gdb_byte *p, const gdb_byte *end, const char *msg)
   return nul + 1;
 }
 
-/* Read the code contributions of the Section Contribution substream,
-   which follows the MOD_INFO_SIZE bytes of Module Info, into
-   pdb->code_contribs.  A module header names only one contribution; a
-   module compiled with a section per function (/Gy) has one per function.
-   An absent or malformed substream leaves the list empty.  */
+/* Read the Section Contribution substream, which follows the
+   MOD_INFO_SIZE bytes of Module Info, into pdb->contribs, and its code
+   contributions also into pdb->code_contribs.  A module header names only
+   one contribution; a module compiled with a section per function has one
+   per function, and its data are contributions of their own.  An absent
+   or malformed substream leaves the lists empty.  */
 
 static void
 pdb_read_section_contribs (pdb_per_objfile *pdb, uint32_t mod_info_size)
@@ -940,26 +942,64 @@ pdb_read_section_contribs (pdb_per_objfile *pdb, uint32_t mod_info_size)
       uint32_t characteristics = read_u32 (p + DBI_SC_CHARACTERISTICS_OFFS);
       uint32_t contrib_size = read_u32 (p + DBI_SC_SIZE_OFFS);
       uint16_t imod = read_u16 (p + DBI_SC_IMOD_OFFS);
-      if (contrib_size == 0 || imod >= pdb->modules.size ()
-	  || (characteristics & (PDB_SCN_CODE | PDB_SCN_EXECUTE)) == 0)
+      if (contrib_size == 0)
 	continue;
+      if (imod >= pdb->modules.size ())
+	{
+	  pdb_complaint ("section contribution %zu has bad module %u", i, imod);
+	  continue;
+	}
 
-      pdb->code_contribs.push_back ({ read_u16 (p + DBI_SC_ISECT_OFFS), imod,
-				      read_u32 (p + DBI_SC_OFFSET_OFFS),
-				      contrib_size });
+      pdb_per_objfile::pdb_section_contrib contrib
+	= { read_u16 (p + DBI_SC_ISECT_OFFS), imod,
+	    read_u32 (p + DBI_SC_OFFSET_OFFS), contrib_size };
+      if ((characteristics & (PDB_SCN_CODE | PDB_SCN_EXECUTE)) != 0)
+	pdb->code_contribs.push_back (contrib);
+      pdb->contribs.push_back (contrib);
     }
 
+  auto by_address = [] (const pdb_per_objfile::pdb_section_contrib &a,
+			const pdb_per_objfile::pdb_section_contrib &b)
+    {
+      if (a.section != b.section)
+	return a.section < b.section;
+      return a.offset < b.offset;
+    };
+  std::sort (pdb->contribs.begin (), pdb->contribs.end (), by_address);
   std::sort (pdb->code_contribs.begin (), pdb->code_contribs.end (),
-	     [] (const pdb_per_objfile::pdb_section_contrib &a,
-		 const pdb_per_objfile::pdb_section_contrib &b)
-	       {
-		 if (a.section != b.section)
-		   return a.section < b.section;
-		 return a.offset < b.offset;
-	       });
+	     by_address);
 
-  pdb_dbg_printf ("DBI code section contributions: %zu",
-		  pdb->code_contribs.size ());
+  pdb_dbg_printf ("DBI section contributions: %zu code of %zu",
+		  pdb->code_contribs.size (), pdb->contribs.size ());
+}
+
+/* See pdb-internal.h.  */
+
+uint16_t
+pdb_data_owner (const pdb_per_objfile *pdb, uint16_t section, uint32_t offset)
+{
+  /* The last contribution starting at or before SECTION:OFFSET.  */
+  auto it = std::upper_bound (pdb->contribs.begin (),
+			      pdb->contribs.end (),
+			      std::make_pair (section, offset),
+			      [] (const std::pair<uint16_t, uint32_t> &key,
+				  const pdb_per_objfile::pdb_section_contrib &c)
+				{
+				  if (key.first != c.section)
+				    return key.first < c.section;
+				  return key.second < c.offset;
+				});
+  if (it == pdb->contribs.begin ())
+    return UINT16_MAX;
+  --it;
+  if (it->section != section || offset - it->offset >= it->size)
+    return UINT16_MAX;
+
+  const pdb_module_info &module = pdb->modules[it->module_index];
+  if (module.stream_number == 0xFFFF || module.sym_byte_size == 0
+      || strcmp (module.module_name, "* Linker *") == 0)
+    return UINT16_MAX;
+  return it->module_index;
 }
 
 /* Read DBI (Debug Info) stream.  Reads headers and Module Info Records in order
@@ -993,6 +1033,7 @@ pdb_read_dbi_stream (pdb_per_objfile *pdb)
     pdb_error ("DBI module info (%u bytes) overflows the stream",
 	       mod_info_size);
   pdb->dbi_age = read_u32 (dbi_hdr + DBI_HDR_AGE_OFFS);
+  pdb->gsi_stream = read_u16 (dbi_hdr + DBI_HDR_GSI_STREAM_OFFS);
   pdb->psgsi_stream = read_u16 (dbi_hdr + DBI_HDR_PSGSI_STREAM_OFFS);
   pdb->sym_record_stream = read_u16 (dbi_hdr + DBI_HDR_SYM_RECORD_STREAM_OFFS);
 
@@ -1615,7 +1656,9 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
   pdb_read_module_files (pdb, module);
 
   /* A module with no code contribution (linker-generated, resource or
-     import modules) has no address range.  A module without a symbol
+     import modules, or a TU that only declares types and constants) has
+     no address range.  Its symbols are still read; the compunit gets an
+     empty range so it never claims a PC.  A module without a symbol
      stream (an object built without debug info) gets no compunit, as
      DWARF gives such an object no CU.  */
   bool has_code = pdb->section_valid (module->sc_section);
@@ -1727,13 +1770,20 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
   pdb_parse_symbols (pdb, module, stream_buf.data (), &cu, 0, &func_ranges,
 		       lang, &sym_lines);
 
-  /* A module without a code contribution gets no compunit: it declares
-     nothing but procedures, and those are functions the linker folded
-     into an identical copy in another module, whose records give that
-     copy's address, which the other module's compunit covers.  */
-  if (!has_code)
+  /* The symbols of the global variables the module defines, whose records
+     the linker moved to the global symbol stream.  */
+  pdb_build_module_globals (pdb, &cu, module - pdb->modules.data (), lang,
+			    &sym_lines);
+
+  /* A module without a code contribution gets no compunit if it declares
+     nothing, as it would be an empty symtab, or if it has procedures:
+     those are functions the linker folded into an identical copy in
+     another module, and their records give that copy's address, which
+     the other module's compunit covers.  */
+  bool declares_nothing = (cu.get_file_symbols ().empty ()
+			   && cu.get_global_symbols ().empty ());
+  if (!has_code && (!func_ranges.empty () || declares_nothing))
     return nullptr;
-  bool declares_nothing = func_ranges.empty ();
 
   /* A module that declares nothing and has neither procedure records nor
      line data gets no compunit.  The linker's "Import:<dll>" modules are
@@ -1914,6 +1964,11 @@ pdb_expand_all_modules (pdb_per_objfile *pdb)
 {
   using clock = std::chrono::steady_clock;
   auto start = clock::now ();
+
+  /* Global variables go into the compunits of the modules that define
+     them (see global_owners), the rest into <pdb-globals>.  */
+  pdb_index_global_owners (pdb);
+  pdb_load_global_syms_cu (pdb);
 
   unsigned int expanded = 0;
   for (auto &module : pdb->modules)
@@ -4628,6 +4683,38 @@ test_bad_tpi ()
     }
 }
 
+/* The module that contributed the bytes at an address.  */
+
+static void
+test_data_owner ()
+{
+  pdb_per_objfile pdb (nullptr);
+  pdb.modules.resize (4);
+  const char *names[] = { "a.obj", "b.obj", "nodebug.obj", "* Linker *" };
+  for (size_t i = 0; i < 4; i++)
+    {
+      pdb.modules[i].module_name = (char *) names[i];
+      pdb.modules[i].stream_number = i == 2 ? 0xffff : 10 + i;
+      pdb.modules[i].sym_byte_size = i == 2 ? 0 : 100;
+    }
+  /* Section 3: a.obj [0, 8), b.obj [8, 12), the linker's [16, 20);
+     section 6: nodebug.obj [0, 4), b.obj [4, 8).  */
+  pdb.contribs = { { 3, 0, 0, 8 }, { 3, 1, 8, 4 }, { 3, 3, 16, 4 },
+		   { 6, 2, 0, 4 }, { 6, 1, 4, 4 } };
+
+  SELF_CHECK (pdb_data_owner (&pdb, 3, 0) == 0);
+  SELF_CHECK (pdb_data_owner (&pdb, 3, 7) == 0);
+  SELF_CHECK (pdb_data_owner (&pdb, 3, 8) == 1);
+  SELF_CHECK (pdb_data_owner (&pdb, 3, 11) == 1);
+  SELF_CHECK (pdb_data_owner (&pdb, 3, 12) == UINT16_MAX);
+  SELF_CHECK (pdb_data_owner (&pdb, 3, 17) == UINT16_MAX);
+  SELF_CHECK (pdb_data_owner (&pdb, 3, 0xffffffff) == UINT16_MAX);
+  SELF_CHECK (pdb_data_owner (&pdb, 6, 2) == UINT16_MAX);
+  SELF_CHECK (pdb_data_owner (&pdb, 6, 4) == 1);
+  SELF_CHECK (pdb_data_owner (&pdb, 1, 0) == UINT16_MAX);
+  SELF_CHECK (pdb_data_owner (&pdb, 7, 0) == UINT16_MAX);
+}
+
 } /* namespace pdb::selftests */
 
 #endif /* GDB_SELF_TEST */
@@ -4703,5 +4790,7 @@ and source path conversion."),
 			      pdb::selftests::test_short_symbols);
   ::selftests::register_test ("pdb-bad-tpi",
 			      pdb::selftests::test_bad_tpi);
+  ::selftests::register_test ("pdb-data-owner",
+			      pdb::selftests::test_data_owner);
 #endif
 }

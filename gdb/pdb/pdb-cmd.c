@@ -583,8 +583,47 @@ pdb_dump_gsi_hdr (const struct pdb_gsi_hdr &gsi)
 	      gsi.sig, gsi.ver, gsi.hr.size (), gsi.bucket.size ());
 }
 
-/* Dump PSGSI (public symbol) hash records: reads the PSGSI stream and
-   resolves each hash record into the SymRecordStream.  */
+/* Print the GSI (global symbol index) stream: its header and the records
+   its hash records name, each resolved to its record in the symbol
+   record stream.  */
+
+static void
+pdb_dump_gsi_stream (struct pdb_per_objfile *pdb)
+{
+  uint16_t stream_idx = pdb->gsi_stream;
+
+  if (stream_idx == 0 || stream_idx == 0xFFFF)
+    {
+      pdb_warning ("No GSI stream available");
+      return;
+    }
+
+  auto data_buf = pdb->read_stream (stream_idx);
+  if (data_buf.empty ())
+    {
+      pdb_warning ("Failed to read GSI stream %u", stream_idx);
+      return;
+    }
+
+  gdb_byte *data = data_buf.data ();
+
+  uint32_t stream_size = data_buf.size ();
+  auto gsi = pdb_parse_gsi_hash_header (data, stream_size);
+  if (!gsi)
+    {
+      pdb_warning ("GSI stream too small or corrupt (%u bytes)", stream_size);
+      return;
+    }
+
+  gdb_printf ("  GSI stream %u:\n", stream_idx);
+  pdb_dump_gsi_hdr (*gsi);
+
+  pdb_dump_gsi_hash_records (pdb, gsi->hr);
+}
+
+/* Print the PSGSI (public symbol index) stream: its header, the records its
+   hash records name, and the records of its address map.  Each entry is
+   resolved to its record in the symbol record stream.  */
 
 static void
 pdb_dump_psgsi_stream (struct pdb_per_objfile *pdb)
@@ -695,24 +734,9 @@ pdb_info_symbols_command (const char *args, int from_tty)
   uint32_t mod_start;
   uint32_t mod_end;
 
-  prepare_info_command (args, &pdb, &mod_start, &mod_end, { "stream" });
+  prepare_info_command (args, &pdb, &mod_start, &mod_end);
 
-  gdb_printf ("PDB '%s'\n", !pdb->pdb_file_path.empty ()
-			      ? pdb->pdb_file_path.c_str ()
-			      : "<unknown>");
-
-  /* stream= prints a stream that holds no module's records instead.  */
-  if (std::string stream_str; get_info_arg (args, "stream", &stream_str))
-    {
-      if (stream_str == "sym")
-	pdb_parse_sym_record_stream (pdb);
-      else if (stream_str == "psi")
-	pdb_dump_psgsi_stream (pdb);
-      else
-	error (_("Unknown stream '%s'; use sym or psi."),
-	       stream_str.c_str ());
-      return;
-    }
+  pdb_print_pdb_path (pdb);
 
   for (auto i = mod_start; i < mod_end; i++)
     {
@@ -745,6 +769,19 @@ pdb_info_sym_records_command (const char *args, int from_tty)
   pdb_print_pdb_path (pdb);
 
   pdb_parse_sym_record_stream (pdb);
+}
+
+/* 'maint info pdb-gsi' command: dump GSI (global symbol index) stream.  */
+
+static void
+pdb_info_gsi_command (const char *args, int from_tty)
+{
+  validate_args (args, { "path" });
+  pdb_per_objfile *pdb = pdb_select_pdb (args);
+
+  pdb_print_pdb_path (pdb);
+
+  pdb_dump_gsi_stream (pdb);
 }
 
 /* 'maint info pdb-psi' command: dump PSGSI (public symbol index) stream.  */
@@ -1816,17 +1853,21 @@ If modi is omitted, dumps all modules."),
   add_cmd ("pdb-symbols", class_maintenance, pdb_info_symbols_command,
 	   _("Print the CodeView symbol records of PDB module streams.\n\
 Usage: maintenance info pdb-symbols [path=<pdb-path>] [modi=N]\n\
-       [stream=sym|psi]\n\
 If path is omitted, uses the default (main program) PDB.\n\
-If modi is omitted, prints all modules.\n\
-stream=sym prints the global symbol record stream instead, and\n\
-stream=psi the public symbol index."),
+If modi is omitted, prints all modules."),
 	   &maintenanceinfolist);
 
   add_cmd ("pdb-sym-records", class_maintenance,
 	   pdb_info_sym_records_command,
 	   _("Print the CodeView records of the global symbol record stream.\n\
 Usage: maintenance info pdb-sym-records [path=<pdb-path>]\n\
+If path is omitted, uses the default (main program) PDB."),
+	   &maintenanceinfolist);
+
+  add_cmd ("pdb-gsi", class_maintenance, pdb_info_gsi_command,
+	   _("Print the GSI (global symbol index) stream.\n\
+It prints the stream's hash records, with the records they name.\n\
+Usage: maintenance info pdb-gsi [path=<pdb-path>]\n\
 If path is omitted, uses the default (main program) PDB."),
 	   &maintenanceinfolist);
 
