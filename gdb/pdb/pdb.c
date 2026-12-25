@@ -1536,6 +1536,11 @@ pdb_apply_symbol_lines (const pdb_symbol_lines &sym_lines,
     }
 }
 
+static const char *pdb_module_source_file (pdb_per_objfile *pdb,
+					   pdb_module_info *mod);
+static const char *pdb_module_comp_dir (pdb_per_objfile *pdb,
+					pdb_module_info *mod);
+
 /* Build MODULE's compunit, for pdb_build_module.  Throws via pdb_error on
    malformed module data.  */
 
@@ -1584,18 +1589,60 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
 	high_pc = low_pc + 1;
     }
 
-  /* The compunit is named after the module.  */
+  /* Name the compunit after the source file the module was compiled
+     from, which its S_BUILDINFO record names, and not after the module,
+     whose name is the object file's path.  GDB takes the compunit's name
+     as its main source file, so with the module name the compunit would
+     get a file table named after the object file, which a command such
+     as "list ." could list.  DWARF names a CU after its source file
+     (DW_AT_name) the same way.  A module without S_BUILDINFO keeps the
+     module name.
+
+     Use the line table's spelling of the source file when the module's
+     DBI file list has a file with the same base name, so that the file's
+     line-table rows go to the main subfile and not to a second subfile
+     for the same file.  S_BUILDINFO can spell the file differently.  A
+     file whose whole path matches is preferred, as two files of a module
+     can share a base name.  */
   std::string cu_name = module->module_name;
+  if (const char *src = pdb_module_source_file (pdb, module))
+    {
+      cu_name = src;
+      const char *same_base = nullptr;
+      for (uint16_t i = 0; module->files != nullptr && i < module->num_files;
+	   i++)
+	if (module->files[i] != nullptr
+	    && FILENAME_CMP (lbasename (module->files[i]),
+			     lbasename (src)) == 0)
+	  {
+	    std::string converted = pdb_convert_path (module->files[i]);
+	    if (FILENAME_CMP (converted.c_str (), src) == 0)
+	      {
+		same_base = nullptr;
+		cu_name = std::move (converted);
+		break;
+	      }
+	    if (same_base == nullptr)
+	      same_base = module->files[i];
+	  }
+      if (same_base != nullptr)
+	cu_name = pdb_convert_path (same_base);
+    }
 
   enum language lang = pdb_module_language (pdb, module);
 
   /* Start the compunit at 0, because its start is known only once the
      procedures are read.  Address 0 keeps its global and static blocks
      ahead of the procedure blocks in the blockvector.  */
+  const char *comp_dir = pdb_module_comp_dir (pdb, module);
   buildsym_compunit cu (pdb->objfile, cu_name.c_str (),
-			"",
+			comp_dir != nullptr ? comp_dir : "",
 			lang, 0);
   cu.record_debugformat ("CodeView");
+
+  const char *producer = pdb_module_producer (pdb, module);
+  if (producer != nullptr)
+    cu.record_producer (producer);
 
   /* Record line tables (only if C13 data exists).  */
   pdb_symbol_lines sym_lines;
@@ -1678,6 +1725,13 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
   subfile *main_subfile = cu.get_current_subfile ();
   main_subfile->language = main_lang;
 
+  std::string src_name;
+  if (const char *src = pdb_module_source_file (pdb, module))
+    {
+      cu.start_subfile (src, src);
+      src_name = cu.get_current_subfile ()->name;
+    }
+
   /* Register function ranges on the static block so the CU-level scope
      covers all functions even when they are scattered at non-contiguous
      addresses.  */
@@ -1698,6 +1752,32 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
       blockvector *bv = module->cu->blockvector ();
       bv->global_block ()->set_start (low_pc);
       bv->static_block ()->set_start (low_pc);
+    }
+
+  /* Make the module's source file the compunit's primary file table.
+     GDB shows a compunit's blocks under its primary file table; for
+     example, "maint print symbols -pc" prints them only there.  The
+     source file's subfile was started under its S_BUILDINFO name.  When
+     the line table spells the file differently, the compunit has a
+     second file table with the same base name that holds the file's
+     line rows, and that one is made primary instead.  Buildsym can have
+     merged the source file's subfile into the main one; it then has no
+     file table of its own.  */
+  if (module->cu != nullptr && !src_name.empty ())
+    {
+      symtab *primary = main_subfile->symtab;
+      for (symtab *s : module->cu->filetabs ())
+	if (s->filename () == src_name)
+	  primary = s;
+      const char *base = lbasename (primary->filename ());
+      for (symtab *s : module->cu->filetabs ())
+	if (s != primary && s->linetable () != nullptr
+	    && FILENAME_CMP (lbasename (s->filename ()), base) == 0)
+	  {
+	    primary = s;
+	    break;
+	  }
+      module->cu->set_primary_filetab (primary);
     }
 
   /* Set the primary source file's language to the module's, from its
@@ -2036,6 +2116,11 @@ pdb_read_pdb_file (objfile *objfile, const pdb_rsds_info &rsds)
      it.  */
   if (!readnever)
     pdb_read_tpi_or_none (pdb);
+  /* Read the IPI (id) stream.  The IPI is optional.  It gives the
+     function ids of S_GPROC32_ID records and each module's build
+     information.  */
+  if (!readnever)
+    pdb_read_ipi_stream (pdb);
 
   /* Read section addresses from BFD to map a section and offset to a
      PC.  */
@@ -2238,6 +2323,90 @@ pdb_read_module_files (pdb_per_objfile *pdb, pdb_module_info *module)
       else
 	module->files[i] = nullptr;
     }
+}
+
+/* Read MODULE's S_BUILDINFO record into its source_file and comp_dir,
+   once.  */
+
+static void
+pdb_module_read_build_info (pdb_per_objfile *pdb, pdb_module_info *module)
+{
+  if (module->source_file_read)
+    return;
+  module->source_file_read = true;
+
+  gdb::byte_vector scratch;
+  std::optional<pdb_module_record> build_info
+    = pdb_module_find_record (pdb, module, [] (uint16_t kind)
+	{
+	  return kind == S_BUILDINFO;
+	}, scratch);
+  if (!build_info.has_value () || build_info->data_size < 4)
+    return;
+
+  uint32_t item = read_u32 (build_info->data);
+  const pdb_tpi_type *info = pdb_tpi_get_type (&pdb->ipi, item);
+  if (info == nullptr || info->leaf != LF_BUILDINFO || info->data_len < 2)
+    return;
+
+  uint16_t count = read_u16 (info->data);
+  auto arg = [&] (uint32_t i) -> const char *
+    {
+      if (i >= count || 2 + 4 * (i + 1) > info->data_len)
+	return nullptr;
+      const pdb_tpi_type *s
+	= pdb_tpi_get_type (&pdb->ipi, read_u32 (info->data + 2 + 4 * i));
+      if (s == nullptr || s->leaf != LF_STRING_ID || s->data_len < 5)
+	return nullptr;
+      /* A path is short enough that the compiler never splits it.  */
+      return pdb_extract_string (s->data + 4, s->data + s->data_len);
+    };
+
+  const char *source = arg (LF_BUILDINFO_SOURCE);
+  if (source == nullptr || *source == '\0')
+    return;
+
+  std::string path = source;
+  const char *cwd = arg (LF_BUILDINFO_CWD);
+  if (cwd != nullptr && *cwd != '\0')
+    module->comp_dir = obstack_strdup (&pdb->objfile->objfile_obstack,
+				       pdb_convert_path (cwd));
+  /* The record's paths are Windows paths on any host.  */
+  if (!IS_DOS_ABSOLUTE_PATH (source) && cwd != nullptr && *cwd != '\0')
+    {
+      path = cwd;
+      if (!IS_DOS_DIR_SEPARATOR (path.back ()))
+	path += '\\';
+      path += source;
+    }
+
+  module->source_file = obstack_strdup (&pdb->objfile->objfile_obstack,
+					pdb_convert_path (path.c_str ()));
+}
+
+/* Return the source file MOD was compiled from, as its S_BUILDINFO
+   record names it, or nullptr when the module has none.  A relative
+   source name is joined to the working directory the record gives, and
+   both are converted like other file names.  The line table can omit
+   this file when it holds no code, as with a file that only #includes
+   another, so the name comes from S_BUILDINFO, as DWARF takes
+   DW_AT_name.  Only the first call reads the record.  */
+
+static const char *
+pdb_module_source_file (pdb_per_objfile *pdb, pdb_module_info *module)
+{
+  pdb_module_read_build_info (pdb, module);
+  return module->source_file;
+}
+
+/* Return the working directory MOD's S_BUILDINFO record gives, converted
+   like other file names, or nullptr when the record gives none.  */
+
+static const char *
+pdb_module_comp_dir (pdb_per_objfile *pdb, pdb_module_info *module)
+{
+  pdb_module_read_build_info (pdb, module);
+  return module->comp_dir;
 }
 
 /* See pdb-internal.h.  */
@@ -3541,11 +3710,14 @@ test_read_modules (std::vector<pdb_module_info> modules,
 		   const std::vector<gdb::byte_vector> &streams,
 		   const test_tpi &tpi,
 		   gdb::function_view<void (pdb_per_objfile *pdb)> setup,
-		   gdb::function_view<void (pdb_per_objfile *pdb)> check)
+		   gdb::function_view<void (pdb_per_objfile *pdb)> check,
+		   const test_tpi *ipi)
 {
   test_pdb file;
   file.streams.resize (5);
   file.streams[PDB_STREAM_TPI] = tpi.stream ();
+  if (ipi != nullptr)
+    file.streams[PDB_STREAM_IPI] = ipi->stream ();
   for (size_t i = 0; i < streams.size (); i++)
     {
       modules[i].stream_number = file.streams.size ();
@@ -3559,6 +3731,8 @@ test_read_modules (std::vector<pdb_module_info> modules,
   r.pdb->string_table = (const gdb_byte *) test_names;
   r.pdb->string_table_size = sizeof test_names;
   pdb_read_tpi_stream (r.pdb);
+  if (ipi != nullptr)
+    pdb_read_ipi_stream (r.pdb);
   r.pdb->modules = std::move (modules);
   if (setup != nullptr)
     setup (r.pdb);
@@ -3930,6 +4104,298 @@ function_named (objfile *objfile, const char *name)
   return nullptr;
 }
 
+/* Append to M an S_GPROC32_ID named NAME for the 0x10 bytes at 1:OFFSET,
+   whose type field holds the IPI id ID, and its S_END.  */
+
+static void
+procedure_by_id (test_module &m, const char *name, uint32_t offset,
+		 uint32_t id)
+{
+  gdb::byte_vector body;
+  for (uint32_t v : { 0u, 0u, 0u, 0x10u, 0u, 0x10u, id, offset })
+    put_u32 (body, body.size (), v);
+  body.push_back (1);
+  body.push_back (0);
+  body.push_back (0);
+  body.insert (body.end (), name, name + strlen (name) + 1);
+  m.symbol (S_GPROC32_ID, body);
+  m.symbol (S_END, {});
+}
+
+/* Return the IPI record body of an LF_STRING_ID holding TEXT.  */
+
+static gdb::byte_vector
+string_id_body (const char *text)
+{
+  gdb::byte_vector body (4, 0);
+  body.insert (body.end (), text, text + strlen (text) + 1);
+  return body;
+}
+
+/* Test the types of procedures recorded by id (S_GPROC32_ID).  Build an
+   IPI with an LF_FUNC_ID whose signature is int (int), and an LF_FUNC_ID
+   cut short before its name.  Check that a procedure whose id names the
+   first gets that signature, and that a procedure whose id names the
+   cut-short record or no record at all gets a function type without a
+   signature, not the TPI record with the same index.  */
+
+static void
+test_ipi_func_id ()
+{
+  test_tpi tpi;
+  uint32_t sig = tpi.procedure (0x74, tpi.arglist ({ 0x74 }), 1);
+  /* The TPI record at the index of the IPI id that has no record.  */
+  tpi.procedure (0x74, tpi.arglist ({ 0x74, 0x74 }), 2);
+
+  test_tpi ipi;
+  gdb::byte_vector func_id;
+  put_u32 (func_id, LF_FUNC_ID_TYPE_OFFS - 4, 0);
+  put_u32 (func_id, LF_FUNC_ID_TYPE_OFFS, sig);
+  func_id.insert (func_id.end (), { 'f', 0 });
+  uint32_t id = ipi.add (LF_FUNC_ID, func_id);
+  uint32_t cut = ipi.add (LF_FUNC_ID, gdb::byte_vector (4, 0));
+
+  test_module m;
+  procedure_by_id (m, "withid", 0x00, id);
+  procedure_by_id (m, "cutid", 0x10, cut);
+  procedure_by_id (m, "noid", 0x20, 0x1003);
+
+  std::vector<pdb_module_info> modules (1);
+  modules[0].module_name = (char *) "a.obj";
+  modules[0].sc_section = 1;
+  modules[0].sc_size = 0x30;
+  std::vector<gdb::byte_vector> streams { m.stream (&modules[0]) };
+
+  test_read_modules (modules, streams, tpi, nullptr,
+		     [] (pdb_per_objfile *pdb)
+    {
+      symbol *with = function_named (pdb->objfile, "withid(int)");
+      SELF_CHECK (with != nullptr
+		  && with->type ()->code () == TYPE_CODE_FUNC
+		  && with->type ()->num_fields () == 1);
+
+      for (const char *name : { "cutid", "noid" })
+	{
+	  symbol *sym = function_named (pdb->objfile, name);
+	  if (sym == nullptr)
+	    sym = function_named (pdb->objfile,
+				  (std::string (name) + "()").c_str ());
+	  SELF_CHECK (sym != nullptr
+		      && sym->type ()->code () == TYPE_CODE_FUNC
+		      && sym->type ()->num_fields () == 0);
+	}
+    }, &ipi);
+}
+
+/* Test that a malformed IPI costs only the IPI.  Build an IPI whose
+   header is valid but whose first record runs past the records.  Check
+   that pdb_read_ipi_stream reports failure and leaves no IPI record, so
+   that every id lookup fails.  */
+
+static void
+test_ipi_records ()
+{
+  test_tpi ipi;
+  gdb::byte_vector func_id (8, 0);
+  func_id.insert (func_id.end (), { 'f', 0 });
+  ipi.add (LF_FUNC_ID, func_id);
+  gdb::byte_vector stream = ipi.stream ();
+  /* The first record's length, right after the 56-byte header.  */
+  stream[56] = 0xff;
+  stream[57] = 0x7f;
+
+  test_pdb file;
+  file.streams.resize (5);
+  file.streams[PDB_STREAM_IPI] = stream;
+  file.build ();
+  test_module_reader r (file, 1);
+  if (r.pdb == nullptr)
+    return;
+
+  SELF_CHECK (!pdb_read_ipi_stream (r.pdb));
+  SELF_CHECK (r.pdb->ipi.types == nullptr
+	      && r.pdb->ipi.type_idx_end == r.pdb->ipi.type_idx_begin);
+}
+
+/* Test the names and directories of compunits from S_BUILDINFO.  Build
+   three modules of one procedure each.  The first has an S_BUILDINFO
+   naming the source a.cpp in the directory C:\work, and its line table
+   and DBI file list spell the file a.cpp.  The second has no
+   S_BUILDINFO.  The third has an LF_BUILDINFO with too few arguments.
+   Check that the first compunit is named a.cpp, the DBI spelling, has
+   the directory C:/work, and makes the file table with the line rows
+   primary.  Check that the other two keep their module names.  Build a
+   fourth module like the first whose DBI file list has C:\other\a.cpp
+   before C:\work\a.cpp, and check that its file tables name the second,
+   whose whole path matches, and not the first.  Build a fifth module
+   whose working directory C:\ ends in a separator, and check that its
+   source file is C:/r.cpp.  */
+
+static void
+test_build_info ()
+{
+  test_tpi ipi;
+  uint32_t cwd = ipi.add (LF_STRING_ID, string_id_body ("C:\\work"));
+  uint32_t tool = ipi.add (LF_STRING_ID, string_id_body ("clang-cl"));
+  uint32_t src = ipi.add (LF_STRING_ID, string_id_body ("a.cpp"));
+  gdb::byte_vector args;
+  args.push_back (3);
+  args.push_back (0);
+  for (uint32_t arg : { cwd, tool, src })
+    put_u32 (args, args.size (), arg);
+  uint32_t info = ipi.add (LF_BUILDINFO, args);
+  gdb::byte_vector short_args { 1, 0 };
+  put_u32 (short_args, 2, cwd);
+  uint32_t short_info = ipi.add (LF_BUILDINFO, short_args);
+  /* A working directory that ends in a separator, a drive's root.  */
+  uint32_t root = ipi.add (LF_STRING_ID, string_id_body ("C:\\"));
+  uint32_t root_src = ipi.add (LF_STRING_ID, string_id_body ("r.cpp"));
+  gdb::byte_vector root_args { 3, 0 };
+  for (uint32_t arg : { root, tool, root_src })
+    put_u32 (root_args, root_args.size (), arg);
+  uint32_t root_info = ipi.add (LF_BUILDINFO, root_args);
+
+  auto module = [] (uint32_t build_info, uint32_t offset)
+    {
+      test_module m;
+      if (build_info != 0)
+	{
+	  gdb::byte_vector body;
+	  put_u32 (body, 0, build_info);
+	  m.symbol (S_BUILDINFO, body);
+	}
+      m.procedure ("f", 1, offset, 0x10);
+      uint32_t file = m.file (1);
+      m.lines (1, offset, 0x10, file, { { 0, 10 } });
+      return m;
+    };
+  test_module a = module (info, 0x00);
+  test_module b = module (0, 0x10);
+  test_module c = module (short_info, 0x20);
+  test_module d = module (info, 0x30);
+  test_module e = module (root_info, 0x40);
+
+  static const char *a_files[] = { "a.cpp" };
+  static const char *d_files[] = { "C:\\other\\a.cpp", "C:\\work\\a.cpp" };
+  std::vector<pdb_module_info> modules (5);
+  const char *names[] = { "a.obj", "b.obj", "c.obj", "d.obj", "e.obj" };
+  for (int k = 0; k < 5; k++)
+    {
+      modules[k].module_name = (char *) names[k];
+      modules[k].sc_section = 1;
+      modules[k].sc_offset = 0x10 * k;
+      modules[k].sc_size = 0x10;
+    }
+  modules[0].files = a_files;
+  modules[0].num_files = 1;
+  modules[3].files = d_files;
+  modules[3].num_files = 2;
+  std::vector<gdb::byte_vector> streams
+    { a.stream (&modules[0]), b.stream (&modules[1]),
+      c.stream (&modules[2]), d.stream (&modules[3]),
+      e.stream (&modules[4]) };
+
+  test_read_modules (modules, streams, test_tpi (), nullptr,
+		     [] (pdb_per_objfile *pdb)
+    {
+      compunit_symtab *cu = pdb->modules[0].cu;
+      SELF_CHECK (cu != nullptr && cu->dirname () != nullptr
+		  && strcmp (cu->dirname (), "C:/work") == 0);
+      SELF_CHECK (cu != nullptr
+		  && strcmp (cu->primary_filetab ()->filename (), "a.cpp") == 0
+		  && cu->primary_filetab ()->linetable () != nullptr);
+
+      for (int k : { 1, 2 })
+	{
+	  compunit_symtab *other = pdb->modules[k].cu;
+	  SELF_CHECK (other != nullptr
+		      && (other->dirname () == nullptr
+			  || *other->dirname () == '\0'));
+	  SELF_CHECK (pdb_module_source_file (pdb, &pdb->modules[k])
+		      == nullptr);
+	}
+
+      compunit_symtab *same_base = pdb->modules[3].cu;
+      bool matched = false, other = false;
+      if (same_base != nullptr)
+	for (symtab *s : same_base->filetabs ())
+	  {
+	    matched |= strcmp (s->filename (), "C:/work/a.cpp") == 0;
+	    other |= strcmp (s->filename (), "C:/other/a.cpp") == 0;
+	  }
+      SELF_CHECK (matched && !other);
+
+      const char *root_file = pdb_module_source_file (pdb, &pdb->modules[4]);
+      SELF_CHECK (root_file != nullptr && strcmp (root_file, "C:/r.cpp") == 0);
+    }, &ipi);
+}
+
+/* Test the compiler version string of a module.  Build modules whose
+   S_COMPILE3 and S_COMPILE2 records give a version, one whose S_COMPILE3
+   is cut short before its version, and one whose version is empty.
+   Check that the first two give their versions and the last two give
+   none.  */
+
+static void
+test_module_producer ()
+{
+  /* The body of an S_COMPILE3 (or, with COMPILE2, an S_COMPILE2) record:
+     the flags, the machine, the version words, and VERSION.  */
+  auto compile = [] (bool compile3, const char *version)
+    {
+      gdb::byte_vector body;
+      put_u32 (body, 0, 1);
+      body.push_back (0xd0);
+      body.push_back (0);
+      body.resize (compile3 ? PDB_SYMBOL_COMPILE3_VERSTR_OFFS
+			    : PDB_SYMBOL_COMPILE2_VERSTR_OFFS, 0);
+      if (version != nullptr)
+	body.insert (body.end (), version, version + strlen (version) + 1);
+      return body;
+    };
+
+  struct producer_case
+  {
+    bool compile3;
+    const char *version;
+    const char *expected;
+  };
+  const producer_case cases[] = {
+    { true, "clang 18", "clang 18" },
+    { false, "cl 19", "cl 19" },
+    { true, nullptr, nullptr },
+    { true, "", nullptr },
+  };
+
+  std::vector<pdb_module_info> modules (ARRAY_SIZE (cases));
+  std::vector<gdb::byte_vector> streams;
+  for (size_t k = 0; k < ARRAY_SIZE (cases); k++)
+    {
+      test_module m;
+      gdb::byte_vector body = compile (cases[k].compile3, cases[k].version);
+      if (cases[k].version == nullptr)
+	body.resize (10);
+      m.symbol (cases[k].compile3 ? S_COMPILE3 : S_COMPILE2, body);
+      modules[k].module_name = (char *) "m.obj";
+      streams.push_back (m.stream (&modules[k]));
+    }
+
+  test_read_modules (modules, streams, test_tpi (), nullptr,
+		     [&] (pdb_per_objfile *pdb)
+    {
+      for (size_t k = 0; k < ARRAY_SIZE (cases); k++)
+	{
+	  const char *producer
+	    = pdb_module_producer (pdb, &pdb->modules[k]);
+	  if (cases[k].expected == nullptr)
+	    SELF_CHECK (producer == nullptr);
+	  else
+	    SELF_CHECK (producer != nullptr
+			&& strcmp (producer, cases[k].expected) == 0);
+	}
+    });
+}
+
 /* Test that a procedure whose code runs past the end of its section is
    not read, so that it does not claim the addresses of other code.  Build
    one procedure longer than the section, one that starts inside it and
@@ -4145,6 +4611,14 @@ and source path conversion."),
 			      pdb::selftests::test_module_outside_section);
   ::selftests::register_test ("pdb-procedure-range",
 			      pdb::selftests::test_procedure_range);
+  ::selftests::register_test ("pdb-ipi-func-id",
+			      pdb::selftests::test_ipi_func_id);
+  ::selftests::register_test ("pdb-ipi-records",
+			      pdb::selftests::test_ipi_records);
+  ::selftests::register_test ("pdb-build-info",
+			      pdb::selftests::test_build_info);
+  ::selftests::register_test ("pdb-module-producer",
+			      pdb::selftests::test_module_producer);
   ::selftests::register_test ("pdb-folded-publics",
 			      pdb::selftests::test_folded_publics);
   ::selftests::register_test ("pdb-no-return",

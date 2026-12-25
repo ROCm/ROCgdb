@@ -161,12 +161,9 @@ inline constexpr uint32_t CV_PUBSYMFLAGS_FUNCTION = 0x02;
        char     name[]    */
 inline constexpr auto PDB_SYMBOL_THUNK_NAME_OFFS = 21;
 
-/* Decode the symbol record header at REC, where END is one past the
-   buffer.  Return std::nullopt if fewer than PDB_RECORD_HDR_SIZE bytes
-   are left, if LEN is too small to hold the record kind, or if the full
-   record extends past END.  */
+/* See pdb-internal.h.  */
 
-static std::optional<pdb_sym_record_hdr>
+std::optional<pdb_sym_record_hdr>
 pdb_parse_sym_record_hdr (const gdb_byte *rec, const gdb_byte *end)
 {
   if (end - rec < PDB_RECORD_HDR_SIZE)
@@ -317,9 +314,16 @@ struct pdb_func_sym final : pdb_sym
     set_type (PDB_SYMBOL_FUNC_TYPE_OFFS);
     set_name (PDB_SYMBOL_FUNC_NAME_OFFS);
 
-    /* The type of an _ID record is an IPI id, not a TPI index.  */
+    /* The type of an _ID record is an IPI id, which names the signature.
+       Without that id's record the procedure has no type.  */
     if (rectype == S_GPROC32_ID || rectype == S_LPROC32_ID)
-      type_index = 0;
+      {
+	uint32_t sig_ti;
+	if (pdb_ipi_lookup_func_id (pdb, type_index, &sig_ti))
+	  type_index = sig_ti;
+	else
+	  type_index = 0;
+      }
 
     code_sz = read_u32 (rec_data + PDB_SYMBOL_FUNC_CODE_SIZE_OFFS);
     sect_offs = read_u32 (rec_data + PDB_SYMBOL_FUNC_SECTION_OFFS_OFFS);
@@ -604,13 +608,34 @@ pdb_module_language (pdb_per_objfile *pdb, pdb_module_info *mod_info)
     return mod_info->language;
 
   mod_info->language = language_cplus_;
+  gdb::byte_vector scratch;
+  std::optional<pdb_module_record> compile
+    = pdb_module_find_record (pdb, mod_info, [] (uint16_t kind)
+	{
+	  return kind == S_COMPILE2 || kind == S_COMPILE3;
+	}, scratch);
+  if (compile.has_value ()
+      && compile->data_size > PDB_SYMBOL_COMPILE_FLAGS_OFFS)
+    mod_info->language
+      = pdb_cv_lang_to_language (read_u8 (compile->data
+					  + PDB_SYMBOL_COMPILE_FLAGS_OFFS));
+
+  return mod_info->language;
+}
+
+/* See pdb-internal.h.  */
+
+std::optional<pdb_module_record>
+pdb_module_find_record (pdb_per_objfile *pdb, pdb_module_info *mod_info,
+			gdb::function_view<bool (uint16_t)> wanted,
+			gdb::byte_vector &scratch)
+{
   uint16_t stream = mod_info->stream_number;
   uint32_t syms_end = mod_info->sym_byte_size;
   if (stream == MODI_NO_STREAM || stream >= pdb->streams.size ()
       || syms_end > pdb->streams[stream].size)
-    return mod_info->language;
+    return std::nullopt;
 
-  gdb::byte_vector scratch;
   uint32_t off = PDB_MODULE_SYMBOLS_OFFS;
   while (off + PDB_RECORD_HDR_SIZE <= syms_end)
     {
@@ -618,26 +643,50 @@ pdb_module_language (pdb_per_objfile *pdb, pdb_module_info *mod_info)
 	= pdb_stream_bytes (pdb, stream, off, PDB_RECORD_HDR_SIZE, scratch);
       size_t rec_size = read_u16 (rec) + sizeof (uint16_t);
       if (rec_size > syms_end - off)
-	break;
+	return std::nullopt;
 
       rec = pdb_stream_bytes (pdb, stream, off, rec_size, scratch);
-      auto hdr = pdb_parse_sym_record_hdr (rec, rec + rec_size);
-      if (!hdr)
-	break;
+      std::optional<pdb_sym_record_hdr> hdr
+	= pdb_parse_sym_record_hdr (rec, rec + rec_size);
+      if (!hdr.has_value ())
+	return std::nullopt;
 
-      if ((hdr->type == S_COMPILE2 || hdr->type == S_COMPILE3)
-	  && rec_size - PDB_RECORD_DATA_OFFS > PDB_SYMBOL_COMPILE_FLAGS_OFFS)
-	{
-	  uint8_t cv_lang = read_u8 (rec + PDB_RECORD_DATA_OFFS
-				     + PDB_SYMBOL_COMPILE_FLAGS_OFFS);
-	  mod_info->language = pdb_cv_lang_to_language (cv_lang);
-	  break;
-	}
+      if (wanted (hdr->type))
+	return pdb_module_record { hdr->type, rec + PDB_RECORD_DATA_OFFS,
+				   rec_size - PDB_RECORD_DATA_OFFS };
 
       off += rec_size;
     }
 
-  return mod_info->language;
+  return std::nullopt;
+}
+
+/* See pdb-internal.h.  */
+
+const char *
+pdb_module_producer (pdb_per_objfile *pdb, pdb_module_info *mod_info)
+{
+  gdb::byte_vector scratch;
+  std::optional<pdb_module_record> compile
+    = pdb_module_find_record (pdb, mod_info, [] (uint16_t kind)
+	{
+	  return kind == S_COMPILE2 || kind == S_COMPILE3;
+	}, scratch);
+  if (!compile.has_value ())
+    return nullptr;
+
+  size_t offs = (compile->kind == S_COMPILE3
+		 ? PDB_SYMBOL_COMPILE3_VERSTR_OFFS
+		 : PDB_SYMBOL_COMPILE2_VERSTR_OFFS);
+  if (offs >= compile->data_size)
+    return nullptr;
+
+  const char *ver = pdb_extract_string (compile->data + offs,
+					compile->data + compile->data_size);
+  if (ver == nullptr || *ver == '\0')
+    return nullptr;
+
+  return obstack_strdup (&pdb->objfile->objfile_obstack, ver);
 }
 
 /* See pdb-internal.h.  */
