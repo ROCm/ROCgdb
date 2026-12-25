@@ -57,6 +57,9 @@ struct pdb_scope_frame
   /* Start address handed to buildsym push_context for a procedure, inline
      site or block; 0 for a scope that makes no block.  */
   CORE_ADDR start = 0;
+  /* Names of this scope's S_LOCAL variables, which legacy S_REGREL32 and
+     S_REGISTER records may repeat.  */
+  std::unordered_set<std::string_view> local_names;
 };
 
 /* Scopes opened and not yet closed while walking a module's symbols,
@@ -1865,6 +1868,7 @@ inline constexpr auto CV_PROP_FWDREF = 0x0080;
        uint32_t arglist     type index of argument list  */
 inline constexpr auto LF_PROC_RVTYPE_OFFS = 0;
 inline constexpr auto LF_PROC_CALLTYPE_OFFS = 4;
+inline constexpr auto LF_PROC_PARMCOUNT_OFFS = 6;
 inline constexpr auto LF_PROC_ARGLIST_OFFS = 8;
 /* Minimum record data size.  */
 inline constexpr auto LF_PROC_SIZE = 12;
@@ -1881,6 +1885,7 @@ inline constexpr auto LF_PROC_SIZE = 12;
 inline constexpr auto LF_MFUNC_RVTYPE_OFFS = 0;
 inline constexpr auto LF_MFUNC_CLASSTYPE_OFFS = 4;
 inline constexpr auto LF_MFUNC_THISTYPE_OFFS = 8;
+inline constexpr auto LF_MFUNC_PARMCOUNT_OFFS = 14;
 inline constexpr auto LF_MFUNC_ARGLIST_OFFS = 16;
 /* Minimum record data size.  */
 inline constexpr auto LF_MFUNC_SIZE = 24;
@@ -2146,6 +2151,11 @@ type &pdb_tpi_resolve_type (pdb_per_objfile *pdb, uint32_t type_index);
    symbol to have a function type.  */
 type &pdb_tpi_resolve_function_type (pdb_per_objfile *pdb,
 				     uint32_t type_index);
+
+/* Return the raw LF_PROCEDURE/LF_MFUNCTION parameter count, adding one for
+   LF_MFUNCTION only if its 'this' TI is nonzero.  Return 0 for an absent,
+   truncated or non-function record; no parameter types are resolved.  */
+int pdb_tpi_get_func_param_count (pdb_per_objfile *pdb, uint32_t type_idx);
 
 /* Return NAME, the name of a function of type FUNCTION_TYPE, as GDB names
    it.  A C++ function's name gets its parameter list appended and is

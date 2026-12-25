@@ -150,7 +150,10 @@ not execution.
 
 ## 1.1 Compiled-fixture tests
 
-Every compiled test uses `pdb_prepare_for_testing` with the selected board.
+Every compiled test uses `pdb_prepare_for_testing` with the run's compiler,
+and the Microsoft cl legs `pdb_cl_prepare_for_testing`. The exception is
+`pdb-separate-debug`, which builds with `build_executable`, because it
+moves the DWARF to a separate file before GDB loads the program.
 
 | Test | Loads | Named source | Inferior | Covers |
 |---|---|---|---|---|
@@ -160,8 +163,8 @@ Every compiled test uses `pdb_prepare_for_testing` with the selected board.
 | [`pdb-readnever.exp`](pdb-readnever.exp) | built at test time | `pdb-test.cpp` | no | `symbol-file -readnever` still loads the PDB for its public symbols, so `main` is a minimal symbol, but reads no symbol table |
 | [`pdb-bss-tail.exp`](pdb-bss-tail.exp) | built at test time | `pdb-bss-tail.c` | no | A global in the uninitialized tail of `.data`, past the bytes `.data` has in the file, as lld links `.bss`, still gets the minimal symbol of its public |
 | [`pdb-i386.exp`](pdb-i386.exp) | built at test time (clang-cl i686, lld-link, no CRT) | `pdb-i386.c` | no | The PDB of an i386 image is refused with a warning; only x86-64 is read |
-| [`pdb-lines.exp`](pdb-lines.exp) | built at test time with `/Gy`, by the board and by Microsoft cl and link | `pdb-lines.c` | no | Line tables of functions that each have a section contribution of their own: a source line maps to its code and a function's address to its line, a line breakpoint and `list` |
-| [`pdb-prologue.exp`](pdb-prologue.exp) | built at test time | `pdb-prologue.c` | yes | A breakpoint on a one-line function lands where its parameters become readable, without `DbgStart` |
+| [`pdb-lines.exp`](pdb-lines.exp) | built at test time with `/Gy` (`-ffunction-sections` for clang), by clang and by Microsoft cl and link | `pdb-lines.c` | no | Line tables of functions that each have a section contribution of their own: a source line maps to its code and a function's address to its line, a line breakpoint and `list` |
+| [`pdb-prologue.exp`](pdb-prologue.exp) | built at test time | `pdb-prologue.c` | yes | A breakpoint on a one-line function lands where its parameters become readable, without `DbgStart`. Also built with cl, linked with lld-link and with link: the prologue ends at `DbgStart` |
 | [`pdb-info-cmd.exp`](pdb-info-cmd.exp) | built at test time | `pdb-test.cpp` | no | `maint info pdb-gsi`: header, hash records and selected linker-produced symbols, captured from the test's GDB session |
 | [`pdb-restrict.exp`](pdb-restrict.exp) | built at test time | `pdb-restrict.c` | no | `restrict` and `const restrict` pointers, an unqualified pointer and a restrict parameter |
 | [`pdb-noreturn.exp`](pdb-noreturn.exp) | built at test time | `pdb-noreturn.c` | yes | `CV_PFLAG_NEVER` makes `finish` ask before leaving a noreturn function but not one sharing its signature; near C calling convention |
@@ -195,9 +198,10 @@ not describe the stub's code.
 
 | Test | Fixture | Covers |
 |---|---|---|
-| [`pdb-yaml-symbols.exp`](pdb-yaml-symbols.exp) | `pdb-yaml-symbols` | Module symbol records the fixture carries (procs, `S_FRAMEPROC`, `S_REGREL32`, `S_REGISTER`, `S_LOCAL` with four defrange forms, `S_BLOCK32`, `S_LABEL32`, `S_THUNK32`, `S_CONSTANT`, `S_UDT`, `S_UNAMESPACE`, `S_PUB32`): what GDB builds from the ones the reader supports |
+| [`pdb-yaml-symbols.exp`](pdb-yaml-symbols.exp) | `pdb-yaml-symbols` | Module symbol records the fixture carries (procs, `S_FRAMEPROC`, `S_REGREL32`, `S_REGISTER`, `S_LOCAL` with four defrange forms, `S_BLOCK32`, `S_LABEL32`, `S_THUNK32`, `S_CONSTANT`, `S_UDT`, `S_UNAMESPACE`, `S_PUB32`): what GDB builds from the ones the reader supports; the label's value |
 | [`pdb-yaml-defrange.exp`](pdb-yaml-defrange.exp) | `pdb-yaml-defrange` | Defrange gaps in all three ranged forms, and locals described by several overlapping or disjoint ranges. Checked through `maint info pdb-locations` (the built location baton) and `info scope` |
 | [`pdb-yaml-scopes.exp`](pdb-yaml-scopes.exp) | `pdb-yaml-scopes` | The scope each local lands in: two sibling `S_BLOCK32` blocks, and an `S_INLINESITE` without code ranges, whose `S_INLINESITE_END` closes only its own scope. Checked through `info scope` |
+| [`pdb-yaml-skipscope.exp`](pdb-yaml-skipscope.exp) | `pdb-yaml-skipscope` | A procedure the reader skips still opens a scope, so its `S_END` does not close the procedure that encloses it |
 | [`pdb-yaml-dbgstart.exp`](pdb-yaml-dbgstart.exp) | `pdb-yaml-dbgstart` | A procedure whose `DbgStart` is set, as cl writes it, and with one line row: the line table gets a prologue-end row at `DbgStart`, where a breakpoint on the procedure lands |
 | [`pdb-yaml-prologue.exp`](pdb-yaml-prologue.exp) | `pdb-yaml-prologue` | Procedures with `DbgStart` 0, as clang-cl writes them, each with one line row: the prologue end comes from where every parameter's first `S_DEFRANGE_*` record starts. A parameter `S_LOCAL` without `S_DEFRANGE_*` records is skipped, a non-parameter local ends the parameters, registers from the entry flag the entry row, as does an empty frame without parameters; differing starts, no ranges, or a frame without parameters give no prologue-end row. Checked through `maint info line-table` and `break` |
 | [`pdb-yaml-staticrange.exp`](pdb-yaml-staticrange.exp) | `pdb-yaml-staticrange` | A file-static procedure that an `S_LPROCREF` names gets a minimal symbol only when its offset is inside its section |

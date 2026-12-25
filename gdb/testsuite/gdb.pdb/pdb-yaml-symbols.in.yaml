@@ -155,6 +155,15 @@ DbiStream:
               MayHaveNoName: 0
               Range: { OffsetStart: 32, ISectStart: 1, Range: 48 }
               Gaps: []
+          # The legacy records MSVC also writes for rrl and regl.
+          - Kind:            S_REGREL32
+            RegRelativeSym:
+              Offset: 16
+              Type: 116
+              Register: RSP
+              VarName: rrl
+          - Kind:            S_REGISTER
+            RegisterSym: { Type: 116, Seg: RAX, Name: regl }
           - Kind:            S_END
             ScopeEndSym: {}
           # S_GPROC32_ID idfunc().  Its type index names an IPI record, and

@@ -349,6 +349,8 @@ stops at a depth of 1000 with an unsupported type.
   at its address; constants, global typedefs and common data the linker
   allocates have no module and go into `<pdb-globals>`.
   `maintenance info pdb-gsi`.
+- Variables relative to a register (`S_REGREL32`) or held in one
+  (`S_REGISTER`), and labels (`S_LABEL32`).
 
 ## Memory Allocations
 

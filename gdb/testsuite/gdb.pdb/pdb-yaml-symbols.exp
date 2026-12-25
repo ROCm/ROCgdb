@@ -68,6 +68,39 @@ gdb_test "maintenance info pdb-symbols stream=sym" \
 gdb_test "ptype idfunc" "type = int \\(void\\)" \
     "an _ID procedure follows its id to the signature"
 
+# S_REGREL32 parameter and S_DEFRANGE_FRAMEPOINTER_REL local.
+gdb_test "info scope gfunc" \
+    [multi_line \
+	 "Scope for gfunc:" \
+	 "Symbol x is register \\\$rsp \\+ 8, length 4." \
+	 "Symbol loc is register \\\$rsp \\+ 4, length 4."] \
+    "S_REGREL32 parameter and framepointer-rel local"
+
+# S_REGISTER, optimized-out S_LOCAL, and the register-rel / full-scope /
+# register defrange forms.  The legacy S_REGREL32 and S_REGISTER that
+# repeat rrl and regl add no second symbol.
+gdb_test "info scope lfunc" \
+    [multi_line \
+	 "Scope for lfunc:" \
+	 "Symbol regvar is register \\\$rax, length 4." \
+	 "Symbol optl is optimized out." \
+	 "Symbol rrl is register \\\$rsp \\+ 16, length 4." \
+	 "Symbol fsl is register \\\$rsp \\+ 8, length 4." \
+	 "Symbol regl is register \\\$rax, length 4."] \
+    "S_REGISTER, optimized-out and all defrange forms"
+
+# A label is a value of an address type, as DWARF gives it.
+if {[allow_python_tests]} {
+    set cmd "python label = next(s for s in gdb.block_for_pc(0x140001008)"
+    append cmd " if s.name == 'mylabel')"
+    gdb_test_no_output $cmd \
+	"find the label symbol"
+    gdb_test "python print(hex(int(label.value())))" "0x140001008" \
+	"S_LABEL32 value is its address"
+    gdb_test "python print(label.type.objfile is not None)" "True" \
+	"S_LABEL32 type is owned by the objfile"
+}
+
 # S_LDATA32 and module S_GDATA32.
 gdb_test "whatis sdata" "type = int" "S_LDATA32 variable"
 gdb_test "whatis gdata" "type = int" \

@@ -213,6 +213,30 @@ pdb_tpi_type_is_fwdref (const pdb_tpi_context *tpi, uint32_t type_idx)
   return (pdb_tpi_tag_props (tpi, type_idx) & CV_PROP_FWDREF) != 0;
 }
 
+/* See pdb-internal.h.  */
+
+int
+pdb_tpi_get_func_param_count (pdb_per_objfile *pdb, uint32_t type_idx)
+{
+  const pdb_tpi_type *rec = pdb_tpi_get_type (&pdb->tpi, type_idx);
+  if (rec == nullptr)
+    return 0;
+
+  if (rec->leaf == LF_MFUNCTION && rec->data_len >= LF_MFUNC_SIZE)
+    {
+      /* A static method has no 'this', and its arglist has no slot for
+	 one either.  */
+      bool has_this = read_u32 (rec->data + LF_MFUNC_THISTYPE_OFFS) != 0;
+      return (read_u16 (rec->data + LF_MFUNC_PARMCOUNT_OFFS)
+	      + (has_this ? 1 : 0));
+    }
+
+  else if (rec->leaf == LF_PROCEDURE && rec->data_len >= LF_PROC_SIZE)
+    return read_u16 (rec->data + LF_PROC_PARMCOUNT_OFFS);
+
+  return 0;
+}
+
 /* TPI and IPI stream loading.  */
 
 /* TPI and IPI streams.
