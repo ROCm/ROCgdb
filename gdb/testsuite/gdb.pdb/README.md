@@ -167,6 +167,7 @@ Every compiled test uses `pdb_prepare_for_testing` with the selected board.
 
 Each test calls `pdb_prepare_yaml` to assemble its committed
 `pdb-yaml-<name>.in.yaml` into `pdb-yaml-stub.pdb` in its own output directory.
+The raw-symbol test generates the shared fixture sources it needs.
 The helper reuses `pdb_llvm_pdbutil` for tool discovery and applies
 the section-contribution patcher.
 Each test copies the companion PE built once per run from
@@ -176,10 +177,12 @@ not describe the stub's code.
 
 | Test | Fixture | Covers |
 |---|---|---|
+| [`pdb-yaml-symbols.exp`](pdb-yaml-symbols.exp) | `pdb-yaml-symbols` | Module symbol records the fixture carries (procs, `S_FRAMEPROC`, `S_REGREL32`, `S_REGISTER`, `S_LOCAL` with four defrange forms, `S_BLOCK32`, `S_LABEL32`, `S_THUNK32`, `S_CONSTANT`, `S_UDT`, `S_UNAMESPACE`, `S_PUB32`): what GDB builds from the ones the reader supports |
 | [`pdb-yaml-defrange.exp`](pdb-yaml-defrange.exp) | `pdb-yaml-defrange` | Defrange gaps in all three ranged forms, and locals described by several overlapping or disjoint ranges. Checked through `maint info pdb-locations` (the built location baton) and `info scope` |
 | [`pdb-yaml-scopes.exp`](pdb-yaml-scopes.exp) | `pdb-yaml-scopes` | The scope each local lands in: two sibling `S_BLOCK32` blocks, and an `S_INLINESITE` without code ranges, whose `S_INLINESITE_END` closes only its own scope. Checked through `info scope` |
 | [`pdb-yaml-dbgstart.exp`](pdb-yaml-dbgstart.exp) | `pdb-yaml-dbgstart` | A procedure whose `DbgStart` is set, as cl writes it, and with one line row: the line table gets a prologue-end row at `DbgStart`, where a breakpoint on the procedure lands |
 | [`pdb-yaml-prologue.exp`](pdb-yaml-prologue.exp) | `pdb-yaml-prologue` | Procedures with `DbgStart` 0, as clang-cl writes them, each with one line row: the prologue end comes from where every parameter's first `S_DEFRANGE_*` record starts. A parameter `S_LOCAL` without `S_DEFRANGE_*` records is skipped, a non-parameter local ends the parameters, registers from the entry flag the entry row, as does an empty frame without parameters; differing starts, no ranges, or a frame without parameters give no prologue-end row. Checked through `maint info line-table` and `break` |
+| [`pdb-yaml-rawsyms.exp`](pdb-yaml-rawsyms.exp) | `pdb-yaml-symbols` (shared) | `maint info pdb-symbols` against authored bytes: record kind, type index, value and address range for each |
 
 ---
 

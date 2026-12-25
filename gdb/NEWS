@@ -126,6 +126,13 @@ maintenance info pdb-locations [path=PDB-PATH] [modi=N] [symbol=NAME] [pc=ADDR]
   Print the location ranges and gaps of the variables of a module, or of
   every module, of a loaded PDB.
 
+maintenance info pdb-symbols [path=PDB-PATH] [modi=N]
+maintenance info pdb-sym-records [path=PDB-PATH]
+maintenance info pdb-psi [path=PDB-PATH]
+  Print the CodeView symbol records of the module streams of a loaded
+  PDB, the records of its global symbol record stream, and its public
+  symbol index.
+
 * Changed commands
 
 set stop-on-solib-events on|off

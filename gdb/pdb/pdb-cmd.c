@@ -464,11 +464,306 @@ pdb_info_files_c13_command (const char *args, int from_tty)
     }
 }
 
-/* Dump resolved variable location batons from a built compunit_symtab.
-   Walks all blocks, finds symbols with pdb_loclist_baton, and prints
-   each pdb_loc_entry (range, register, offset, gaps).
-   If SYMBOL_FILTER is non-null, only prints the matching symbol.
-   With HAVE_PC, reports the entry answering at SEL_PC instead.  */
+/* Print PREFIX, then the decoded symbol record REC of kind RECTYPE and
+   length RECLEN.  RECLEN counts the kind field but not itself.  */
+
+static void
+pdb_dump_sym_record (pdb_per_objfile *pdb, gdb_byte *rec, uint16_t reclen,
+		     uint16_t rectype, const std::string &prefix)
+{
+  gdb_byte *rec_data = rec + PDB_RECORD_DATA_OFFS;
+
+  if (!prefix.empty ())
+    gdb_printf ("%s", prefix.c_str ());
+
+  pdb_dump_parse_record (pdb, rec_data, rectype, reclen);
+}
+/* Parse and dump symbol records stream.  This function exists in the dump
+   command only.  */
+
+static void
+pdb_parse_sym_record_stream (pdb_per_objfile *pdb)
+{
+  if (pdb->sym_record_data.empty ())
+    {
+      pdb_warning ("No symbol record stream data available");
+      return;
+    }
+
+  gdb_byte *syms_data = pdb->sym_record_data.data ();
+  size_t stream_size = pdb->sym_record_data.size ();
+
+  const gdb_byte *syms_end = syms_data + stream_size;
+  gdb_byte *p = syms_data;
+  uint32_t record_num = 0;
+
+  /* Iterate record by record; each header holds reclen and rectype.  Each
+     pass first checks that a full header is available.  */
+  while (p + PDB_RECORD_HDR_SIZE <= syms_end)
+    {
+      QUIT;
+      auto hdr = pdb_parse_sym_record_hdr (p, syms_end);
+      if (!hdr)
+	{
+	  gdb_printf ("    bad record header at offset %td\n",
+		      (ptrdiff_t) (p - syms_data));
+	  break;
+	}
+      uint16_t reclen = hdr->len;
+      uint16_t rectype = hdr->type;
+      size_t rec_size = hdr->rec_size ();
+
+      auto rec_name = pdb_sym_rec_type_name (rectype);
+      std::string prefix = string_printf ("    [%u] %04x %-18s len=%u",
+					  record_num, rectype,
+					  rec_name.c_str (), reclen);
+
+      pdb_dump_sym_record (pdb, p, reclen, rectype, prefix);
+
+      p += rec_size;
+      record_num++;
+    }
+}
+
+/* Print the records the GSI hash records HR name, each with its index and
+   its offset in the symbol record stream.  A hash record whose stored
+   offset is 0 holds no record and is printed as empty.  pdb_psgsi_hash_record
+   decodes the others and rejects an offset or a record that does not lie
+   in the stream.  */
+
+static void
+pdb_dump_gsi_hash_records (pdb_per_objfile *pdb,
+			   gdb::array_view<const gdb_byte> hr)
+{
+  if (pdb->sym_record_data.empty ())
+    {
+      pdb_warning ("No symbol record stream data for resolving GSI records");
+      return;
+    }
+
+  uint32_t num_records = hr.size () / GSI_HASH_RECORD_SIZE;
+
+  gdb_printf ("    %u hash records:\n", num_records);
+
+  for (uint32_t i = 0; i < num_records; i++)
+    {
+      QUIT;
+      const gdb_byte *rec = hr.data () + i * GSI_HASH_RECORD_SIZE;
+      uint32_t stored = read_u32 (rec + GSI_HASH_RECORD_SYMOFFS_OFFS);
+      if (stored == 0)
+	{
+	  gdb_printf ("    [%u] (empty)\n", i);
+	  continue;
+	}
+
+      uint32_t offs;
+      auto hdr = pdb_psgsi_hash_record (pdb, hr, i, &offs);
+      if (!hdr)
+	{
+	  gdb_printf ("    [%u] offset=%u (out of bounds)\n", i, stored - 1);
+	  continue;
+	}
+
+      auto rec_name = pdb_sym_rec_type_name (hdr->type);
+      std::string prefix = string_printf ("    [%u] offset:%-10u %s", i, offs,
+					  rec_name.c_str ());
+
+      pdb_dump_sym_record (pdb, pdb->sym_record_data.data () + offs,
+			   hdr->len, hdr->type, prefix);
+    }
+}
+
+/* Dump GSI hash record header info.  */
+
+static void
+pdb_dump_gsi_hdr (const struct pdb_gsi_hdr &gsi)
+{
+  gdb_printf ("    GSI header: sig:0x%08X ver:0x%08X hr_bytes:%zu"
+	      " bucket_bytes:%zu\n",
+	      gsi.sig, gsi.ver, gsi.hr.size (), gsi.bucket.size ());
+}
+
+/* Dump PSGSI (public symbol) hash records: reads the PSGSI stream and
+   resolves each hash record into the SymRecordStream.  */
+
+static void
+pdb_dump_psgsi_stream (struct pdb_per_objfile *pdb)
+{
+  uint16_t stream_idx = pdb->psgsi_stream;
+
+  if (stream_idx == 0 || stream_idx == 0xFFFF)
+    {
+      pdb_warning ("No PSGSI stream available");
+      return;
+    }
+
+  auto psi_buf = pdb->read_stream (stream_idx);
+  if (psi_buf.empty ())
+    {
+      pdb_warning ("Failed to read PSGSI stream %u", stream_idx);
+      return;
+    }
+
+  gdb_byte *psi_data = psi_buf.data ();
+
+  uint32_t stream_size = psi_buf.size ();
+  if (stream_size < PSGSI_HDR_SIZE)
+    {
+      pdb_warning ("PSGSI stream too small (%u bytes)", stream_size);
+      return;
+    }
+
+  auto sym_hash_size = read_u32 (psi_data + PSGSI_HDR_SYM_HASH_OFFS);
+  auto addr_map_size = read_u32 (psi_data + PSGSI_HDR_ADDR_MAP_OFFS);
+
+  gdb_printf ("  PSGSI stream %u: sym_hash_size=%u addr_map_size=%u\n",
+	      stream_idx, sym_hash_size, addr_map_size);
+
+  gdb_byte *gsi_data = psi_data + PSGSI_HDR_SIZE;
+
+  if (sym_hash_size > stream_size - PSGSI_HDR_SIZE)
+    {
+      pdb_warning ("PSGSI hash data extends past stream end");
+      return;
+    }
+
+  auto gsi = pdb_parse_gsi_hash_header (gsi_data, sym_hash_size);
+  if (!gsi)
+    {
+      pdb_warning ("PSGSI hash too small or corrupt");
+      return;
+    }
+
+  pdb_dump_gsi_hdr (*gsi);
+
+  pdb_dump_gsi_hash_records (pdb, gsi->hr);
+
+  if (addr_map_size > stream_size - PSGSI_HDR_SIZE - sym_hash_size)
+    {
+      pdb_warning ("PSGSI address map extends past stream end");
+      return;
+    }
+
+  /* Address map: array of raw symbol-stream offsets, sorted by address.
+     Unlike hash records (which store offset+1), address map entries are
+     direct byte offsets into the SymRecordStream; no adjustment needed.  */
+  gdb_byte *addr_map_data = gsi_data + sym_hash_size;
+  auto addr_map_entries = addr_map_size / sizeof (uint32_t);
+  gdb_printf ("    Address map: %zu entries (sorted by symbol address)\n",
+	      addr_map_entries);
+  for (uint32_t i = 0; i < addr_map_entries; i++)
+    {
+      QUIT;
+      auto sym_offs = read_u32 (addr_map_data + i * sizeof (uint32_t));
+
+      if (sym_offs >= pdb->sym_record_data.size ()
+	  || pdb->sym_record_data.size () - sym_offs < 4)
+	{
+	  gdb_printf ("    [%u] offset=%u (out of bounds)\n", i, sym_offs);
+	  continue;
+	}
+
+      gdb_byte *data = pdb->sym_record_data.data () + sym_offs;
+      const gdb_byte *syms_end = pdb->sym_record_data.data ()
+				 + pdb->sym_record_data.size ();
+
+      auto hdr = pdb_parse_sym_record_hdr (data, syms_end);
+      if (!hdr)
+	{
+	  gdb_printf ("    [%u] offset=%u (record extends past stream)\n", i,
+		      sym_offs);
+	  continue;
+	}
+      uint16_t reclen = hdr->len;
+      uint16_t rectype = hdr->type;
+
+      auto rec_name = pdb_sym_rec_type_name (rectype);
+
+      std::string prefix = string_printf ("    [%u] offset:%-10u %s", i,
+					  sym_offs, rec_name.c_str ());
+
+      pdb_dump_sym_record (pdb, data, reclen, rectype, prefix);
+    }
+}
+
+/* 'maint info pdb-symbols' command.  */
+
+static void
+pdb_info_symbols_command (const char *args, int from_tty)
+{
+  struct pdb_per_objfile *pdb;
+  uint32_t mod_start;
+  uint32_t mod_end;
+
+  prepare_info_command (args, &pdb, &mod_start, &mod_end, { "stream" });
+
+  gdb_printf ("PDB '%s'\n", !pdb->pdb_file_path.empty ()
+			      ? pdb->pdb_file_path.c_str ()
+			      : "<unknown>");
+
+  /* stream= prints a stream that holds no module's records instead.  */
+  if (std::string stream_str; get_info_arg (args, "stream", &stream_str))
+    {
+      if (stream_str == "sym")
+	pdb_parse_sym_record_stream (pdb);
+      else if (stream_str == "psi")
+	pdb_dump_psgsi_stream (pdb);
+      else
+	error (_("Unknown stream '%s'; use sym or psi."),
+	       stream_str.c_str ());
+      return;
+    }
+
+  for (auto i = mod_start; i < mod_end; i++)
+    {
+      QUIT;
+      struct pdb_module_info *mod = &pdb->modules[i];
+      auto stream_buf = pdb_read_module_stream (pdb, mod);
+
+      gdb_printf ("  Mod %04u | `%s`:\n", i,
+		  mod->module_name != nullptr ? mod->module_name : "<unnamed>");
+
+      if (stream_buf.empty () || mod->sym_byte_size < PDB_MODULE_SYMBOLS_OFFS)
+	{
+	  gdb_printf ("    (no symbols)\n");
+	  continue;
+	}
+
+      pdb_parse_symbols (pdb, mod, stream_buf.data (), nullptr, PDB_DUMP_SYM,
+			 nullptr, language_cplus_);
+    }
+}
+
+/* 'maint info pdb-sym-records' command: dump the SymRecordStream.  */
+
+static void
+pdb_info_sym_records_command (const char *args, int from_tty)
+{
+  validate_args (args, { "path" });
+  pdb_per_objfile *pdb = pdb_select_pdb (args);
+
+  pdb_print_pdb_path (pdb);
+
+  pdb_parse_sym_record_stream (pdb);
+}
+
+/* 'maint info pdb-psi' command: dump PSGSI (public symbol index) stream.  */
+
+static void
+pdb_info_psi_command (const char *args, int from_tty)
+{
+  validate_args (args, { "path" });
+  pdb_per_objfile *pdb = pdb_select_pdb (args);
+
+  pdb_print_pdb_path (pdb);
+
+  pdb_dump_psgsi_stream (pdb);
+}
+
+/* Print the location entries of the variables in the built compunit CUST:
+   the code range, the register and offset, and the gaps of each entry.
+   Print only the variable named SYMBOL_FILTER when it is not null.  With
+   HAVE_PC, print the entry that applies at SEL_PC instead.  */
 
 static void
 pdb_dump_locations (struct compunit_symtab *cust, struct gdbarch *gdbarch,
@@ -1516,6 +1811,31 @@ If modi is omitted, dumps all modules."),
 Usage: maintenance info pdb-lines [path=<pdb-path>] [modi=N]\n\
 If path is omitted, uses the default (main program) PDB.\n\
 If modi is omitted, dumps all modules."),
+	   &maintenanceinfolist);
+
+  add_cmd ("pdb-symbols", class_maintenance, pdb_info_symbols_command,
+	   _("Print the CodeView symbol records of PDB module streams.\n\
+Usage: maintenance info pdb-symbols [path=<pdb-path>] [modi=N]\n\
+       [stream=sym|psi]\n\
+If path is omitted, uses the default (main program) PDB.\n\
+If modi is omitted, prints all modules.\n\
+stream=sym prints the global symbol record stream instead, and\n\
+stream=psi the public symbol index."),
+	   &maintenanceinfolist);
+
+  add_cmd ("pdb-sym-records", class_maintenance,
+	   pdb_info_sym_records_command,
+	   _("Print the CodeView records of the global symbol record stream.\n\
+Usage: maintenance info pdb-sym-records [path=<pdb-path>]\n\
+If path is omitted, uses the default (main program) PDB."),
+	   &maintenanceinfolist);
+
+  add_cmd ("pdb-psi", class_maintenance, pdb_info_psi_command,
+	   _("Print the PSGSI (public symbol index) stream.\n\
+It prints the stream's hash records and its address map, with the\n\
+records they name.\n\
+Usage: maintenance info pdb-psi [path=<pdb-path>]\n\
+If path is omitted, uses the default (main program) PDB."),
 	   &maintenanceinfolist);
 
   add_cmd ("pdb-locations", class_maintenance, pdb_info_locations_command,

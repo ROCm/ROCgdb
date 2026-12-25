@@ -1724,7 +1724,7 @@ pdb_build_module_or_throw (pdb_per_objfile *pdb, pdb_module_info *module)
 
   /* Parse CodeView symbol records and collect function ranges.  */
   pdb_range_pair_vec func_ranges;
-  pdb_parse_symbols (pdb, module, stream_buf.data (), &cu, &func_ranges,
+  pdb_parse_symbols (pdb, module, stream_buf.data (), &cu, 0, &func_ranges,
 		       lang, &sym_lines);
 
   /* A module without a code contribution gets no compunit: it declares

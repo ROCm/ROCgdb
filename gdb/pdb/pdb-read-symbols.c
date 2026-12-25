@@ -34,6 +34,7 @@
 #include "frame.h"
 #include "target.h"
 #include "value.h"
+#include "top.h"
 #include "gdbarch.h"
 #include "gdbcore.h"
 #include "event-top.h"
@@ -55,11 +56,12 @@ class pdb_sym_parser
 {
 public:
   pdb_sym_parser (pdb_per_objfile *pdb_, buildsym_compunit *cu_,
-		  pdb_range_pair_vec *func_ranges_,
+		  pdb_sym_flags flags_, pdb_range_pair_vec *func_ranges_,
 		  enum language lang_,
-		  pdb_symbol_lines *sym_lines_)
+		  pdb_symbol_lines *sym_lines_ = nullptr)
     : m_pdb (pdb_),
       m_cu (cu_),
+      flags (flags_),
       m_func_ranges (func_ranges_),
       m_lang (lang_),
       m_sym_lines (sym_lines_)
@@ -118,10 +120,11 @@ public:
 
   /* CodeView record handlers.  */
   void handle_func_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_pub_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_local_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_block_sym (gdb_byte *rec_data, uint16_t rectype);
-  void handle_thunk_sym ();
-  void handle_scope_end_sym ();
+  void handle_thunk_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_scope_end_sym (gdb_byte *rec_data, uint16_t rectype);
   void push_empty_scope ();
   void handle_defrange_regrel (gdb_byte *rec_data, uint16_t reclen);
   void handle_defrange_reg (gdb_byte *rec_data, uint16_t reclen);
@@ -146,6 +149,7 @@ private:
 
   pdb_per_objfile *m_pdb;
   buildsym_compunit *m_cu;
+  pdb_sym_flags flags;
   pdb_range_pair_vec *m_func_ranges;
   enum language m_lang;
 
@@ -263,6 +267,9 @@ inline constexpr auto PDB_FRAMEPROC_BP_MASK = 0x3;
        uint16_t len        length of thunk
        uint8_t  ord        type of thunk
        char     name[]    */
+inline constexpr auto PDB_SYMBOL_THUNK_SECTION_OFFS_OFFS = 12;
+inline constexpr auto PDB_SYMBOL_THUNK_SECTION_NUM_OFFS = 16;
+inline constexpr auto PDB_SYMBOL_THUNK_CODE_SIZE_OFFS = 18;
 inline constexpr auto PDB_SYMBOL_THUNK_NAME_OFFS = 21;
 
 /*  S_DEFRANGE_REGISTER - S_LOCAL reg location [cvinfo.h: DEFRANGESYMREGISTER]
@@ -306,6 +313,27 @@ inline constexpr auto CV_RANGE_CBRANGE_OFFS = 6;
 /*  S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE - FP-relative, entire function
        int32_t  offs          offset from frame pointer  */
 inline constexpr auto PDB_SYMBOL_DEFRANGE_FPREL_FULLSCOPE_OFFSET_OFFS = 0;
+
+/* The offsets of the names of records the reader does not read.  The dump
+   prints their names.  */
+
+/* S_OBJNAME: sig(4) name(...)    [cvinfo.h: OBJNAMESYM].  */
+inline constexpr auto PDB_SYMBOL_OBJNAME_NAME_OFFS = 4;
+
+/* S_BPREL32: off(4) typind(4) name(...)   [cvinfo.h: BPRELSYM32].  */
+inline constexpr auto PDB_SYMBOL_BPREL_NAME_OFFS = 8;
+
+/* S_EXPORT: ordinal(2) flags(2) name(...)  [cvinfo.h: EXPORTSYM].  */
+inline constexpr auto PDB_SYMBOL_EXPORT_NAME_OFFS = 4;
+
+/* S_SECTION: sectnum(2) align(1) pad(1) rva(4) len(4) chars(4) name().  */
+inline constexpr auto PDB_SYMBOL_SECTION_NAME_OFFS = 16;
+
+/* S_COFFGROUP: len(4) chars(4) off(4) seg(2) name(...).  */
+inline constexpr auto PDB_SYMBOL_COFFGROUP_NAME_OFFS = 14;
+
+/* S_FILESTATIC: typind(4) modfileoffs(4) flags(2) name(...).  */
+inline constexpr auto PDB_SYMBOL_FILESTATIC_NAME_OFFS = 10;
 
 /* Virtual frame pointer (resolved via S_FRAMEPROC or FPO data).
    Shared across all CodeView architectures.  */
@@ -646,6 +674,9 @@ struct pdb_sym
   /* NAME and RAW_NAME may point into the record, so they live only as long
      as the module's stream buffer: copy them to keep them.  */
   const char *name = nullptr;
+  /* The name as the record holds it, which the dump prints.  NAME is
+     canonicalized for GDB's symbols.  */
+  const char *raw_name = "";
   uint32_t type_index = 0;
   pdb_per_objfile *pdb;
   gdb_byte *rec_data;
@@ -665,7 +696,8 @@ protected:
   /* Set name from a byte offset into rec_data.  */
   void set_name (uint32_t offset)
   {
-    name = pdb_canonical_name (pdb, CSTR (rec_data + offset));
+    raw_name = CSTR (rec_data + offset);
+    name = pdb_canonical_name (pdb, raw_name);
   }
 
   /* Set type_index from a byte offset into rec_data.  */
@@ -760,12 +792,83 @@ protected:
     sym->set_domain (domain);
   }
 
+  /* Return a printable type name, or an empty string on failure.  */
+
+  std::string type_name ()
+  {
+    if (type_index == 0)
+      return {};
+    try
+      {
+	return type_to_string (&pdb_tpi_resolve_type (pdb, type_index));
+      }
+    catch (const gdb_exception &)
+      {
+	return {};
+      }
+  }
+
   /* Helper to set type on a given symbol via TPI resolution.  */
   void set_gdb_sym_type (symbol *sym_arg)
   {
     sym_arg->set_type (&pdb_tpi_resolve_type (pdb, type_index));
   }
+
+public:
+  /* Print NAME, a name read from the PDB, between backquotes, and end the
+     line.  Print each byte that is not printable as a hexadecimal escape,
+     so that a name cannot send control sequences to the terminal.  */
+
+  static void dump_name (const char *name)
+  {
+    std::string out;
+    for (const char *p = name; *p != '\0'; p++)
+      {
+	unsigned char c = *p;
+	if (c < 0x20 || c >= 0x7f || c == '\\')
+	  out += string_printf ("\\x%02x", c);
+	else
+	  out += c;
+      }
+    gdb_printf (" `%s`\n", out.c_str ());
+  }
+
+  /* Print the SIZE bytes at OFFSET in the section named SECT_NAME as the
+     section, the offset and the offset of the last byte.  Print an empty
+     range, of SIZE 0, as the section and the offset only, as it has no
+     last byte.  */
+
+  static void dump_range (const char *sect_name, uint32_t offset,
+			  uint32_t size)
+  {
+    if (size == 0)
+      gdb_printf ("  %s:%08X", sect_name, offset);
+    else
+      gdb_printf ("  %s:%08X-%08X", sect_name, offset,
+		  (uint32_t) (offset + size - 1));
+  }
 };
+
+/* See pdb-internal.h.  */
+
+const char *
+pdb_per_objfile::get_section_name (uint16_t sect_num) const
+{
+  if (sect_num == 0)
+    return "(none)";
+  bfd *abfd = objfile->obfd.get ();
+  if (abfd == nullptr || !section_valid (sect_num))
+    return "(unknown)";
+
+  uint16_t idx = 0;
+  for (auto *sect = abfd->sections; sect != nullptr; sect = sect->next)
+    {
+      if (++idx == sect_num)
+	return bfd_section_name (sect);
+    }
+
+  return "(unknown)";
+}
 
 /* S_GPROC32 / S_LPROC32 / S_GPROC32_ID / S_LPROC32_ID.  */
 struct pdb_func_sym final : pdb_sym
@@ -785,6 +888,7 @@ struct pdb_func_sym final : pdb_sym
        Without that id's record the procedure has no type.  */
     if (rectype == S_GPROC32_ID || rectype == S_LPROC32_ID)
       {
+	m_id = type_index;
 	uint32_t sig_ti;
 	if (pdb_ipi_lookup_func_id (pdb, type_index, &sig_ti))
 	  type_index = sig_ti;
@@ -849,8 +953,54 @@ struct pdb_func_sym final : pdb_sym
     return sym;
   }
 
+  /* Print the procedure's code range, its size and type, and its name.  An
+     _ID record also shows the IPI id that names its type.  */
+
+  void dump ()
+  {
+    auto tn = type_name ();
+    dump_range (pdb->get_section_name (sect_num), sect_offs, code_sz);
+    gdb_printf (" [sz:%u]", code_sz);
+    if (rectype == S_GPROC32_ID || rectype == S_LPROC32_ID)
+      gdb_printf (" id=%04X", m_id);
+    gdb_printf (" ti=%04X", type_index);
+    if (!tn.empty ())
+      gdb_printf (" (%s)", tn.c_str ());
+    dump_name (raw_name);
+  }
+
 private:
   uint8_t m_flags;
+  /* The IPI id an _ID record names its type by.  */
+  uint32_t m_id = 0;
+};
+
+/* S_PUB32: public symbol (name + address, no type info).  */
+struct pdb_pub_sym final : pdb_sym
+{
+  pdb_pub_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+	       buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    m_pub_flags = read_u32 (rec_data + PDB_SYMBOL_PUB_FLAGS_OFFS);
+    m_sect_offs = read_u32 (rec_data + PDB_SYMBOL_PUB_SECT_OFFS_OFFS);
+    m_sect_num = read_u16 (rec_data + PDB_SYMBOL_PUB_SECT_NUM_OFFS);
+    set_name (PDB_SYMBOL_PUB_NAME_OFFS);
+  }
+
+  /* Print the public's address, its flags and its name.  */
+
+  void dump ()
+  {
+    auto sect_name = pdb->get_section_name (m_sect_num);
+    gdb_printf ("  %s:%08X flags=%08X", sect_name, m_sect_offs, m_pub_flags);
+    dump_name (raw_name);
+  }
+
+private:
+  uint32_t m_pub_flags;
+  uint32_t m_sect_offs;
+  uint16_t m_sect_num;
 };
 
 /* S_LOCAL.  */
@@ -881,6 +1031,15 @@ struct pdb_local_sym final : pdb_sym
     sym->set_loc_class_index (LOC_OPTIMIZED_OUT);
     return sym;
   }
+
+  void dump ()
+  {
+    auto tn = type_name ();
+    gdb_printf ("  ti=%04X", type_index);
+    if (!tn.empty ())
+      gdb_printf (" (%s)", tn.c_str ());
+    gdb_printf (" flags=%04X `%s`\n", flags, name);
+  }
 };
 
 /* S_BLOCK32.  */
@@ -900,11 +1059,57 @@ struct pdb_block_sym final : pdb_sym
     set_name (PDB_SYMBOL_BLOCK_NAME_OFFS);
   }
 
-  symbol *create_gdb_sym ()
+  /* Print the block's address, its size and its name.  */
+
+  void dump ()
   {
-    CORE_ADDR start = pdb->map_section_offset_to_pc (sect_num, sect_offs);
-    cu->push_context (start);
-    return nullptr;
+    auto sect_name = pdb->get_section_name (sect_num);
+    gdb_printf ("  %s:%08X sz=%u", sect_name, sect_offs, code_sz);
+    dump_name (raw_name);
+  }
+};
+
+/* An S_THUNK32 record, a thunk of an indirect call.  */
+struct pdb_thunk_sym final : pdb_sym
+{
+  pdb_thunk_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb)
+    : pdb_sym (rec_data, rectype, pdb)
+  {
+    m_sect_offs = read_u32 (rec_data + PDB_SYMBOL_THUNK_SECTION_OFFS_OFFS);
+    m_sect_num = read_u16 (rec_data + PDB_SYMBOL_THUNK_SECTION_NUM_OFFS);
+    m_code_sz = read_u16 (rec_data + PDB_SYMBOL_THUNK_CODE_SIZE_OFFS);
+    set_name (PDB_SYMBOL_THUNK_NAME_OFFS);
+  }
+
+  /* Print the thunk's address, its size and its name.  */
+
+  void dump ()
+  {
+    auto sect_name = pdb->get_section_name (m_sect_num);
+    gdb_printf ("  %s:%08X sz=%u", sect_name, m_sect_offs, m_code_sz);
+    dump_name (raw_name);
+  }
+
+private:
+  uint32_t m_sect_offs;
+  uint16_t m_sect_num;
+  uint32_t m_code_sz;
+};
+
+/* Scope marker (S_END, S_INLINESITE_END, S_PROC_ID_END): no data.  */
+struct pdb_scope_end_sym final : pdb_sym
+{
+  pdb_scope_end_sym (gdb_byte *rec_data, uint16_t rectype,
+		     pdb_per_objfile *pdb)
+    : pdb_sym (rec_data, rectype, pdb)
+  {
+  }
+
+  /* Print that the record closes a scope.  */
+
+  void dump ()
+  {
+    gdb_printf ("  (scope end marker)\n");
   }
 };
 
@@ -977,6 +1182,38 @@ protected:
 		       false, m_gaps);
   }
 
+  /* Print the record's range and its gaps, then end the line.  The caller
+     prints the part of the line that depends on the record's kind first.
+     A range or a gap of length 0 is printed as its start only, as it has
+     no last byte.  */
+  void dump_range_tail ()
+  {
+    auto sect_name = pdb->get_section_name (m_range.section_index);
+    gdb_printf (" range=[%s:%08X", sect_name, m_range.section_offset);
+    if (m_range.length != 0)
+      gdb_printf ("-%08X",
+		  (uint32_t) (m_range.section_offset + m_range.length - 1));
+    gdb_printf ("]");
+    if (!m_gaps.empty ())
+      {
+	gdb_printf (" gaps=[");
+	for (size_t i = 0; i < m_gaps.size (); ++i)
+	  {
+	    if (i > 0)
+	      gdb_printf (", ");
+	    uint32_t gap_start = m_range.section_offset + m_gaps[i].offset;
+	    gdb_printf ("%08X", gap_start);
+	    if (m_gaps[i].length != 0)
+	      gdb_printf ("-%08X",
+			  (uint32_t) (gap_start + m_gaps[i].length - 1));
+	  }
+
+	gdb_printf ("]");
+      }
+
+    gdb_printf ("\n");
+  }
+
   /* PC range where this location is valid.  */
   struct
   {
@@ -1020,6 +1257,17 @@ struct pdb_defrange_regrel_sym final : pdb_defrange_sym
 		  m_base_offset, false);
   }
 
+  /* Print the register, the offset, the member the record describes if
+     any, and the range.  */
+
+  void dump ()
+  {
+    gdb_printf ("  reg=%u%+d", m_cv_reg, m_base_offset);
+    if ((m_flags & PDB_DEFRANGE_REGREL_SPILLED_MEMBER) != 0)
+      gdb_printf (" member@%u", m_flags >> 4);
+    dump_range_tail ();
+  }
+
 private:
   uint16_t m_cv_reg;
   uint16_t m_flags;
@@ -1044,6 +1292,14 @@ struct pdb_defrange_reg_sym final : pdb_defrange_sym
     add_location (last_local, cv_reg_to_gdb_regnum (pdb, m_cv_reg), 0, true);
   }
 
+  /* Print the register and the range.  */
+
+  void dump ()
+  {
+    gdb_printf ("  reg=%u", m_cv_reg);
+    dump_range_tail ();
+  }
+
 private:
   uint16_t m_cv_reg;
 };
@@ -1066,6 +1322,14 @@ struct pdb_defrange_fprel_sym final : pdb_defrange_sym
   void create_gdb_sym (symbol *last_local, int frame_regnum)
   {
     add_location (last_local, frame_regnum, m_fp_offset, false);
+  }
+
+  /* Print the offset from the frame register and the range.  */
+
+  void dump ()
+  {
+    gdb_printf ("  fp%+d", m_fp_offset);
+    dump_range_tail ();
   }
 
 private:
@@ -1093,6 +1357,14 @@ struct pdb_defrange_fprel_fullscope_sym final : pdb_sym
 		       false, true, {});
   }
 
+  /* Print the offset from the frame register, which applies in the whole
+     procedure.  */
+
+  void dump ()
+  {
+    gdb_printf ("  fp%+d\n", m_fp_offset);
+  }
+
 private:
   int32_t m_fp_offset;
 };
@@ -1105,6 +1377,12 @@ void
 pdb_sym_parser::handle_func_sym (gdb_byte *rec_data, uint16_t rectype)
 {
   pdb_func_sym fsym (rec_data, rectype, m_pdb, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      fsym.dump ();
+      return;
+    }
 
   if (!m_pdb->section_valid (fsym.sect_num))
     {
@@ -1144,6 +1422,20 @@ pdb_sym_parser::handle_func_sym (gdb_byte *rec_data, uint16_t rectype)
   m_scope_stack.push_back (frame);
 }
 
+/* Print an S_PUB32 record when dumping, and do nothing otherwise.
+   pdb_build_minsyms makes minimal symbols from S_PUB32 records, and the
+   typed S_GPROC32 and S_GDATA32 records give the full symbols.  */
+
+void
+pdb_sym_parser::handle_pub_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  if ((flags & PDB_DUMP_SYM) == 0)
+    return;
+
+  pdb_pub_sym sym (rec_data, rectype, m_pdb, m_cu);
+  sym.dump ();
+}
+
 /* Handle S_LOCAL.  Updates m_last_local so subsequent
    S_DEFRANGE* records can add location entries to the symbol's baton.
    Allocates the baton with entries=nullptr; DEFRANGE handlers fill it in.  */
@@ -1152,6 +1444,13 @@ void
 pdb_sym_parser::handle_local_sym (gdb_byte *rec_data, uint16_t rectype)
 {
   pdb_local_sym sym (rec_data, rectype, m_pdb, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      m_last_local = nullptr;
+      return;
+    }
 
   if (m_scope_stack.empty ())
     {
@@ -1194,9 +1493,11 @@ pdb_sym_parser::handle_block_sym (gdb_byte *rec_data, uint16_t rectype)
 {
   pdb_block_sym sym (rec_data, rectype, m_pdb, m_cu);
 
-  CORE_ADDR start = m_pdb->map_section_offset_to_pc (sym.sect_num,
-						     sym.sect_offs);
-  CORE_ADDR end = start + sym.code_sz;
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
 
   /* A block belongs to a procedure, an inline site or another block.  At
      the top level it would have no enclosing scope to lie inside.  */
@@ -1226,6 +1527,9 @@ pdb_sym_parser::handle_block_sym (gdb_byte *rec_data, uint16_t rectype)
       return;
     }
 
+  CORE_ADDR start = m_pdb->map_section_offset_to_pc (sym.sect_num,
+						     sym.sect_offs);
+  CORE_ADDR end = start + sym.code_sz;
   if (start < parent.start || end > parent.end)
     {
       pdb_complaint ("PDB: block at %u:0x%x, 0x%x bytes, is outside its "
@@ -1244,8 +1548,14 @@ pdb_sym_parser::handle_block_sym (gdb_byte *rec_data, uint16_t rectype)
 /* Handle S_THUNK32.  Opens a scope; the matching S_END will close it.  */
 
 void
-pdb_sym_parser::handle_thunk_sym ()
+pdb_sym_parser::handle_thunk_sym (gdb_byte *rec_data, uint16_t rectype)
 {
+  if (flags & PDB_DUMP_SYM)
+    {
+      pdb_thunk_sym (rec_data, rectype, m_pdb).dump ();
+      return;
+    }
+
   push_empty_scope ();
 }
 
@@ -1263,8 +1573,14 @@ pdb_sym_parser::push_empty_scope ()
    Close the innermost open scope.  */
 
 void
-pdb_sym_parser::handle_scope_end_sym ()
+pdb_sym_parser::handle_scope_end_sym (gdb_byte *rec_data, uint16_t rectype)
 {
+  if (flags & PDB_DUMP_SYM)
+    {
+      pdb_scope_end_sym (rec_data, rectype, m_pdb).dump ();
+      return;
+    }
+
   if (!m_scope_stack.empty ())
     {
       pdb_scope_frame frame = m_scope_stack.back ();
@@ -1291,6 +1607,12 @@ pdb_sym_parser::handle_defrange_regrel (gdb_byte *rec_data, uint16_t reclen)
   pdb_defrange_regrel_sym sym (rec_data, S_DEFRANGE_REGISTER_REL, m_pdb, reclen,
 			       m_cu);
 
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
+
   sym.create_gdb_sym (m_last_local);
 }
 
@@ -1301,6 +1623,12 @@ void
 pdb_sym_parser::handle_defrange_reg (gdb_byte *rec_data, uint16_t reclen)
 {
   pdb_defrange_reg_sym sym (rec_data, S_DEFRANGE_REGISTER, m_pdb, reclen, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
 
   sym.create_gdb_sym (m_last_local);
 }
@@ -1313,6 +1641,12 @@ pdb_sym_parser::handle_defrange_fprel (gdb_byte *rec_data, uint16_t reclen)
 {
   pdb_defrange_fprel_sym sym (rec_data, S_DEFRANGE_FRAMEPOINTER_REL, m_pdb,
 			      reclen, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
 
   sym.create_gdb_sym (m_last_local, frame_regnum_for (m_last_local));
 }
@@ -1327,6 +1661,12 @@ pdb_sym_parser::handle_defrange_fprel_fullscope (gdb_byte *rec_data)
   pdb_defrange_fprel_fullscope_sym sym (rec_data,
 					S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE,
 					m_pdb, m_cu);
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      sym.dump ();
+      return;
+    }
 
   sym.create_gdb_sym (m_last_local, frame_regnum_for (m_last_local));
 }
@@ -1370,6 +1710,215 @@ pdb_sym_parser::handle_frameproc_sym (gdb_byte *rec_data)
 
   cur_frame_gdb_regnum = regnum;
   cur_param_frame_gdb_regnum = param_regnum;
+
+  if (flags & PDB_DUMP_SYM)
+    {
+      const char *fp_name
+	= (regnum >= 0 ? gdbarch_register_name (gdbarch, regnum) : "?");
+      const char *pfp_name
+	= (param_regnum >= 0 ? gdbarch_register_name (gdbarch, param_regnum)
+			     : "?");
+      gdb_printf ("  frame size:%u local_fp:%s param_fp:%s\n",
+		  read_u32 (rec_data + PDB_SYMBOL_FRAMEPROC_FRAME_SIZE_OFFS),
+		  fp_name, pfp_name);
+    }
+}
+
+/* Dump name for symbol types not yet handled by the reader.  */
+
+static void
+handle_sym_dump (const gdb_byte *rec_data, uint32_t name_offset,
+		 pdb_sym_flags flags)
+{
+  if (flags & PDB_DUMP_SYM)
+    {
+      gdb_printf ("  {unsupported}");
+      pdb_sym::dump_name (CSTR (rec_data + name_offset));
+    }
+}
+
+/* See pdb-internal.h.  */
+
+std::string
+pdb_sym_rec_type_name (uint16_t rectype)
+{
+  switch (rectype)
+    {
+    case S_SKIP:
+      return "S_SKIP";
+    case S_GPROC32:
+      return "S_GPROC32";
+    case S_LPROC32:
+      return "S_LPROC32";
+    case S_GPROC32_ID:
+      return "S_GPROC32_ID";
+    case S_LPROC32_ID:
+      return "S_LPROC32_ID";
+    case S_GDATA32:
+      return "S_GDATA32";
+    case S_LDATA32:
+      return "S_LDATA32";
+    case S_LOCAL:
+      return "S_LOCAL";
+    case S_UDT:
+      return "S_UDT";
+    case S_BLOCK32:
+      return "S_BLOCK32";
+    case S_REGREL32:
+      return "S_REGREL32";
+    case S_PUB32:
+      return "S_PUB32";
+    case S_REGISTER:
+      return "S_REGISTER";
+    case S_CONSTANT:
+      return "S_CONSTANT";
+    case S_LABEL32:
+      return "S_LABEL32";
+    case S_END:
+      return "S_END";
+    case S_INLINESITE:
+      return "S_INLINESITE";
+    case S_INLINESITE_END:
+      return "S_INLINESITE_END";
+    case S_PROC_ID_END:
+      return "S_PROC_ID_END";
+    case S_THUNK32:
+      return "S_THUNK32";
+    case S_DEFRANGE_REGISTER:
+      return "S_DEFRANGE_REGISTER";
+    case S_DEFRANGE_REGISTER_REL:
+      return "S_DEFRANGE_REGISTER_REL";
+    case S_PROCREF:
+      return "S_PROCREF";
+    case S_LPROCREF:
+      return "S_LPROCREF";
+    case S_DATAREF:
+      return "S_DATAREF";
+    case S_ANNOTATIONREF:
+      return "S_ANNOTATIONREF";
+    case S_OBJNAME:
+      return "S_OBJNAME";
+    case S_COMPILE2:
+      return "S_COMPILE2";
+    case S_COMPILE3:
+      return "S_COMPILE3";
+    case S_ENVBLOCK:
+      return "S_ENVBLOCK";
+    case S_UNAMESPACE:
+      return "S_UNAMESPACE";
+    case S_BPREL32:
+      return "S_BPREL32";
+    case S_LTHREAD32:
+      return "S_LTHREAD32";
+    case S_GTHREAD32:
+      return "S_GTHREAD32";
+    case S_LMANDATA:
+      return "S_LMANDATA";
+    case S_GMANDATA:
+      return "S_GMANDATA";
+    case S_BUILDINFO:
+      return "S_BUILDINFO";
+    case S_FRAMEPROC:
+      return "S_FRAMEPROC";
+    case S_CALLSITEINFO:
+      return "S_CALLSITEINFO";
+    case S_FILESTATIC:
+      return "S_FILESTATIC";
+    case S_EXPORT:
+      return "S_EXPORT";
+    case S_SECTION:
+      return "S_SECTION";
+    case S_COFFGROUP:
+      return "S_COFFGROUP";
+    case S_TRAMPOLINE:
+      return "S_TRAMPOLINE";
+    case S_FRAMECOOKIE:
+      return "S_FRAMECOOKIE";
+    case S_HEAPALLOCSITE:
+      return "S_HEAPALLOCSITE";
+    case S_CALLEES:
+      return "S_CALLEES";
+    case S_CALLERS:
+      return "S_CALLERS";
+    case S_POGODATA:
+      return "S_POGODATA";
+    case S_INLINESITE2:
+      return "S_INLINESITE2";
+    case S_TOKENREF:
+      return "S_TOKENREF";
+    case S_GMANPROC:
+      return "S_GMANPROC";
+    case S_LMANPROC:
+      return "S_LMANPROC";
+    case S_COBOLUDT:
+      return "S_COBOLUDT";
+    case S_MANCONSTANT:
+      return "S_MANCONSTANT";
+    case S_SEPCODE:
+      return "S_SEPCODE";
+    case S_DISCARDED:
+      return "S_DISCARDED";
+    case S_ANNOTATION:
+      return "S_ANNOTATION";
+    case S_DEFRANGE:
+      return "S_DEFRANGE";
+    case S_DEFRANGE_SUBFIELD:
+      return "S_DEFRANGE_SUBFIELD";
+    case S_DEFRANGE_FRAMEPOINTER_REL:
+      return "S_DEFRANGE_FRAMEPOINTER_REL";
+    case S_DEFRANGE_SUBFIELD_REGISTER:
+      return "S_DEFRANGE_SUBFIELD_REGISTER";
+    case S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE:
+      return "S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE";
+    case S_LOCAL_2005:
+      return "S_LOCAL_2005";
+    case S_DEFRANGE_2005:
+      return "S_DEFRANGE_2005";
+    case S_DEFRANGE2_2005:
+      return "S_DEFRANGE2_2005";
+    case S_ARMSWITCHTABLE:
+      return "S_ARMSWITCHTABLE";
+    case S_MOD_TYPEREF:
+      return "S_MOD_TYPEREF";
+    case S_REF_MINIPDB:
+      return "S_REF_MINIPDB";
+    case S_PDBMAP:
+      return "S_PDBMAP";
+    case S_LPROC32_DPC:
+      return "S_LPROC32_DPC";
+    case S_LPROC32_DPC_ID:
+      return "S_LPROC32_DPC_ID";
+    case S_INLINEES:
+      return "S_INLINEES";
+    case S_FASTLINK:
+      return "S_FASTLINK";
+    case S_HOTPATCHFUNC:
+      return "S_HOTPATCHFUNC";
+    case S_FRAMEREG:
+      return "S_FRAMEREG";
+    case S_ATTR_FRAMEREL:
+      return "S_ATTR_FRAMEREL";
+    case S_ATTR_REGISTER:
+      return "S_ATTR_REGISTER";
+    case S_ATTR_REGREL:
+      return "S_ATTR_REGREL";
+    case S_ATTR_MANYREG:
+      return "S_ATTR_MANYREG";
+    case S_VFTABLE32:
+      return "S_VFTABLE32";
+    case S_WITH32:
+      return "S_WITH32";
+    case S_MANYREG:
+      return "S_MANYREG";
+    case S_MANYREG2:
+      return "S_MANYREG2";
+    case S_LOCALSLOT:
+      return "S_LOCALSLOT";
+    case S_PARAMSLOT:
+      return "S_PARAMSLOT";
+    default:
+      return string_printf ("(unknown:%04x)", rectype);
+    }
 }
 
 /* Return the minimum number of record-body bytes that RECTYPE's fixed
@@ -1409,6 +1958,23 @@ pdb_sym_min_body_size (uint16_t rectype)
       return PDB_SYMBOL_DEFRANGE_FPREL_GAPS_OFFS;
     case S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE:
       return PDB_SYMBOL_DEFRANGE_FPREL_FULLSCOPE_OFFSET_OFFS + 4;
+    case S_OBJNAME:
+      return PDB_SYMBOL_OBJNAME_NAME_OFFS + 1;
+    case S_BPREL32:
+      return PDB_SYMBOL_BPREL_NAME_OFFS + 1;
+    case S_LMANDATA:
+    case S_GMANDATA:
+      return PDB_SYMBOL_VAR_NAME_OFFS + 1;
+    case S_SECTION:
+      return PDB_SYMBOL_SECTION_NAME_OFFS + 1;
+    case S_EXPORT:
+      return PDB_SYMBOL_EXPORT_NAME_OFFS + 1;
+    case S_COFFGROUP:
+      return PDB_SYMBOL_COFFGROUP_NAME_OFFS + 1;
+    case S_FILESTATIC:
+      return PDB_SYMBOL_FILESTATIC_NAME_OFFS + 1;
+    case S_COBOLUDT:
+      return PDB_SYMBOL_UDT_NAME_OFFS + 1;
     default:
       return 0;
     }
@@ -1432,6 +1998,15 @@ pdb_sym_has_trailing_name (uint16_t rectype)
     case S_LOCAL:
     case S_BLOCK32:
     case S_THUNK32:
+    case S_OBJNAME:
+    case S_BPREL32:
+    case S_LMANDATA:
+    case S_GMANDATA:
+    case S_SECTION:
+    case S_EXPORT:
+    case S_COFFGROUP:
+    case S_FILESTATIC:
+    case S_COBOLUDT:
       return true;
     default:
       return false;
@@ -1835,7 +2410,7 @@ pdb_collect_prologue_ends (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 void
 pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 		   gdb_byte *module_stream, buildsym_compunit *cu,
-		   pdb_range_pair_vec *func_ranges,
+		   pdb_sym_flags flags, pdb_range_pair_vec *func_ranges,
 		   enum language lang, pdb_symbol_lines *sym_lines)
 {
   /* The symbols follow the stream's 4-byte CodeView signature.  */
@@ -1844,7 +2419,7 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 
   gdb_byte *syms_start = module_stream + PDB_MODULE_SYMBOLS_OFFS;
   const gdb_byte *syms_end = module_stream + mod_info->sym_byte_size;
-  pdb_sym_parser parser (pdb, cu, func_ranges, lang,
+  pdb_sym_parser parser (pdb, cu, flags, func_ranges, lang,
 			 sym_lines);
   scoped_restore restore_parser
     = make_scoped_restore (&pdb->cur_parser, &parser);
@@ -1869,13 +2444,28 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 
       gdb_byte *rec_data = data + PDB_RECORD_DATA_OFFS;
 
+      /* In dump mode, print the record header before dispatching.  */
+      if (flags & PDB_DUMP_SYM)
+	{
+	  auto rec_name = pdb_sym_rec_type_name (rectype);
+	  gdb_printf ("    %-38s len:%u", rec_name.c_str (), reclen);
+	}
+
       /* Reject records too small to hold their fixed fields, or whose name
 	 runs past the record, before any handler reads them.  */
       size_t body_size = rec_size - PDB_RECORD_DATA_OFFS;
       if (!pdb_sym_body_valid (rectype, rec_data, body_size))
 	{
-	  if (pdb_sym_opens_scope (rectype))
-	    parser.push_empty_scope ();
+	  if (flags & PDB_DUMP_SYM)
+	    gdb_printf ("  {truncated}\n");
+	  else
+	    {
+	      pdb_complaint ("truncated %s record (body=%zu), skipping",
+			     pdb_sym_rec_type_name (rectype).c_str (),
+			     body_size);
+	      if (pdb_sym_opens_scope (rectype))
+		parser.push_empty_scope ();
+	    }
 	  data += rec_size;
 	  continue;
 	}
@@ -1887,6 +2477,10 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 	case S_GPROC32_ID:
 	case S_LPROC32_ID:
 	  parser.handle_func_sym (rec_data, rectype);
+	  break;
+
+	case S_PUB32:
+	  parser.handle_pub_sym (rec_data, rectype);
 	  break;
 
 	case S_LOCAL:
@@ -1914,35 +2508,105 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 	  break;
 
 	case S_THUNK32:
-	  parser.handle_thunk_sym ();
+	  parser.handle_thunk_sym (rec_data, rectype);
 	  break;
 
 	/* Inline sites are not read.  Each opens an empty scope, so that its
 	   S_INLINESITE_END closes that scope and not the enclosing one.  */
 	case S_INLINESITE:
 	case S_INLINESITE2:
-	  parser.push_empty_scope ();
+	  if (flags & PDB_DUMP_SYM)
+	    gdb_printf ("  {unsupported}\n");
+	  else
+	    parser.push_empty_scope ();
 	  break;
 
-	/* Records not read yet that open a scope, which their S_END
-	   closes.  */
+	case S_END:
+	case S_INLINESITE_END:
+	case S_PROC_ID_END:
+	  parser.handle_scope_end_sym (rec_data, rectype);
+	  break;
+
+	case S_FRAMEPROC:
+	  parser.handle_frameproc_sym (rec_data);
+	  break;
+
+	/* Records the reader does not read.  The dump prints their names.  */
+	case S_OBJNAME:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_OBJNAME_NAME_OFFS, flags);
+	  break;
+	case S_BPREL32:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_BPREL_NAME_OFFS, flags);
+	  break;
+	case S_LMANDATA:
+	case S_GMANDATA:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_VAR_NAME_OFFS, flags);
+	  break;
+	case S_SECTION:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_SECTION_NAME_OFFS, flags);
+	  break;
+	case S_EXPORT:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_EXPORT_NAME_OFFS, flags);
+	  break;
+	case S_COFFGROUP:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_COFFGROUP_NAME_OFFS, flags);
+	  break;
+	case S_FILESTATIC:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_FILESTATIC_NAME_OFFS, flags);
+	  break;
+	case S_COBOLUDT:
+	  handle_sym_dump (rec_data, PDB_SYMBOL_UDT_NAME_OFFS, flags);
+	  break;
+
+	/* Records the reader does not read, and the dump does not decode.  */
+	case S_COMPILE2:
+	case S_COMPILE3:
+	case S_ENVBLOCK:
+	case S_BUILDINFO:
+	case S_CALLSITEINFO:
+	case S_TRAMPOLINE:
+	case S_FRAMECOOKIE:
+	case S_HEAPALLOCSITE:
+	case S_CALLEES:
+	case S_CALLERS:
+	case S_POGODATA:
+	case S_TOKENREF:
+	case S_MANCONSTANT:
+	case S_DISCARDED:
+	case S_ANNOTATION:
+	case S_DEFRANGE:
+	case S_DEFRANGE_SUBFIELD:
+	case S_DEFRANGE_SUBFIELD_REGISTER:
+	case S_ARMSWITCHTABLE:
+	case S_MOD_TYPEREF:
+	case S_REF_MINIPDB:
+	case S_PDBMAP:
+	case S_INLINEES:
+	case S_FASTLINK:
+	case S_HOTPATCHFUNC:
+	case S_FRAMEREG:
+	case S_DATAREF:
+	  if (flags & PDB_DUMP_SYM)
+	    gdb_printf ("  {unsupported}\n");
+	  break;
+
+	/* Preserve the nesting of unsupported scopes so that each end
+	   record closes the correct scope.  */
 	case S_GMANPROC:
 	case S_LMANPROC:
 	case S_LPROC32_DPC:
 	case S_LPROC32_DPC_ID:
 	case S_WITH32:
 	case S_SEPCODE:
-	  parser.push_empty_scope ();
+	  if (flags & PDB_DUMP_SYM)
+	    gdb_printf ("  {unsupported}\n");
+	  else
+	    parser.push_empty_scope ();
 	  break;
 
-	case S_END:
-	case S_INLINESITE_END:
-	case S_PROC_ID_END:
-	  parser.handle_scope_end_sym ();
-	  break;
-
-	case S_FRAMEPROC:
-	  parser.handle_frameproc_sym (rec_data);
+	default:
+	  if (flags & PDB_DUMP_SYM)
+	    gdb_printf ("  {unsupported}\n");
 	  break;
 	}
 
@@ -1999,11 +2663,9 @@ pdb_read_sym_record_stream (pdb_per_objfile *pdb)
     }
 }
 
-/* Validate and parse a GSI hash region at DATA with DATA_SIZE bytes.
-   Returns the parsed header on success, std::nullopt on failure.  The data
-   pointer must point to the GSIHashHdr (i.e. past any PublicsStreamHeader).  */
+/* See pdb-internal.h.  */
 
-static std::optional<pdb_gsi_hdr>
+std::optional<pdb_gsi_hdr>
 pdb_parse_gsi_hash_header (gdb_byte *data, uint32_t data_size)
 {
   if (data_size < GSI_HASH_HDR_SIZE)
@@ -2036,7 +2698,38 @@ pdb_parse_gsi_hash_header (gdb_byte *data, uint32_t data_size)
     }
 
   hdr.hr = gdb::make_array_view (data + GSI_HASH_HDR_SIZE, hr_bytes);
+  hdr.bucket = gdb::make_array_view (hdr.hr.data () + hr_bytes, bucket_bytes);
   return hdr;
+}
+
+/* Print the symbol record at REC_DATA of kind RECTYPE and length RECLEN,
+   from the global symbol record stream.  RECLEN counts the kind field but
+   not itself.  Print {truncated} for a record too short for its kind, and
+   {unsupported} for a kind the dump does not decode.  */
+
+void
+pdb_dump_parse_record (pdb_per_objfile *pdb, gdb_byte *rec_data,
+		       uint16_t rectype, uint16_t reclen)
+{
+  /* RECLEN counts the record kind but not itself.  */
+  if (reclen < 2 || !pdb_sym_body_valid (rectype, rec_data, reclen - 2))
+    {
+      gdb_printf ("  {truncated}\n");
+      return;
+    }
+  pdb_sym_parser parser (pdb, nullptr, PDB_DUMP_SYM, nullptr, language_cplus_);
+  scoped_restore restore_parser
+    = make_scoped_restore (&pdb->cur_parser, &parser);
+
+  switch (rectype)
+    {
+    case S_PUB32:
+      parser.handle_pub_sym (rec_data, rectype);
+      break;
+    default:
+      gdb_printf ("  {unsupported}\n");
+      break;
+    }
 }
 
 /* See pdb-internal.h.  */
@@ -2534,6 +3227,8 @@ test_gsi_hash_header ()
   auto hdr = pdb_parse_gsi_hash_header (data.data (), data.size ());
   SELF_CHECK (hdr.has_value () && hdr->hr.size () == 8
 	      && hdr->hr.data () == data.data () + GSI_HASH_HDR_SIZE);
+  SELF_CHECK (hdr.has_value () && hdr->bucket.size () == 8
+	      && hdr->bucket.data () == hdr->hr.data () + 8);
 
   /* Check another signature, another version, more records or buckets
      than the data holds, and data shorter than the header.  */
@@ -3033,6 +3728,179 @@ test_scopes ()
     });
 }
 
+/* Return true if OUT holds TEXT.  */
+
+static bool
+has_text (const std::string &out, const std::string &text)
+{
+  return out.find (text) != std::string::npos;
+}
+
+/* Run the GDB command COMMAND and return what it printed.  */
+
+static std::string
+command_output (const std::string &command)
+{
+  std::string out;
+  execute_command_to_string (out, command.c_str (), 0, false);
+  return out;
+}
+
+/* Test pdb_sym_rec_type_name.  Check the name of a known kind, of S_SKIP,
+   and the form of a kind GDB does not know.  */
+
+static void
+test_sym_rec_type_name ()
+{
+  SELF_CHECK (pdb_sym_rec_type_name (S_GPROC32) == "S_GPROC32");
+  SELF_CHECK (pdb_sym_rec_type_name (S_SKIP) == "S_SKIP");
+  SELF_CHECK (pdb_sym_rec_type_name (0x9999) == "(unknown:9999)");
+}
+
+/* Test "maint info pdb-symbols" on a module built in memory.  The module
+   has a procedure with a local whose range and gap are empty, a procedure
+   of size 0, an S_GPROC32_ID, a thunk whose name holds an escape byte, a
+   record of a kind GDB does not know, and a procedure record cut short.
+   Check each record's line: the range of an empty procedure or range
+   shows its start only, the _ID procedure shows its id, the escape byte
+   is printed as \x1b, and the last two records print {unsupported} and
+   {truncated}.  Check the section names of 0 and of a section that is
+   not there, and that stream= and modi= reject a bad value.  */
+
+static void
+test_symbols_command ()
+{
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("f", 0, 0x40));
+  m.symbol (S_LOCAL, local_body ("v"));
+  gdb::byte_vector empty_range = defrange_reg_body (328, 1, 0x10, 0);
+  append_gap (empty_range, 4, 0);
+  m.symbol (S_DEFRANGE_REGISTER, empty_range);
+  m.symbol (S_END, {});
+  m.symbol (S_GPROC32, proc_body ("empty", 0x40, 0));
+  m.symbol (S_END, {});
+  gdb::byte_vector id_proc = proc_body ("idf", 0x50, 0x10);
+  put_u32 (id_proc, PDB_SYMBOL_FUNC_TYPE_OFFS, 0x1234);
+  m.symbol (S_GPROC32_ID, id_proc);
+  m.symbol (S_END, {});
+  gdb::byte_vector thunk (PDB_SYMBOL_THUNK_NAME_OFFS, 0);
+  thunk[PDB_SYMBOL_THUNK_SECTION_NUM_OFFS] = 1;
+  for (const char *p = "t\x1b[31m"; *p != '\0'; p++)
+    thunk.push_back (*p);
+  thunk.push_back (0);
+  m.symbol (S_THUNK32, thunk);
+  m.symbol (S_END, {});
+  m.symbol (0x9999, { 1, 2 });
+  m.symbol (S_GPROC32, gdb::byte_vector (4, 0));
+
+  read_one_module (m, [] (pdb_per_objfile *pdb, compunit_symtab *)
+    {
+      pdb->pdb_file_path = "pdb-selftest.pdb";
+      const std::string path = " path=pdb-selftest.pdb";
+      std::string out = command_output ("maint info pdb-symbols" + path);
+      SELF_CHECK (has_text (out, "00000000-0000003F [sz:64] ti=0000"));
+      SELF_CHECK (has_text (out, "range=[(unknown):00000010] gaps=[00000014]"));
+      SELF_CHECK (has_text (out, ":00000040 [sz:0] ti=0000 `empty`"));
+      SELF_CHECK (has_text (out, "[sz:16] id=1234 ti=0000 `idf`"));
+      SELF_CHECK (has_text (out, "sz=0 `t\\x1b[31m`"));
+      SELF_CHECK (!has_text (out, "\x1b"));
+      SELF_CHECK (has_text (out, "(unknown:9999)"));
+      SELF_CHECK (has_text (out, "{unsupported}"));
+      SELF_CHECK (has_text (out, "{truncated}"));
+      SELF_CHECK (has_text (out, "(scope end marker)"));
+
+      SELF_CHECK (strcmp (pdb->get_section_name (0), "(none)") == 0);
+      SELF_CHECK (strcmp (pdb->get_section_name (2), "(unknown)") == 0);
+
+      SELF_CHECK (error_of ([&] { command_output ("maint info pdb-symbols"
+						   + path + " stream=bogus"); })
+		  == "Unknown stream 'bogus'; use sym or psi.");
+      SELF_CHECK (error_of ([&] { command_output ("maint info pdb-symbols"
+						   + path + " modi=1"); })
+		  == "Module index 1 out of range: the last module is 0.");
+    });
+}
+
+/* Test "maint info pdb-sym-records" and "maint info pdb-psi" on streams
+   built in memory.  The symbol record stream holds an S_PUB32 and a record
+   of a kind GDB does not know.  The PSGSI's hash records name both, then
+   hold an empty slot and an offset past the stream.  Its address map
+   names the S_PUB32 and an offset past the stream.  Check each record's
+   line, that the empty slot is printed as empty, that both bad offsets
+   are printed as out of bounds, and that neither command takes modi=.
+   Check that pdb_dump_parse_record prints a record whose length cannot
+   hold its kind as cut short.  */
+
+static void
+test_sym_records_commands ()
+{
+  pdb_per_objfile records (nullptr);
+  gdb::byte_vector hr;
+  add_sym_record (records, hr, S_PUB32, pub32_body (0, 1, 0x100, "pub"));
+  add_sym_record (records, hr, 0x9999, { 0, 0 });
+  put_u32 (hr, hr.size (), 0);
+  put_u32 (hr, hr.size (), 1);
+  put_u32 (hr, hr.size (), 0x8000);
+  put_u32 (hr, hr.size (), 1);
+
+  gdb::byte_vector gsi;
+  put_u32 (gsi, 0, GSI_HASH_HDR_SIGNATURE);
+  put_u32 (gsi, 4, GSI_HASH_HDR_VERSION);
+  put_u32 (gsi, 8, hr.size ());
+  put_u32 (gsi, 12, 0);
+  gsi.insert (gsi.end (), hr.begin (), hr.end ());
+  gdb::byte_vector addr_map;
+  put_u32 (addr_map, 0, 0);
+  put_u32 (addr_map, 4, 0x7fff);
+  gdb::byte_vector psgsi (PSGSI_HDR_SIZE, 0);
+  put_u32 (psgsi, PSGSI_HDR_SYM_HASH_OFFS, gsi.size ());
+  put_u32 (psgsi, PSGSI_HDR_ADDR_MAP_OFFS, addr_map.size ());
+  psgsi.insert (psgsi.end (), gsi.begin (), gsi.end ());
+  psgsi.insert (psgsi.end (), addr_map.begin (), addr_map.end ());
+
+  test_pdb file;
+  file.streams.resize (5);
+  file.streams.push_back (psgsi);
+  file.build ();
+  test_module_reader r (file, 1);
+  if (r.pdb == nullptr)
+    return;
+  r.pdb->sym_record_data = records.sym_record_data;
+  r.pdb->psgsi_stream = 5;
+  r.pdb->pdb_file_path = "pdb-selftest.pdb";
+  const std::string path = " path=pdb-selftest.pdb";
+
+  std::string out = command_output ("maint info pdb-sym-records" + path);
+  SELF_CHECK (has_text (out, "[0] 110e S_PUB32"));
+  SELF_CHECK (has_text (out, "flags=00000000 `pub`"));
+  SELF_CHECK (has_text (out, "[1] 9999 (unknown:9999)"));
+  SELF_CHECK (has_text (out, "{unsupported}"));
+
+  out = command_output ("maint info pdb-psi" + path);
+  SELF_CHECK (has_text (out, "[0] offset:0"));
+  SELF_CHECK (has_text (out, "[2] (empty)"));
+  SELF_CHECK (has_text (out, "[3] offset=32767 (out of bounds)"));
+  SELF_CHECK (has_text (out, "Address map: 2 entries"));
+  SELF_CHECK (has_text (out, "[1] offset=32767 (out of bounds)"));
+
+  for (const char *command : { "maint info pdb-sym-records",
+			       "maint info pdb-psi" })
+    SELF_CHECK (error_of ([&] { command_output (std::string (command) + path
+						 + " modi=0"); })
+		== "Unknown argument \"modi=0\"; the arguments are path=.");
+
+  for (uint16_t reclen : { 0, 1 })
+    {
+      std::string printed;
+      execute_fn_to_string (printed, [&] ()
+	{
+	  pdb_dump_parse_record (r.pdb, r.pdb->sym_record_data.data () + 4,
+				 S_PUB32, reclen);
+	}, false);
+      SELF_CHECK (has_text (printed, "{truncated}"));
+    }
+}
+
 /* Test how the reader attaches locations to locals.  Build procedures and
    check the entries of each local's baton.  A procedure's S_FRAMEPROC gives
    the frame register of its frame-relative locals, and the next procedure
@@ -3269,6 +4137,8 @@ test_sym_body_valid ()
     S_LOCAL, S_BLOCK32, S_FRAMEPROC, S_DEFRANGE_REGISTER,
     S_DEFRANGE_REGISTER_REL, S_DEFRANGE_FRAMEPOINTER_REL,
     S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE,
+    S_OBJNAME, S_BPREL32, S_LMANDATA, S_GMANDATA, S_SECTION, S_EXPORT,
+    S_COFFGROUP, S_FILESTATIC, S_COBOLUDT,
   };
 
   for (uint16_t kind : kinds)
@@ -3486,6 +4356,12 @@ INIT_GDB_FILE (pdb_read_symbols)
 			    pdb::selftests::test_prologue_ends);
   selftests::register_test ("pdb-scopes",
 			    pdb::selftests::test_scopes);
+  selftests::register_test ("pdb-sym-rec-type-name",
+			    pdb::selftests::test_sym_rec_type_name);
+  selftests::register_test ("pdb-symbols-command",
+			    pdb::selftests::test_symbols_command);
+  selftests::register_test ("pdb-sym-records-commands",
+			    pdb::selftests::test_sym_records_commands);
   selftests::register_test ("pdb-defrange-parse",
 			    pdb::selftests::test_defrange_parse);
   selftests::register_test ("pdb-defrange-vframe",

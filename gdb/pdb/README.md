@@ -226,6 +226,9 @@ argument, a PDB that is not loaded or a module that is not there is an error.
 | `maintenance info pdb-files-c13`   | Source files per module (C13 checksums), with checksum    |
 |                                    | type (MD5/SHA-1/SHA-256) and hash values                  |
 | `maintenance info pdb-lines`       | C13 line info: section:offset ranges and line mappings    |
+| `maintenance info pdb-symbols`     | Raw CodeView symbol records from module streams           |
+| `maintenance info pdb-sym-records` | Records from the global Symbol Record Stream              |
+| `maintenance info pdb-psi`         | PSGSI (Public Symbol Index) hash table dump, address map  |
 | `maintenance info pdb-locations`   | Variable location batons (ranges, register/offset, gaps); |
 |                                    | optional `modi=N`, `symbol=NAME` and `pc=ADDR` filters    |
 | `maintenance info pdb-types`       | TPI type records from the PDB                             |
@@ -328,6 +331,7 @@ stops at a depth of 1000 with an unsupported type.
   spilled-member flag) shows as optimized out.
   The line table marks where each function's prologue ends.
   `maintenance info pdb-locations`.
+- `maintenance info pdb-symbols`, `pdb-sym-records` and `pdb-psi`.
 
 ## Memory Allocations
 
