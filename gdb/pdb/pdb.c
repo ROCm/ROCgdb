@@ -33,6 +33,7 @@
 #include "buildsym.h"
 #include "complaints.h"
 #include "block.h"
+#include "filenames.h"
 #include "symfile.h"
 #include "osabi.h"
 #include "gdbarch.h"
@@ -40,6 +41,7 @@
 #include "cli/cli-cmds.h"
 #include "gdbsupport/common-utils.h"
 #include "gdbsupport/filestuff.h"
+#include "gdbsupport/pathstuff.h"
 #include "gdbsupport/scope-exit.h"
 #include "gdbsupport/selftest.h"
 
@@ -552,27 +554,31 @@ pdb_read_info_stream (pdb_per_objfile *pdb)
   return pdb_decode_info_stream (pdb->info_data);
 }
 
-/* Validate that the PDB matches the EXE's CodeView RSDS record, as
-   microsoft-pdb's PDB::OpenValidate does: the PDB info stream has the
-   same GUID and an age at least the EXE's, as writing to a PDB (for
-   instance to source-index it) raises its age; and the DBI stream, once
-   read (DBI_AGE nonzero), has the EXE's age.  Returns true on match, false
-   on mismatch.  On false, the caller MUST drop this PDB file: symbol
-   offsets, line tables and type indices are all keyed to the exact build
-   that produced the EXE, so a mismatched PDB cannot be safely used.
-   Mirrors the build-id check GDB performs for separate debug files (see
-   build_id_verify).
+/* Whether a PDB matches the EXE's CodeView RSDS record, as microsoft-pdb's
+   PDB::OpenValidate checks: the PDB info stream INFO has the same GUID and
+   an age at least the EXE's, as writing to a PDB (for instance to
+   source-index it) raises its age; and the DBI stream, once read (DBI_AGE
+   nonzero), has the EXE's age.  Symbol offsets, line tables and type
+   indices are keyed to the exact build that produced the EXE, so a
+   mismatched PDB cannot be used.  Mirrors the build-id check GDB performs
+   for separate debug files (see build_id_verify).  */
 
-   TODO: Implement logic that will skip wrong candidates and keep searching
-   other locations for the PDB with matching GUID/age.  */
+static bool
+pdb_ids_match (const pdb_rsds_info &rsds, const pdb_info_stream &info,
+	       uint32_t dbi_age)
+{
+  return (memcmp (info.guid, rsds.guid.data (), 16) == 0
+	  && info.age >= rsds.age
+	  && (dbi_age == 0 || dbi_age == rsds.age));
+}
+
+/* As pdb_ids_match, and report a mismatch.  */
 
 static bool
 pdb_validate_guid (pdb_per_objfile *pdb, const pdb_rsds_info &rsds,
 		   const pdb_info_stream &info, uint32_t dbi_age)
 {
-  if (memcmp (info.guid, rsds.guid.data (), 16) == 0
-      && info.age >= rsds.age
-      && (dbi_age == 0 || dbi_age == rsds.age))
+  if (pdb_ids_match (rsds, info, dbi_age))
     return true;
 
   /* The DBI age is not known until the DBI stream is read.  */
@@ -1719,6 +1725,37 @@ pdb_expand_all_modules (pdb_per_objfile *pdb)
 		  pdb->modules.size (), ms);
 }
 
+/* Whether the PDB at PATH matches RSDS (pdb_ids_match).  A file that
+   cannot be read does not.  */
+
+static bool
+pdb_file_matches (const std::string &path, const pdb_rsds_info &rsds)
+{
+  pdb_per_objfile probe (nullptr);
+  probe.pdb_file_path = path;
+  try
+    {
+      if (!pdb_map_file (&probe))
+	return false;
+      pdb_read_msf_header (&probe);
+      pdb_read_stream_directory (&probe);
+      pdb_info_stream info = pdb_read_info_stream (&probe);
+      uint32_t dbi_age = 0;
+      if (PDB_STREAM_DBI < probe.streams.size ()
+	  && probe.streams[PDB_STREAM_DBI].size >= DBI_HDR_AGE_OFFS + 4)
+	{
+	  gdb::byte_vector scratch;
+	  dbi_age = read_u32 (pdb_stream_bytes (&probe, PDB_STREAM_DBI,
+						DBI_HDR_AGE_OFFS, 4, scratch));
+	}
+      return pdb_ids_match (rsds, info, dbi_age);
+    }
+  catch (const gdb_exception_error &)
+    {
+      return false;
+    }
+}
+
 /* Load the PDB file for the given pdb context: find it and map it
    read-only into pdb->file_mapping, with its path in pdb->pdb_file_path.
    The mapping remains for the lifetime of the pdb_per_objfile.  Returns
@@ -1728,7 +1765,13 @@ static bool
 pdb_load_pdb_file (pdb_per_objfile *pdb, const pdb_rsds_info &rsds)
 {
   /* Find the PDB file on disk.  */
-  std::string pdb_path = pdb_find_pdb_file (pdb->objfile, rsds);
+  std::string pdb_path
+    = pdb_find_pdb_file (bfd_get_filename (pdb->objfile->obfd.get ()), rsds,
+			 (pdb->objfile->flags & OBJF_MAINLINE) != 0,
+			 [&] (const std::string &path)
+      {
+	return pdb_file_matches (path, rsds);
+      });
   if (pdb_path.empty ())
     return false;
 
@@ -2706,6 +2749,80 @@ test_validate_guid ()
       guid[i] ^= 1;
       SELF_CHECK (!pdb_validate_guid (&pdb, rsds, info, 0));
     }
+}
+
+/* Check that a PDB next to the executable whose GUID differs does not
+   match, that the search finds the matching one in debug-file-directory,
+   and that it returns the stale one when no PDB matches.  */
+
+static void
+test_find_matching_pdb ()
+{
+  pdb_rsds_info rsds;
+  for (int i = 0; i < 16; i++)
+    rsds.guid[i] = i;
+  rsds.age = 3;
+  rsds.pdb_path = "pdb-selftest-match.pdb";
+
+  /* Write a PDB whose Info stream has GUID and AGE, and whose DBI stream
+     has AGE, to PATH.  */
+  auto write_pdb = [] (const std::string &path,
+		       const std::array<gdb_byte, 16> &guid, uint32_t age)
+    {
+      test_pdb file;
+      file.streams.resize (4);
+      gdb::byte_vector info (INFO_STREAM_MIN_SIZE, 0);
+      put_u32 (info, 8, age);
+      std::copy (guid.begin (), guid.end (), info.begin () + 12);
+      file.streams[PDB_STREAM_PDB] = info;
+      gdb::byte_vector dbi (DBI_HDR_SIZE, 0);
+      put_u32 (dbi, DBI_HDR_AGE_OFFS, age);
+      file.streams[PDB_STREAM_DBI] = dbi;
+      file.build ();
+      gdb_file_up f = gdb_fopen_cloexec (path.c_str (), "wb");
+      SELF_CHECK (f != nullptr);
+      if (f != nullptr)
+	fwrite (file.bytes.data (), 1, file.bytes.size (), f.get ());
+    };
+
+  std::string exe_dir = gdb_abspath ("pdb-selftest-exe");
+  std::string dfd = gdb_abspath ("pdb-selftest-dfd");
+  mkdir_recursive (exe_dir.c_str ());
+  mkdir_recursive (dfd.c_str ());
+  std::string exe = exe_dir + "/a.exe";
+  std::string stale = exe_dir + "/" + rsds.pdb_path;
+  std::string good = dfd + "/" + rsds.pdb_path;
+  std::array<gdb_byte, 16> other = rsds.guid;
+  other[0] ^= 1;
+  write_pdb (stale, other, rsds.age);
+  write_pdb (good, rsds.guid, rsds.age);
+
+  std::string saved_dirs = debug_file_directory;
+  SCOPE_EXIT
+    {
+      debug_file_directory = saved_dirs;
+      unlink (stale.c_str ());
+      unlink (good.c_str ());
+      rmdir (exe_dir.c_str ());
+      rmdir (dfd.c_str ());
+    };
+  debug_file_directory = dfd;
+
+  SELF_CHECK (!pdb_file_matches (stale, rsds));
+  SELF_CHECK (pdb_file_matches (good, rsds));
+  auto find = [&] ()
+    {
+      return pdb_find_pdb_file (exe.c_str (), rsds, false,
+				[&] (const std::string &path)
+	{
+	  return pdb_file_matches (path, rsds);
+	});
+    };
+  SELF_CHECK (FILENAME_CMP (find ().c_str (), good.c_str ()) == 0);
+
+  /* With no matching PDB, the first one found is returned.  */
+  unlink (good.c_str ());
+  SELF_CHECK (FILENAME_CMP (find ().c_str (), stale.c_str ()) == 0);
 }
 
 /* Return a DBI module record.  It holds the fixed part, then the module
@@ -3884,6 +4001,8 @@ and source path conversion."),
 			      pdb::selftests::test_info_stream);
   ::selftests::register_test ("pdb-validate-guid",
 			      pdb::selftests::test_validate_guid);
+  ::selftests::register_test ("pdb-find-matching-pdb",
+			      pdb::selftests::test_find_matching_pdb);
   ::selftests::register_test ("pdb-dbi-header",
 			      pdb::selftests::test_dbi_header);
   ::selftests::register_test ("pdb-named-stream-map",

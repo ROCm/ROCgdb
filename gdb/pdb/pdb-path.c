@@ -24,6 +24,7 @@
 #include "objfiles.h"
 #include "pdb/pdb-internal.h"
 #include "gdb_bfd.h"
+#include "gdbsupport/gdb_vecs.h"
 
 #include "coff/internal.h"
 #include "libcoff.h"
@@ -34,6 +35,10 @@
 #include <mutex>
 #include <set>
 #include <unordered_map>
+#include <vector>
+#ifdef _WIN32
+#include <stdint.h>
+#endif
 #include "filenames.h"
 #include "gdbsupport/filestuff.h"
 #include "gdbsupport/pathstuff.h"
@@ -41,6 +46,30 @@
 #include "gdbsupport/scope-exit.h"
 #include <unistd.h>
 #include <sys/stat.h>
+
+/* <windows.h>, which <winsock2.h> also includes, cannot be included: its
+   ISPTR, ISFCN, ISARY and ISTAG macros clash with coff/internal.h's.
+   FIXME: Move these declarations into a separate file.  */
+#ifdef _WIN32
+extern "C"
+{
+  /* advapi32.dll: registry.  */
+  long __stdcall RegOpenKeyExA (void *, const char *, unsigned long,
+				unsigned long, void **);
+  long __stdcall RegQueryValueExA (void *, const char *, unsigned long *,
+				   unsigned long *, unsigned char *,
+				   unsigned long *);
+  long __stdcall RegCloseKey (void *);
+  /* kernel32.dll.  */
+  unsigned long __stdcall ExpandEnvironmentStringsA (const char *, char *,
+						     unsigned long);
+}
+
+#define PDB_HKCU ((void *) (intptr_t) 0x80000001)
+#define PDB_HKLM ((void *) (intptr_t) 0x80000002)
+#define PDB_KEY_QUERY_VALUE 0x0001
+
+#endif
 
 namespace pdb
 {
@@ -226,6 +255,185 @@ pdb_get_basename (std::string_view path, strip_ext strip = strip_ext::no)
 
   return path;
 }
+
+/* The extension of the file PATH names, without its dot ("exe" for
+   "dir/prog.exe"), or "" when it has none.  Returns a view into PATH.  */
+
+static std::string_view
+pdb_get_extension (std::string_view path)
+{
+  size_t slash = path.find_last_of ("/\\");
+  size_t dot = path.find_last_of ('.');
+
+  if (dot == std::string_view::npos
+      || (slash != std::string_view::npos && dot < slash))
+    return {};
+
+  return path.substr (dot + 1);
+}
+
+/* Return whether DIR, an entry of a symbol path, names a symbol server
+   or a symbol server cache rather than a directory.  Such an entry starts
+   with SRV*, SYMSRV* or CACHE*, in any case, as Microsoft's symbol
+   handler reads them.  */
+
+static bool
+pdb_symbol_server_entry (const std::string &dir)
+{
+  for (const char *prefix : { "SRV*", "SYMSRV*", "CACHE*" })
+    if (strncasecmp (dir.c_str (), prefix, strlen (prefix)) == 0)
+      return true;
+  return false;
+}
+
+/* Return DIR and NAME joined by '/', unless DIR is empty or already ends
+   in a separator.  Symbol paths are Windows paths, on any host, so '\'
+   counts as a separator too.  */
+
+static std::string
+pdb_join_path (std::string dir, std::string_view name)
+{
+  if (!dir.empty () && dir.back () != '/' && dir.back () != '\\')
+    dir += '/';
+  return dir + std::string (name);
+}
+
+/* Look for PDB_NAME in the directories of SEARCH_PATH and return the
+   first path PRESENT accepts, or "" when there is none.  SEARCH_PATH is
+   a ';'-separated list of directories.  In each directory DIR, try
+   DIR/EXE_EXT/PDB_NAME first, where EXE_EXT is the executable's
+   extension ("exe", "dll"), and then DIR/PDB_NAME.  Skip empty entries
+   and symbol server entries, as GDB does not download PDBs.  */
+
+static std::string
+pdb_search_path (const char *search_path, std::string_view pdb_name,
+		 std::string_view exe_ext, pdb_file_present_ftype present)
+{
+  if (search_path == nullptr || pdb_name.empty ())
+    return "";
+
+  const char *p = search_path;
+  while (*p != '\0')
+    {
+      const char *semicolon = strchr (p, ';');
+      size_t len = semicolon != nullptr ? semicolon - p : strlen (p);
+      std::string dir (p, len);
+      p += len + (semicolon != nullptr ? 1 : 0);
+
+      if (dir.empty () || pdb_symbol_server_entry (dir))
+	continue;
+
+      if (!exe_ext.empty ())
+	{
+	  std::string path = pdb_join_path (pdb_join_path (dir, exe_ext),
+					     pdb_name);
+	  if (present (path))
+	    return path;
+	}
+
+      std::string path = pdb_join_path (dir, pdb_name);
+      if (present (path))
+	return path;
+    }
+
+  return "";
+}
+
+#ifdef _WIN32
+
+/* Registry value types.  */
+inline constexpr unsigned long PDB_REG_SZ = 1;
+inline constexpr unsigned long PDB_REG_EXPAND_SZ = 2;
+
+/* Return the search path that a registry value of type TYPE holding
+   VALUE gives.  Strip the terminating NULs the registry may store.  A
+   REG_SZ value is the path as it is; a REG_EXPAND_SZ value has its %VAR%
+   references expanded.  Any other type gives "".  */
+
+static std::string
+pdb_registry_value_path (unsigned long type, std::string value)
+{
+  while (!value.empty () && value.back () == '\0')
+    value.pop_back ();
+
+  if (type == PDB_REG_SZ)
+    return value;
+  if (type != PDB_REG_EXPAND_SZ || value.empty ())
+    return "";
+
+  unsigned long needed = ExpandEnvironmentStringsA (value.c_str (), nullptr,
+						    0);
+  if (needed == 0)
+    return "";
+  std::string expanded (needed, '\0');
+  unsigned long written = ExpandEnvironmentStringsA (value.c_str (),
+						     &expanded[0], needed);
+  /* A variable changed between the two calls.  */
+  if (written == 0 || written > needed)
+    return "";
+  expanded.resize (written);
+  while (!expanded.empty () && expanded.back () == '\0')
+    expanded.pop_back ();
+  return expanded;
+}
+
+/* Return the search path in the SymbolSearchPath value under ROOT_KEY's
+   Software\Microsoft\VisualStudio\MSPDB key, or "" when there is none.
+   Microsoft's PDB locator (microsoft-pdb, PDB/dbi/locator.cpp) reads this
+   value under HKEY_CURRENT_USER and HKEY_LOCAL_MACHINE.  */
+
+static std::string
+pdb_read_win_registry_search_path (void *root_key)
+{
+  void *hkey;
+  if (RegOpenKeyExA (root_key, "Software\\Microsoft\\VisualStudio\\MSPDB",
+		     0, PDB_KEY_QUERY_VALUE, &hkey) != 0)
+    return "";
+  SCOPE_EXIT { RegCloseKey (hkey); };
+
+  unsigned long size = 0;
+  if (RegQueryValueExA (hkey, "SymbolSearchPath", nullptr, nullptr, nullptr,
+			&size) != 0
+      || size == 0)
+    return "";
+
+  std::string value (size, '\0');
+  unsigned long type;
+  if (RegQueryValueExA (hkey, "SymbolSearchPath", nullptr, &type,
+			(unsigned char *) &value[0], &size) != 0)
+    return "";
+  value.resize (std::min<size_t> (size, value.size ()));
+
+  return pdb_registry_value_path (type, std::move (value));
+}
+
+#endif /* _WIN32 */
+
+/* Return the registry's SymbolSearchPath, from HKEY_LOCAL_MACHINE when
+   MACHINE is true and from HKEY_CURRENT_USER otherwise.  Each value is
+   read once per GDB session; a later change to it is not seen.  A host
+   other than Windows has no registry, so return "" there.  */
+
+static std::string
+pdb_registry_search_path (bool machine)
+{
+#ifdef _WIN32
+  static std::optional<std::string> values[2];
+  std::optional<std::string> &value = values[machine];
+
+  if (!value.has_value ())
+    value = pdb_read_win_registry_search_path (machine ? PDB_HKLM : PDB_HKCU);
+  return *value;
+#else
+  return "";
+#endif
+}
+
+/* The function pdb_find_pdb_file reads the registry with.  A selftest
+   replaces it to give the registry values it needs.  */
+
+static std::string (*pdb_registry_reader) (bool machine)
+  = pdb_registry_search_path;
 
 /* Return the index in IMAGE's sections of the section that contains the
    virtual address range [VA, VA + SIZE), or -1.  */
@@ -432,18 +640,38 @@ pdb_read_rsds_info (bfd *abfd)
 /* See pdb-internal.h.  */
 
 std::string
-pdb_find_pdb_file (const objfile *objfile, const pdb_rsds_info &rsds)
+pdb_find_pdb_file (const char *exe_path, const pdb_rsds_info &rsds,
+		   bool mainline, pdb_file_present_ftype matches)
 {
-  return pdb_find_pdb_file (bfd_get_filename (objfile->obfd.get ()), rsds,
-			    (objfile->flags & OBJF_MAINLINE) != 0,
-			    file_present);
+  std::string first;
+  std::string path
+    = pdb_find_pdb_file (exe_path, rsds, [&] (const std::string &candidate)
+      {
+	if (!file_present (candidate))
+	  return false;
+	if (first.empty ())
+	  first = candidate;
+	return matches (candidate);
+      });
+  if (!path.empty ())
+    return path;
+
+  if (first.empty () && mainline && info_verbose)
+    {
+      if (!rsds.pdb_path.empty ())
+	gdb_printf ("PDB file not found for RSDS: %s\n",
+		    rsds.pdb_path.c_str ());
+      else
+	gdb_printf ("PDB file not found for EXE: %s\n", exe_path);
+    }
+  return first;
 }
 
 /* See pdb-internal.h.  */
 
 std::string
 pdb_find_pdb_file (const char *exe_path, const pdb_rsds_info &rsds,
-		   bool mainline, pdb_file_present_ftype present)
+		   pdb_file_present_ftype present)
 {
   pdb_dbg_printf ("RSDS info: guid=%s age=%u path=%s",
 		  pdb_format_guid (rsds.guid.data ()).c_str (), rsds.age,
@@ -461,6 +689,7 @@ pdb_find_pdb_file (const char *exe_path, const pdb_rsds_info &rsds,
 
   std::string_view exe_dir = pdb_get_dirname (exe_path);
   std::string_view exe_name = pdb_get_basename (exe_path, strip_ext::yes);
+  std::string_view exe_ext = pdb_get_extension (exe_path);
   std::string path;
 
   /* Derive the PDB basename from the RSDS record when it is present.  */
@@ -490,6 +719,26 @@ pdb_find_pdb_file (const char *exe_path, const pdb_rsds_info &rsds,
 	return path;
     }
 
+  /* Choose the name the PDB is looked for under in the directories
+     below.  Use the name the RSDS record gives, or the executable's name
+     with ".pdb" when the record gives none.  */
+  std::string pdb_name (pdb_basename);
+  if (pdb_name.empty () && !exe_name.empty ())
+    pdb_name = std::string (exe_name) + ".pdb";
+
+  /* Try each entry in debug-file-directory.  */
+  if (!debug_file_directory.empty () && !pdb_name.empty ())
+    {
+      std::vector<gdb::unique_xmalloc_ptr<char>> dirs
+	= dirnames_to_char_ptr_vec (debug_file_directory.c_str ());
+      for (const auto &dir : dirs)
+	{
+	  path = pdb_join_path (dir.get (), pdb_name);
+	  if (found (path, "Using PDB from debug-file-directory"))
+	    return path;
+	}
+    }
+
   /* Try the RSDS path as-is, unless it is a network path
      (\\host\share\...) or a device path (\\?\..., \\.\...): opening one
      named by an untrusted executable makes Windows send the user's
@@ -516,13 +765,33 @@ pdb_find_pdb_file (const char *exe_path, const pdb_rsds_info &rsds,
 	return path;
     }
 
-  if (mainline && info_verbose)
+  /* Search the symbol paths, in the order Microsoft's PDB locator reads
+     them: _NT_ALT_SYMBOL_PATH, _NT_SYMBOL_PATH, and then the registry's
+     SymbolSearchPath, which exists only on a Windows host.  Read each
+     path only when the ones before it do not give the PDB.  See
+     https://learn.microsoft.com/en-us/windows/win32/debug/symbol-paths
+     and microsoft-pdb PDB/dbi/locator.cpp.  */
+  auto try_search_path = [&] (const std::string &search_path,
+			      const char *msg)
     {
-      if (!pdb_path.empty ())
-	gdb_printf ("PDB file not found for RSDS: %s\n", pdb_path.c_str ());
-      else
-	gdb_printf ("PDB file not found for EXE: %s\n", exe_path);
-    }
+      path = pdb_search_path (search_path.c_str (), pdb_name, exe_ext,
+			      present);
+      if (path.empty ())
+	return false;
+      pdb_dbg_printf ("%s: %s", msg, path.c_str ());
+      return true;
+    };
+  const char *alt_path = getenv ("_NT_ALT_SYMBOL_PATH");
+  const char *sym_path = getenv ("_NT_SYMBOL_PATH");
+  if (try_search_path (alt_path != nullptr ? alt_path : "",
+		       "Using PDB path from _NT_ALT_SYMBOL_PATH")
+      || try_search_path (sym_path != nullptr ? sym_path : "",
+			  "Using PDB path from _NT_SYMBOL_PATH")
+      || try_search_path (pdb_registry_reader (false),
+			  "Using PDB path from HKCU")
+      || try_search_path (pdb_registry_reader (true),
+			  "Using PDB path from HKLM"))
+    return path;
 
   return "";
 }
@@ -758,7 +1027,7 @@ test_find_pdb_file ()
   rsds.pdb_path = abs_rsds;
   auto find = [&] ()
     {
-      return pdb_find_pdb_file ("dir/prog.exe", rsds, true, present);
+      return pdb_find_pdb_file ("dir/prog.exe", rsds, present);
     };
 
   SELF_CHECK (find ().empty ());
@@ -772,7 +1041,7 @@ test_find_pdb_file ()
   /* For an executable named without a directory, the base name from the
      RSDS record is looked for in the current directory.  */
   files.insert ("linked.pdb");
-  SELF_CHECK (pdb_find_pdb_file ("prog.exe", rsds, true, present)
+  SELF_CHECK (pdb_find_pdb_file ("prog.exe", rsds, present)
 	      == "linked.pdb");
   files.erase ("linked.pdb");
 
@@ -780,10 +1049,10 @@ test_find_pdb_file ()
      name.  For an executable in the current directory, it is looked for
      there.  */
   pdb_rsds_info none;
-  SELF_CHECK (pdb_find_pdb_file ("dir/prog.exe", none, true, present)
+  SELF_CHECK (pdb_find_pdb_file ("dir/prog.exe", none, present)
 	      == "dir/prog.pdb");
   files.insert ("prog.pdb");
-  SELF_CHECK (pdb_find_pdb_file ("prog.exe", none, true, present)
+  SELF_CHECK (pdb_find_pdb_file ("prog.exe", none, present)
 	      == "prog.pdb");
 
   /* A network or device path, or a relative one, is not opened, but its
@@ -803,7 +1072,134 @@ test_find_pdb_file ()
     }
 }
 
-/* The directory and base name of a path, with either separator.  */
+/* Test the order pdb_find_pdb_file searches in when the PDB is not next
+   to the executable.  Check that it tries each directory of
+   debug-file-directory in order, then the RSDS path, then
+   _NT_ALT_SYMBOL_PATH and _NT_SYMBOL_PATH, and last the registry's
+   SymbolSearchPath under HKEY_CURRENT_USER and then HKEY_LOCAL_MACHINE.
+   Check that the registry is read only when it is needed.  */
+
+static void
+test_find_pdb_file_search ()
+{
+  const std::string saved_dirs = debug_file_directory;
+  const char *alt = getenv ("_NT_ALT_SYMBOL_PATH");
+  const char *sym = getenv ("_NT_SYMBOL_PATH");
+  const std::string saved_alt = alt != nullptr ? alt : "";
+  const std::string saved_sym = sym != nullptr ? sym : "";
+  const bool had_alt = alt != nullptr, had_sym = sym != nullptr;
+  SCOPE_EXIT
+    {
+      debug_file_directory = saved_dirs;
+      if (had_alt)
+	setenv ("_NT_ALT_SYMBOL_PATH", saved_alt.c_str (), 1);
+      else
+	unsetenv ("_NT_ALT_SYMBOL_PATH");
+      if (had_sym)
+	setenv ("_NT_SYMBOL_PATH", saved_sym.c_str (), 1);
+      else
+	unsetenv ("_NT_SYMBOL_PATH");
+      pdb_registry_reader = pdb_registry_search_path;
+    };
+
+  /* Replace the registry by these two search paths, for
+     HKEY_CURRENT_USER and HKEY_LOCAL_MACHINE, and count the reads.  */
+  static std::string registry[2];
+  static int registry_reads;
+  registry[0] = registry[1] = "";
+  pdb_registry_reader = [] (bool machine)
+    {
+      registry_reads++;
+      return registry[machine];
+    };
+
+  std::set<std::string> files = { "first/linked.pdb", "second/linked.pdb",
+				  "env/linked.pdb", "env/exe/linked.pdb" };
+  auto present = [&] (const std::string &path)
+    {
+      return files.count (path) != 0;
+    };
+
+  /* Use a path that is absolute on this host, once spelled as the RSDS
+     record gives it and once as GDB tries it.  */
+#ifdef _WIN32
+  const char *abs_rsds = "C:\\nowhere\\linked.pdb";
+  const char *abs_path = "C:/nowhere/linked.pdb";
+#else
+  const char *abs_rsds = "/nowhere/linked.pdb";
+  const char *abs_path = "/nowhere/linked.pdb";
+#endif
+
+  pdb_rsds_info rsds;
+  rsds.pdb_path = abs_rsds;
+  auto find = [&] (const std::string &dirs, const char *alt_path,
+		   const char *sym_path)
+    {
+      debug_file_directory = dirs;
+      setenv ("_NT_ALT_SYMBOL_PATH", alt_path, 1);
+      setenv ("_NT_SYMBOL_PATH", sym_path, 1);
+      return pdb_find_pdb_file ("dir/prog.exe", rsds, present);
+    };
+
+  const std::string sep (1, DIRNAME_SEPARATOR);
+
+  /* The debug directories in their order, a missing one skipped, and
+     before the environment.  */
+  SELF_CHECK (find ("first" + sep + "second", "env", "env")
+	      == "first/linked.pdb");
+  SELF_CHECK (find ("second" + sep + "first", "", "") == "second/linked.pdb");
+  SELF_CHECK (find ("none" + sep + "second", "", "") == "second/linked.pdb");
+
+  /* The RSDS path after the debug directories, before the environment.  */
+  files.insert (abs_path);
+  SELF_CHECK (find ("first", "env", "env") == "first/linked.pdb");
+  SELF_CHECK (find ("", "env", "env") == abs_path);
+  files.erase (abs_path);
+
+  /* _NT_ALT_SYMBOL_PATH before _NT_SYMBOL_PATH, and in each directory
+     the executable's extension subdirectory first.  */
+  SELF_CHECK (find ("", "env", "first") == "env/exe/linked.pdb");
+  SELF_CHECK (find ("", "", "env") == "env/exe/linked.pdb");
+  files.erase ("env/exe/linked.pdb");
+  SELF_CHECK (find ("", "", "env") == "env/linked.pdb");
+  SELF_CHECK (find ("", "", ";first;;env;") == "first/linked.pdb");
+
+  /* A Windows path in the environment.  */
+  files.insert ("C:\\sym\\env/linked.pdb");
+  SELF_CHECK (find ("", "C:\\sym\\env", "") == "C:\\sym\\env/linked.pdb");
+
+  /* Check that the registry comes after the environment, and
+     HKEY_CURRENT_USER before HKEY_LOCAL_MACHINE.  */
+  files = { "env/linked.pdb", "user/linked.pdb", "machine/linked.pdb" };
+  registry[0] = "user";
+  registry[1] = "machine";
+  registry_reads = 0;
+  SELF_CHECK (find ("", "", "env") == "env/linked.pdb");
+  /* Check that the registry is not read when the environment gives the
+     PDB.  */
+  SELF_CHECK (registry_reads == 0);
+  SELF_CHECK (find ("", "", "") == "user/linked.pdb");
+  SELF_CHECK (registry_reads == 1);
+  registry[0] = "srv*c:/symbols*https://msdl.example;none";
+  SELF_CHECK (find ("", "", "") == "machine/linked.pdb");
+  SELF_CHECK (registry_reads == 3);
+  registry[0] = registry[1] = "";
+
+  /* Check that, when the RSDS record gives no PDB name, the debug
+     directories and the symbol paths are searched for the executable's
+     name with ".pdb".  */
+  rsds.pdb_path.clear ();
+  files = { "first/prog.pdb", "env/exe/prog.pdb" };
+  SELF_CHECK (find ("first", "env", "") == "first/prog.pdb");
+  SELF_CHECK (find ("", "env", "") == "env/exe/prog.pdb");
+  rsds.pdb_path = abs_rsds;
+
+  files.clear ();
+  SELF_CHECK (find ("first", "env", "env").empty ());
+}
+
+/* Splitting a path into its directory, base name and extension; both
+   separators count.  */
 
 static void
 test_path_parts ()
@@ -817,6 +1213,11 @@ test_path_parts ()
   SELF_CHECK (pdb_get_basename ("/a/b.c.pdb", strip_ext::yes) == "b.c");
   SELF_CHECK (pdb_get_basename ("noext", strip_ext::yes) == "noext");
   SELF_CHECK (pdb_get_basename ("a/").empty ());
+
+  SELF_CHECK (pdb_get_extension ("a/b.exe") == "exe");
+  SELF_CHECK (pdb_get_extension ("a.b/c").empty ());
+  SELF_CHECK (pdb_get_extension ("a\\b.c.dll") == "dll");
+  SELF_CHECK (pdb_get_extension ("noext").empty ());
 }
 
 /* Test pdb_convert_path.  Check that a path that names no Unix root is kept,
@@ -891,6 +1292,79 @@ test_convert_path ()
 #endif
 }
 
+/* Test pdb_search_path.  Check that it tries each ';'-separated
+   directory as <dir>/<ext>/<pdb> before <dir>/<pdb>, and that it skips
+   empty entries and symbol server entries in any case.  */
+
+static void
+test_search_path ()
+{
+  std::set<std::string> files = { "two/x.pdb", "two/exe/x.pdb",
+				  "C:\\sym\\x.pdb" };
+  auto present = [&] (const std::string &path)
+    {
+      return files.count (path) != 0;
+    };
+
+  std::string path = "one;two";
+  SELF_CHECK (pdb_search_path (path.c_str (), "x.pdb", "exe", present)
+	      == "two/exe/x.pdb");
+  SELF_CHECK (pdb_search_path (path.c_str (), "x.pdb", "", present)
+	      == "two/x.pdb");
+  SELF_CHECK (pdb_search_path (path.c_str (), "x.pdb", "dll", present)
+	      == "two/x.pdb");
+
+  /* Check that a directory that ends in either separator gets no second
+     one.  */
+  files.insert ("sym/x.pdb");
+  SELF_CHECK (pdb_search_path ("sym/", "x.pdb", "", present)
+	      == "sym/x.pdb");
+  SELF_CHECK (pdb_search_path ("C:\\sym\\", "x.pdb", "", present)
+	      == "C:\\sym\\x.pdb");
+
+  path = ";;SRV*cache*https://msdl.example;SYMSRV*x;CACHE*y;two/";
+  SELF_CHECK (pdb_search_path (path.c_str (), "x.pdb", "", present)
+	      == "two/x.pdb");
+  files.insert ("srv*two/x.pdb");
+  files.insert ("Cache*two/x.pdb");
+  SELF_CHECK (pdb_search_path ("srv*two;Cache*two", "x.pdb", "", present)
+	      .empty ());
+  SELF_CHECK (pdb_search_path (path.c_str (), "missing.pdb", "exe",
+			       present).empty ());
+  SELF_CHECK (pdb_search_path (path.c_str (), "", "", present).empty ());
+  SELF_CHECK (pdb_search_path (nullptr, "x.pdb", "", present).empty ());
+  SELF_CHECK (pdb_search_path ("", "x.pdb", "", present).empty ());
+}
+
+#ifdef _WIN32
+
+/* Test pdb_registry_value_path.  Check that a REG_SZ value is kept as it
+   is and a REG_EXPAND_SZ value has its %VAR% references expanded, both
+   without the terminating NULs the registry may store.  Check that a
+   value of another type gives no search path.  */
+
+static void
+test_registry_value_path ()
+{
+  /* Every Windows process has SystemRoot in its environment.  */
+  const char *root = getenv ("SystemRoot");
+  SELF_CHECK (root != nullptr);
+  if (root == nullptr)
+    return;
+
+  using namespace std::string_literals;
+  SELF_CHECK (pdb_registry_value_path (PDB_REG_SZ, "a;%SystemRoot%\0"s)
+	      == "a;%SystemRoot%");
+  SELF_CHECK (pdb_registry_value_path (PDB_REG_EXPAND_SZ,
+				       "a;%SystemRoot%\0\0"s)
+	      == "a;" + std::string (root));
+  SELF_CHECK (pdb_registry_value_path (PDB_REG_EXPAND_SZ, "\0"s).empty ());
+  /* REG_DWORD.  */
+  SELF_CHECK (pdb_registry_value_path (4, "a").empty ());
+}
+
+#endif /* _WIN32 */
+
 } /* namespace selftests */
 
 #endif /* GDB_SELF_TEST */
@@ -904,7 +1378,15 @@ INIT_GDB_FILE (pdb_path)
   selftests::register_test ("pdb-rsds-info", pdb::selftests::test_rsds_info);
   selftests::register_test ("pdb-find-pdb-file",
 			    pdb::selftests::test_find_pdb_file);
+  selftests::register_test ("pdb-find-pdb-file-search",
+			    pdb::selftests::test_find_pdb_file_search);
   selftests::register_test ("pdb-convert-path",
 			    pdb::selftests::test_convert_path);
+  selftests::register_test ("pdb-search-path",
+			    pdb::selftests::test_search_path);
+#ifdef _WIN32
+  selftests::register_test ("pdb-registry-value-path",
+			    pdb::selftests::test_registry_value_path);
+#endif
 #endif
 }

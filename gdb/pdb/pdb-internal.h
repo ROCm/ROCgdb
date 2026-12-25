@@ -503,25 +503,41 @@ extern bfd_size_type pdb_section_extent (bfd *abfd, asection *sect);
    XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX string.  */
 extern std::string pdb_format_guid (const gdb_byte *guid);
 
-/* Find the PDB file for the given objfile.  Locations are tried in
-   the following order:
-    1. <EXE dir>/<PDB basename from RSDS>.
-    2. <EXE path with extension replaced by .pdb>.
-    3. The full RSDS path, unless it is a network or device path or is not
-       absolute on this host.  */
-extern std::string pdb_find_pdb_file (const objfile *objfile,
-				      const pdb_rsds_info &rsds);
-
 /* Whether a usable file exists at a path.  */
 using pdb_file_present_ftype = gdb::function_view<bool (const std::string &)>;
 
-/* Find the PDB that the RSDS record RSDS names for the executable at
-   EXE_PATH.  EXE_PATH must not be a null pointer.  PRESENT is called with
-   each candidate path and returns true if a file exists there.  MAINLINE
-   says whether to report that no PDB was found.  Return the path of the
-   PDB, or an empty string if there is none.  */
+/* Find the PDB file of the executable at EXE_PATH whose RSDS record is
+   RSDS.  Locations are tried in
+   the following order:
+    1. <EXE dir>/<PDB basename from RSDS>.
+    2. <EXE path with extension replaced by .pdb>.
+    3. For each entry of 'set debug-file-directory': <entry>/<PDB name>,
+       the PDB name being the RSDS basename, else the EXE's name with
+       .pdb.
+    4. The full RSDS path, unless it is a network or device path or is not
+       absolute on this host.
+    5. Each directory <dir> of _NT_ALT_SYMBOL_PATH, then _NT_SYMBOL_PATH:
+       <dir>/<EXE extension>/<PDB name>, then <dir>/<PDB name>.  See
+       https://learn.microsoft.com/en-us/windows/win32/debug/symbol-paths
+       and microsoft-pdb PDB/dbi/locator.cpp.
+    6. The same for the registry's SymbolSearchPath, under
+       HKEY_CURRENT_USER then HKEY_LOCAL_MACHINE, on a Windows host.
+   Symbol server entries (SRV*, SYMSRV*, CACHE*) in 5 and 6 are skipped.
+   TODO: Download the PDB they name.
+   The first file that MATCHES accepts is returned.  When MATCHES accepts
+   none, the first file found is, and loading reports its GUID or age; see
+   pdb_validate_guid.  EXE_PATH is the executable's path.  MAINLINE says
+   whether to report, with "set verbose on", that no PDB was found.  */
 extern std::string pdb_find_pdb_file (const char *exe_path,
 				      const pdb_rsds_info &rsds, bool mainline,
+				      pdb_file_present_ftype matches);
+
+/* Find the PDB that the RSDS record RSDS names for the executable at
+   EXE_PATH.  EXE_PATH must not be a null pointer.  PRESENT is called with
+   each candidate path and returns true if a file exists there.  Return
+   the path of the PDB, or an empty string if there is none.  */
+extern std::string pdb_find_pdb_file (const char *exe_path,
+				      const pdb_rsds_info &rsds,
 				      pdb_file_present_ftype present);
 
 /* Convert a Unix/MSYS2-style PATH to a native path, with every '\' turned
