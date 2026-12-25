@@ -3694,6 +3694,184 @@ amd64_in_indirect_branch_thunk (struct gdbarch *gdbarch, CORE_ADDR pc)
 				       AMD64_RIP_REGNUM);
 }
 
+/* CodeView register IDs for AMD64, from the DIA SDK's cvconst.h.  */
+
+enum
+{
+  /* The 8-bit (AL, CL, DL, BL), 16-bit (AX-DI) and 32-bit (EAX-EDI) low
+     parts of RAX-RDI.  AH, CH, DH and BH (IDs 5-8) are not mapped.  They
+     are bits 8-15 of the full register, so reading the full register would
+     give the wrong byte.  */
+  CV_AMD64_AL  = 1,
+  CV_AMD64_CL  = 2,
+  CV_AMD64_DL  = 3,
+  CV_AMD64_BL  = 4,
+  CV_AMD64_AX  = 9,
+  CV_AMD64_CX  = 10,
+  CV_AMD64_DX  = 11,
+  CV_AMD64_BX  = 12,
+  CV_AMD64_SP  = 13,
+  CV_AMD64_BP  = 14,
+  CV_AMD64_SI  = 15,
+  CV_AMD64_DI  = 16,
+  CV_AMD64_EAX = 17,
+  CV_AMD64_ECX = 18,
+  CV_AMD64_EDX = 19,
+  CV_AMD64_EBX = 20,
+  CV_AMD64_ESP = 21,
+  CV_AMD64_EBP = 22,
+  CV_AMD64_ESI = 23,
+  CV_AMD64_EDI = 24,
+
+  /* The 8-bit low parts of RSI, RDI, RBP and RSP.  */
+  CV_AMD64_SIL = 324,
+  CV_AMD64_DIL = 325,
+  CV_AMD64_BPL = 326,
+  CV_AMD64_SPL = 327,
+
+  CV_AMD64_RAX = 328,
+  CV_AMD64_RBX = 329,
+  CV_AMD64_RCX = 330,
+  CV_AMD64_RDX = 331,
+  CV_AMD64_RSI = 332,
+  CV_AMD64_RDI = 333,
+  CV_AMD64_RBP = 334,
+  CV_AMD64_RSP = 335,
+  CV_AMD64_R8  = 336,
+  CV_AMD64_R9  = 337,
+  CV_AMD64_R10 = 338,
+  CV_AMD64_R11 = 339,
+  CV_AMD64_R12 = 340,
+  CV_AMD64_R13 = 341,
+  CV_AMD64_R14 = 342,
+  CV_AMD64_R15 = 343,
+
+  /* The 8-bit (R8B-R15B), 16-bit (R8W-R15W) and 32-bit (R8D-R15D) low
+     parts of R8-R15.  Each group has consecutive IDs, so only its first
+     and last are named.  */
+  CV_AMD64_R8B = 344,
+  CV_AMD64_R15B = 351,
+  CV_AMD64_R8W = 352,
+  CV_AMD64_R15W = 359,
+  CV_AMD64_R8D = 360,
+  CV_AMD64_R15D = 367,
+
+  /* The 128-bit SSE registers XMM0-XMM15, which hold float and double
+     values.  XMM0-XMM7 and XMM8-XMM15 are two separate runs of consecutive
+     IDs, so only the first and last of each are named.  */
+  CV_AMD64_XMM0 = 154,
+  CV_AMD64_XMM7 = 161,
+  CV_AMD64_XMM8 = 252,
+  CV_AMD64_XMM15 = 259,
+};
+
+/* Return the DWARF register number of the CodeView AMD64 register CV_REG,
+   or -1 when GDB does not map it.  A sub-register maps to its full
+   register.  The DWARF numbers are RAX=0, RDX=1, RCX=2, RBX=3, RSI=4,
+   RDI=5, RBP=6, RSP=7 and R8-R15=8-15.  */
+
+static int
+amd64_cv_reg_to_dwarf (int cv_reg)
+{
+  /* A value narrower than 64 bits is recorded in its sub-register, such as
+     an int in ECX; read the full register and let the type truncate it.  */
+  if (cv_reg >= CV_AMD64_R8B && cv_reg <= CV_AMD64_R15B)
+    cv_reg = CV_AMD64_R8 + (cv_reg - CV_AMD64_R8B);
+  else if (cv_reg >= CV_AMD64_R8W && cv_reg <= CV_AMD64_R15W)
+    cv_reg = CV_AMD64_R8 + (cv_reg - CV_AMD64_R8W);
+  else if (cv_reg >= CV_AMD64_R8D && cv_reg <= CV_AMD64_R15D)
+    cv_reg = CV_AMD64_R8 + (cv_reg - CV_AMD64_R8D);
+
+  /* XMM0-XMM15 are DWARF registers 17-32.  */
+  if (cv_reg >= CV_AMD64_XMM0 && cv_reg <= CV_AMD64_XMM7)
+    return 17 + (cv_reg - CV_AMD64_XMM0);
+  if (cv_reg >= CV_AMD64_XMM8 && cv_reg <= CV_AMD64_XMM15)
+    return 25 + (cv_reg - CV_AMD64_XMM8);
+
+  switch (cv_reg)
+    {
+    case CV_AMD64_AL: case CV_AMD64_AX: case CV_AMD64_EAX:
+    case CV_AMD64_RAX: return 0;
+    case CV_AMD64_DL: case CV_AMD64_DX: case CV_AMD64_EDX:
+    case CV_AMD64_RDX: return 1;
+    case CV_AMD64_CL: case CV_AMD64_CX: case CV_AMD64_ECX:
+    case CV_AMD64_RCX: return 2;
+    case CV_AMD64_BL: case CV_AMD64_BX: case CV_AMD64_EBX:
+    case CV_AMD64_RBX: return 3;
+    case CV_AMD64_SI: case CV_AMD64_ESI: case CV_AMD64_SIL:
+    case CV_AMD64_RSI: return 4;
+    case CV_AMD64_DI: case CV_AMD64_EDI: case CV_AMD64_DIL:
+    case CV_AMD64_RDI: return 5;
+    case CV_AMD64_BP: case CV_AMD64_EBP: case CV_AMD64_BPL:
+    case CV_AMD64_RBP: return 6;
+    case CV_AMD64_SP: case CV_AMD64_ESP: case CV_AMD64_SPL:
+    case CV_AMD64_RSP: return 7;
+    case CV_AMD64_R8:  return 8;
+    case CV_AMD64_R9:  return 9;
+    case CV_AMD64_R10: return 10;
+    case CV_AMD64_R11: return 11;
+    case CV_AMD64_R12: return 12;
+    case CV_AMD64_R13: return 13;
+    case CV_AMD64_R14: return 14;
+    case CV_AMD64_R15: return 15;
+    default:           return -1;
+    }
+}
+
+/* Return the GDB register number of the CodeView AMD64 register CV_REG,
+   or -1 when GDB does not map it.  The number is found through the
+   register's DWARF number.  */
+
+static int
+amd64_cv_reg_to_gdb_regnum (struct gdbarch *gdbarch, int cv_reg)
+{
+  int dwarf_regnum = amd64_cv_reg_to_dwarf (cv_reg);
+  if (dwarf_regnum < 0)
+    return -1;
+  return gdbarch_dwarf2_reg_to_regnum (gdbarch, dwarf_regnum);
+}
+
+/* Implement the "codeview_reg_to_regnum" gdbarch method for AMD64.
+   Return the GDB register number of the CodeView register CV_REGNR, which
+   PDB debug info uses, or -1 when GDB does not map it.  */
+
+static int
+amd64_codeview_reg_to_regnum (struct gdbarch *gdbarch, int cv_regnr)
+{
+  return amd64_cv_reg_to_gdb_regnum (gdbarch, cv_regnr);
+}
+
+/* Implement the "codeview_local_base_pointer_regnum" gdbarch method for
+   AMD64.  Decode ENCODED_LBP, the 2-bit encodedLocalBasePointer field in
+   bits 14-15 of FRAMEPROCSYM.flags, into a GDB register number.  As
+   cvinfo.h defines it, the encodings 1, 2 and 3 are RSP, RBP and R13.
+   Return -1 for 0, which means no base pointer, and for any other value.
+   The caller then uses codeview_default_frame_regnum.  */
+
+static int
+amd64_codeview_local_base_pointer_regnum (struct gdbarch *gdbarch,
+					  int encoded_lbp)
+{
+  switch (encoded_lbp)
+    {
+    case 1:  return amd64_cv_reg_to_gdb_regnum (gdbarch, CV_AMD64_RSP);
+    case 2:  return amd64_cv_reg_to_gdb_regnum (gdbarch, CV_AMD64_RBP);
+    case 3:  return amd64_cv_reg_to_gdb_regnum (gdbarch, CV_AMD64_R13);
+    default: return -1;
+    }
+}
+
+/* Implement the "codeview_default_frame_regnum" gdbarch method for AMD64.
+   Return RSP, the register amd64 code addresses its frame by.  The PDB
+   reader uses it for the frame-relative locations of a procedure that has
+   no S_FRAMEPROC record, or whose S_FRAMEPROC names no base pointer.  */
+
+static int
+amd64_codeview_default_frame_regnum (struct gdbarch *gdbarch)
+{
+  return amd64_cv_reg_to_gdb_regnum (gdbarch, CV_AMD64_RSP);
+}
+
 void
 amd64_init_abi (struct gdbarch_info info, struct gdbarch *gdbarch,
 		const target_desc *default_tdesc)
@@ -3873,6 +4051,13 @@ amd64_init_abi (struct gdbarch_info info, struct gdbarch *gdbarch,
 
   set_gdbarch_in_indirect_branch_thunk (gdbarch,
 					amd64_in_indirect_branch_thunk);
+
+  /* PDB/CodeView register mapping hooks.  */
+  set_gdbarch_codeview_reg_to_regnum (gdbarch, amd64_codeview_reg_to_regnum);
+  set_gdbarch_codeview_local_base_pointer_regnum
+    (gdbarch, amd64_codeview_local_base_pointer_regnum);
+  set_gdbarch_codeview_default_frame_regnum
+    (gdbarch, amd64_codeview_default_frame_regnum);
 
   register_amd64_ravenscar_ops (gdbarch);
 }
@@ -4180,6 +4365,75 @@ amd64_insn_decode (void)
   test_amd64_get_insn_details ();
 }
 
+/* Check that supported AMD64 sub-registers map to their full registers
+   and that unmapped registers and unassigned CodeView register numbers
+   return -1.  Check the S_FRAMEPROC base pointer encodings for RSP, RBP
+   and R13.  */
+
+static void
+amd64_codeview_regs (void)
+{
+  gdbarch_info info;
+  info.bfd_arch_info = bfd_scan_arch ("i386:x86-64");
+  info.osabi = GDB_OSABI_NONE;
+  gdbarch *gdbarch = gdbarch_find_by_info (info);
+  SELF_CHECK (gdbarch != nullptr);
+  SELF_CHECK (gdbarch_codeview_reg_to_regnum_p (gdbarch));
+  SELF_CHECK (gdbarch_codeview_local_base_pointer_regnum_p (gdbarch));
+  SELF_CHECK (gdbarch_codeview_default_frame_regnum_p (gdbarch));
+
+  auto regnum = [&] (int cv_reg)
+    {
+      return gdbarch_codeview_reg_to_regnum (gdbarch, cv_reg);
+    };
+
+  /* Check that CL, CX, ECX and RCX are all RCX, and likewise for R8.  */
+  for (int cv_reg : { CV_AMD64_CL, CV_AMD64_CX, CV_AMD64_ECX, CV_AMD64_RCX })
+    SELF_CHECK (regnum (cv_reg) == AMD64_RCX_REGNUM);
+  for (int cv_reg : { CV_AMD64_R8B, CV_AMD64_R8W, CV_AMD64_R8D,
+		      CV_AMD64_R8 })
+    SELF_CHECK (regnum (cv_reg) == AMD64_R8_REGNUM);
+  SELF_CHECK (regnum (CV_AMD64_R15B) == AMD64_R8_REGNUM + 7);
+
+  /* Check the low bytes of RSI, RDI, RBP and RSP.  */
+  SELF_CHECK (regnum (CV_AMD64_SIL) == AMD64_RSI_REGNUM);
+  SELF_CHECK (regnum (CV_AMD64_DIL) == AMD64_RDI_REGNUM);
+  SELF_CHECK (regnum (CV_AMD64_BPL) == AMD64_RBP_REGNUM);
+  SELF_CHECK (regnum (CV_AMD64_SPL) == AMD64_RSP_REGNUM);
+
+  /* Check the 16- and 32-bit forms of RBP and RSP, which frame-relative
+     locations use.  */
+  for (int cv_reg : { CV_AMD64_BP, CV_AMD64_EBP })
+    SELF_CHECK (regnum (cv_reg) == AMD64_RBP_REGNUM);
+  for (int cv_reg : { CV_AMD64_SP, CV_AMD64_ESP })
+    SELF_CHECK (regnum (cv_reg) == AMD64_RSP_REGNUM);
+
+  /* Check the SSE registers at the ends of their two runs of IDs.  */
+  SELF_CHECK (regnum (CV_AMD64_XMM0) == AMD64_XMM0_REGNUM);
+  SELF_CHECK (regnum (CV_AMD64_XMM7) == AMD64_XMM0_REGNUM + 7);
+  SELF_CHECK (regnum (CV_AMD64_XMM8) == AMD64_XMM0_REGNUM + 8);
+  SELF_CHECK (regnum (CV_AMD64_XMM15) == AMD64_XMM0_REGNUM + 15);
+
+  /* Check AH to BH, which are not mapped, and numbers that are no
+     register, among them CV_REG_VFRAME, which the reader resolves.  */
+  for (int cv_reg : { 0, 5, 6, 7, 8, 33, 34, 153, 260, 30006, -1 })
+    SELF_CHECK (regnum (cv_reg) == -1);
+
+  /* Check the S_FRAMEPROC base pointer encodings.  */
+  auto base_pointer = [&] (int encoding)
+    {
+      return gdbarch_codeview_local_base_pointer_regnum (gdbarch, encoding);
+    };
+  SELF_CHECK (base_pointer (0) == -1);
+  SELF_CHECK (base_pointer (1) == AMD64_RSP_REGNUM);
+  SELF_CHECK (base_pointer (2) == AMD64_RBP_REGNUM);
+  SELF_CHECK (base_pointer (3) == AMD64_R8_REGNUM + 5);
+  SELF_CHECK (base_pointer (4) == -1);
+  SELF_CHECK (base_pointer (-1) == -1);
+  SELF_CHECK (gdbarch_codeview_default_frame_regnum (gdbarch)
+	      == AMD64_RSP_REGNUM);
+}
+
 } // namespace selftests
 #endif /* GDB_SELF_TEST */
 
@@ -4192,6 +4446,8 @@ INIT_GDB_FILE (amd64_tdep)
 #if GDB_SELF_TEST
   selftests::register_test ("amd64-insn-decode",
 			    selftests::amd64_insn_decode);
+  selftests::register_test ("amd64-codeview-regs",
+			    selftests::amd64_codeview_regs);
 #endif
 }
 

@@ -18,22 +18,30 @@
    You should have received a copy of the GNU General Public License
    along with this program.  If not, see <http://www.gnu.org/licenses/>.  */
 
-/* Read module and global symbols.
+/* Read module/global symbols and provide computed variable locations.
 
    References:
      - microsoft-pdb cvinfo.h: https://github.com/microsoft/microsoft-pdb  */
 
 #include "symtab.h"
+#include "ax-gdb.h"
 #include "gdbtypes.h"
 #include "objfiles.h"
 #include "buildsym.h"
 #include "complaints.h"
+#include "block.h"
 #include "pdb/pdb-internal.h"
+#include "frame.h"
+#include "target.h"
+#include "value.h"
+#include "gdbarch.h"
+#include "gdbcore.h"
 #include "event-top.h"
 #include "gdbsupport/scoped_restore.h"
 
 #include <string.h>
 #include <string>
+#include <vector>
 #include <unordered_map>
 #include <chrono>
 #include "gdbsupport/selftest.h"
@@ -56,9 +64,40 @@ public:
       m_lang (lang_),
       m_sym_lines (sym_lines_)
   {
+    reset_frame_regs ();
+  }
+
+  /* Initialize the frame base registers for a new procedure to the
+     architecture's default (RSP on amd64).  S_FRAMEPROC can override
+     the bases for locals and parameters independently.  A procedure
+     without S_FRAMEPROC must not inherit the preceding procedure's
+     frame registers.  */
+
+  void reset_frame_regs ()
+  {
+    gdbarch *gdbarch = m_pdb->objfile->arch ();
+    cur_frame_gdb_regnum = gdbarch_codeview_default_frame_regnum_p (gdbarch)
+			     ? gdbarch_codeview_default_frame_regnum (gdbarch)
+			     : -1;
+    cur_param_frame_gdb_regnum = cur_frame_gdb_regnum;
   }
 
   DISABLE_COPY_AND_ASSIGN (pdb_sym_parser);
+
+  /* Local-frame register, also used to resolve CV_REG_VFRAME.  */
+  int cur_frame_gdb_regnum = -1;
+
+  /* Parameter-frame register from S_FRAMEPROC.  */
+  int cur_param_frame_gdb_regnum = -1;
+
+  /* Select the frame register for SYM's parameter or local location.  */
+
+  int frame_regnum_for (const symbol *sym) const
+  {
+    return (sym != nullptr && sym->is_argument ())
+	     ? cur_param_frame_gdb_regnum
+	     : cur_frame_gdb_regnum;
+  }
 
   enum language lang () const
   {
@@ -79,9 +118,23 @@ public:
 
   /* CodeView record handlers.  */
   void handle_func_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_local_sym (gdb_byte *rec_data, uint16_t rectype);
+  void handle_block_sym (gdb_byte *rec_data, uint16_t rectype);
   void handle_thunk_sym ();
   void handle_scope_end_sym ();
   void push_empty_scope ();
+  void handle_defrange_regrel (gdb_byte *rec_data, uint16_t reclen);
+  void handle_defrange_reg (gdb_byte *rec_data, uint16_t reclen);
+  void handle_defrange_fprel (gdb_byte *rec_data, uint16_t reclen);
+  void handle_defrange_fprel_fullscope (gdb_byte *rec_data);
+  void handle_frameproc_sym (gdb_byte *rec_data);
+
+  /* End the current S_LOCAL/S_DEFRANGE sequence.  */
+
+  void clear_last_local ()
+  {
+    m_last_local = nullptr;
+  }
 
   /* Expose open scopes for end-of-stream recovery.  */
   pdb_scope_stack &scope_stack ()
@@ -102,6 +155,7 @@ private:
   pdb_symbol_lines *m_sym_lines = nullptr;
 
   pdb_scope_stack m_scope_stack;
+  symbol *m_last_local = nullptr;
 };
 
 /* There are about 200 different symbol types in microsoft-pdb cvinfo.h.
@@ -121,6 +175,9 @@ private:
        char     name[]  */
 inline constexpr auto PDB_SYMBOL_FUNC_TYPE_OFFS = 24;
 inline constexpr auto PDB_SYMBOL_FUNC_CODE_SIZE_OFFS = 12;
+/* Offset of the first instruction after the prologue, relative to the
+   procedure start.  */
+inline constexpr auto PDB_SYMBOL_FUNC_DBGSTART_OFFS = 16;
 inline constexpr auto PDB_SYMBOL_FUNC_SECTION_OFFS_OFFS = 28;
 inline constexpr auto PDB_SYMBOL_FUNC_SECTION_NUM_OFFS = 32;
 inline constexpr auto PDB_SYMBOL_FUNC_FLAGS_OFFS = 34;
@@ -150,9 +207,56 @@ inline constexpr auto PDB_SYMBOL_PUB_NAME_OFFS = 10;
 /* S_PUB32 flag bits (CV_PUBSYMFLAGS in cvinfo.h).  */
 inline constexpr uint32_t CV_PUBSYMFLAGS_FUNCTION = 0x02;
 
+/* S_LOCAL - Local variable [cvinfo.h: LOCALSYM]
+      uint32_t typind       TPI type index
+      uint16_t flags        CV_LVARFLAGS bitfield (param, optimized out, etc.)
+      char     name[]  */
+inline constexpr auto PDB_SYMBOL_LOCAL_TYPE_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_LOCAL_FLAGS_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_LOCAL_NAME_OFFS = 6;
+
+/* CV_LVARFLAGS bitfield (S_LOCAL flags field)  [cvinfo.h: CV_LVARFLAGS].  */
+/* Variable is a parameter.  */
+inline constexpr auto CV_LVARFLAG_IS_PARAM = 0x0001;
+/* Variable optimized out.  */
+inline constexpr auto CV_LVARFLAG_OPT_OUT = 0x0100;
+
+/*  S_BLOCK32 - Block scope marker [cvinfo.h: BLOCKSYM32]
+       uint32_t pParent    offset to parent scope record
+       uint32_t pEnd       offset to S_END record for this block
+       uint32_t len        length of code in bytes
+       uint32_t offs       offset within section
+       uint16_t seg        section number
+       char     name[]  */
+inline constexpr auto PDB_SYMBOL_BLOCK_CODE_SIZE_OFFS = 8;
+inline constexpr auto PDB_SYMBOL_BLOCK_SECTION_OFFS_OFFS = 12;
+inline constexpr auto PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS = 16;
+inline constexpr auto PDB_SYMBOL_BLOCK_NAME_OFFS = 18;
+
+/*  S_FRAMEPROC - Frame procedure info [cvinfo.h: FRAMEPROCSYM]
+       uint32_t cbFrame        count of bytes of total frame of procedure
+       uint32_t cbPad          count of bytes of padding in the frame
+       uint32_t offPad         offset (FP relative) to padding start
+       uint32_t cbSaveRegs     count of bytes of callee save registers
+       uint32_t offExHdlr      offset of exception handler
+       uint16_t sectExHdlr     section id of exception handler
+       uint32_t flags          bit fields:
+	       bits 14-15 = encodedLocalBasePointer
+			      (0=none, 1=RSP, 2=RBP, 3=R13)
+	       bits 16-17 = encodedParamBasePointer, same encoding
+   The reader uses three of these fields.  cbFrame tells whether the
+   procedure has a frame at all.  encodedLocalBasePointer names the
+   register that frame-relative locals are counted from, and
+   encodedParamBasePointer the register for parameters.  */
+inline constexpr auto PDB_SYMBOL_FRAMEPROC_FRAME_SIZE_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS = 22;
+inline constexpr auto PDB_FRAMEPROC_LOCAL_BP_SHIFT = 14;
+inline constexpr auto PDB_FRAMEPROC_PARAM_BP_SHIFT = 16;
+inline constexpr auto PDB_FRAMEPROC_BP_MASK = 0x3;
+
 /* S_THUNK32 - Thunk record for indirect calls [cvinfo.h: THUNKSYM32]
        uint32_t pParent    pointer to the parent
-       uint32_t pEnd       pointer to this blocks end
+       uint32_t pEnd       pointer to this block's end
        uint32_t pNext      pointer to next symbol
        uint32_t off        offset within section
        uint16_t seg        section number
@@ -160,6 +264,311 @@ inline constexpr uint32_t CV_PUBSYMFLAGS_FUNCTION = 0x02;
        uint8_t  ord        type of thunk
        char     name[]    */
 inline constexpr auto PDB_SYMBOL_THUNK_NAME_OFFS = 21;
+
+/*  S_DEFRANGE_REGISTER - S_LOCAL reg location [cvinfo.h: DEFRANGESYMREGISTER]
+       uint16_t reg        CV register ID
+       uint16_t attr       attributes
+       Followed by variable-length range and gap record.  */
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REG_REG_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REG_RANGE_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REG_GAPS_OFFS = 12;
+
+/*  S_DEFRANGE_REGISTER_REL - Register-relative location for S_LOCAL
+       uint16_t reg        CV register ID
+       uint16_t flags      bit 0 = spilledUdtMember, bits 4-15 = offsetParent
+       int32_t  off        offset from register
+       Followed by variable-length range and gap records.  */
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REGREL_REG_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REGREL_FLAGS_OFFS = 2;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REGREL_OFFSET_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REGREL_RANGE_OFFS = 8;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_REGREL_GAPS_OFFS = 16;
+inline constexpr auto PDB_DEFRANGE_REGREL_SPILLED_MEMBER = 0x1;
+
+/*  S_DEFRANGE_FRAMEPOINTER_REL - FP-relative location for S_LOCAL
+       int32_t  off          offset from frame pointer
+       uint32_t offStart     section-relative start PC
+       uint16_t isectStart   section index
+       uint16_t cbRange      byte length of range
+       uint16_t gaps[]       variable-length gaps array  */
+inline constexpr auto PDB_SYMBOL_DEFRANGE_FPREL_OFFSET_OFFS = 0;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_FPREL_OFFSTART_OFFS = 4;
+inline constexpr auto PDB_SYMBOL_DEFRANGE_FPREL_GAPS_OFFS = 12;
+
+/* S_DEFRANGE* address range [cvinfo.h: CV_lvar_addr_range]
+       uint32_t offStart       section-relative start offset
+       uint16_t isectStart     section index
+       uint16_t cbRange        byte length of range  */
+inline constexpr auto CV_RANGE_OFF_START_OFFS = 0;
+inline constexpr auto CV_RANGE_ISECT_OFFS = 4;
+inline constexpr auto CV_RANGE_CBRANGE_OFFS = 6;
+
+/*  S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE - FP-relative, entire function
+       int32_t  offs          offset from frame pointer  */
+inline constexpr auto PDB_SYMBOL_DEFRANGE_FPREL_FULLSCOPE_OFFSET_OFFS = 0;
+
+/* Virtual frame pointer (resolved via S_FRAMEPROC or FPO data).
+   Shared across all CodeView architectures.  */
+inline constexpr auto CV_REG_VFRAME = 30006;
+
+/* Return the GDB register number of the CodeView register CV_REG, or -1
+   when the architecture does not map it or has no CodeView mapping at all.
+   The callers make a location in such a register unavailable, so one
+   register the architecture does not know costs only that location.
+
+   CodeView numbers registers for each architecture, and the architecture
+   maps them through its gdbarch_codeview_reg_to_regnum method.
+   CV_REG_VFRAME stands for the frame register of the procedure being read,
+   which its S_FRAMEPROC gives.  The pdb_sym_parser that is reading
+   (pdb->cur_parser) keeps that register up to date.  */
+
+static int
+cv_reg_to_gdb_regnum (pdb_per_objfile *pdb, uint16_t cv_reg)
+{
+  if (cv_reg == CV_REG_VFRAME)
+    {
+      gdb_assert (pdb->cur_parser != nullptr);
+      return pdb->cur_parser->cur_frame_gdb_regnum;
+    }
+
+  gdbarch *gdbarch = pdb->objfile->arch ();
+  if (!gdbarch_codeview_reg_to_regnum_p (gdbarch))
+    return -1;
+
+  return gdbarch_codeview_reg_to_regnum (gdbarch, cv_reg);
+}
+
+/* Return a value of the given type marked entirely unavailable.  */
+
+static value *
+value_unavailable (type *type)
+{
+  value *val = value::allocate (type);
+  val->mark_bytes_unavailable (0, type->length ());
+  return val;
+}
+
+/* See pdb-internal.h.  */
+
+const pdb_loc_entry *
+pdb_loclist_select (const pdb_loclist_baton *baton, CORE_ADDR pc,
+		    bool *gapped)
+{
+  const pdb_loc_entry *found = nullptr;
+  const pdb_loc_entry *full_scope = nullptr;
+
+  *gapped = false;
+
+  /* Use the full-scope location only outside all explicit ranges.
+     Within a gap, another explicit range may provide a location at
+     the same PC.  Otherwise the variable has no location there, even
+     if a full-scope entry exists.  */
+
+  for (auto *e = baton->entries; e != nullptr; e = e->next)
+    {
+      /* A full-scope location has no explicit address range.  */
+      if (e->is_full_scope)
+	{
+	  if (full_scope == nullptr)
+	    full_scope = e;
+
+	  continue;
+	}
+
+      /* The entry holds linked addresses; bring it to where the section
+	 was loaded before comparing.  */
+      CORE_ADDR reloc = baton->pdb->section_reloc (e->section);
+
+      if (pc < e->start + reloc || pc >= e->end + reloc)
+	continue;
+
+      /* Check gaps.  */
+      bool in_gap = false;
+      for (int i = 0; i < e->num_gaps; i++)
+	{
+	  if (pc >= e->gaps[i].start + reloc && pc < e->gaps[i].end + reloc)
+	    {
+	      in_gap = true;
+	      break;
+	    }
+	}
+
+      if (in_gap)
+	{
+	  *gapped = true;
+	  continue;
+	}
+
+      found = e;
+    }
+
+  if (found != nullptr)
+    return found;
+
+  return *gapped ? nullptr : full_scope;
+}
+
+/* Mark values of PDB locals and parameters as frame-scoped so that
+   watchpoints remain associated with the correct invocation.  */
+
+static value *
+pdb_frame_scoped (value *v)
+{
+  v->set_scope (v->scope () | LOCATION_SCOPE_FRAME);
+  return v;
+}
+
+/* symbol_computed_ops: read a variable described by a pdb_loclist_baton.
+   Walks the parsed location entries to find the one matching current PC.  */
+
+static value *
+pdb_loclist_read_variable (symbol *symbol, const frame_info_ptr &frame)
+{
+  gdb_assert (symbol != nullptr);
+
+  auto *baton = (pdb_loclist_baton *) SYMBOL_LOCATION_BATON (symbol);
+
+  if (baton == nullptr || baton->entries == nullptr)
+    return pdb_frame_scoped (value::allocate_optimized_out (symbol->type ()));
+
+  /* GDB asks with no frame to learn whether one is needed.  Answering from
+     the selected frame says none is, and the read that follows then loses
+     the frame the caller meant.  */
+  if (frame == nullptr)
+    throw_error (DWARF2_FRAME_CONTEXT_MISSING,
+		 _("No frame selected for PDB location of \"%s\"."),
+		 symbol->natural_name ());
+
+  frame_info_ptr frame_info = frame;
+
+  CORE_ADDR pc = get_frame_address_in_block (frame_info);
+  bool gapped;
+  const pdb_loc_entry *e = pdb_loclist_select (baton, pc, &gapped);
+
+  if (e == nullptr)
+    return pdb_frame_scoped (value::allocate_optimized_out (symbol->type ()));
+
+  int gdb_regnum = e->gdb_regnum;
+  int32_t offset = e->offset;
+  bool is_register = e->is_register;
+
+  if (gdb_regnum < 0)
+    return pdb_frame_scoped (value_unavailable (symbol->type ()));
+
+  if (is_register)
+    return pdb_frame_scoped (value_from_register (symbol->type (), gdb_regnum,
+						  frame_info, 0, 0));
+
+  CORE_ADDR regval;
+  try
+    {
+      regval = get_frame_register_unsigned (frame_info, gdb_regnum);
+    }
+  catch (const gdb_exception_error &ex)
+    {
+      if (ex.error == NOT_AVAILABLE_ERROR)
+	return pdb_frame_scoped (value_unavailable (symbol->type ()));
+      throw;
+    }
+
+  CORE_ADDR addr = regval + offset;
+
+  value *v = value_at_lazy (symbol->type (), addr);
+  /* A frame-relative value is in the program's stack.  GDB keeps a cache
+     of the stack memory it has read ("set stack-cache", on by default)
+     and reads values marked as stack through it, so reading the same
+     bytes again does not go back to the program.  */
+  v->set_stack (true);
+  return pdb_frame_scoped (v);
+}
+
+/* Implement the describe_location method of symbol_computed_ops.  Print
+   what kind of location SYMBOL has: optimized out, a location list, a
+   register, or a register plus an offset.  */
+
+static void
+pdb_loclist_describe_location (symbol *symbol, CORE_ADDR, ui_file *stream)
+{
+  const auto *baton
+    = (const pdb_loclist_baton *) SYMBOL_LOCATION_BATON (symbol);
+
+  if (baton == nullptr || baton->entries == nullptr)
+    {
+      gdb_printf (stream, "optimized out");
+      return;
+    }
+
+  int regnum = baton->entries->gdb_regnum;
+  std::string reg
+    = (regnum >= 0
+       ? string_printf ("register $%s",
+			gdbarch_register_name (baton->pdb->objfile->arch (),
+					       regnum))
+       : std::string ("an unknown register"));
+
+  if (baton->entries->next != nullptr)
+    gdb_printf (stream, "location list");
+  else if (baton->entries->is_register)
+    gdb_printf (stream, "%s", reg.c_str ());
+  else
+    gdb_printf (stream, "%s + %d", reg.c_str (),
+		(int) baton->entries->offset);
+}
+
+/* Implement the tracepoint_var_ref method of symbol_computed_ops.
+   Tracepoints cannot read PDB variables, so report them as optimized
+   out.  */
+
+static void
+pdb_loclist_tracepoint_var_ref (symbol *symbol, agent_expr *ax,
+				axs_value *value)
+{
+  value->optimized_out = true;
+  value->type = symbol->type ();
+}
+
+/* Implement the generate_c_location method of symbol_computed_ops.  */
+
+static void
+pdb_loclist_generate_c_location (symbol *symbol, string_file *stream,
+				 gdbarch *gdbarch,
+				 std::vector<bool> &registers_used,
+				 CORE_ADDR pc, const char *result_name)
+{
+  error (_("The compile command does not support PDB locations: %s"),
+	 symbol->print_name ());
+}
+
+static const symbol_computed_ops pdb_loclist_funcs =
+{
+  pdb_loclist_read_variable,
+  /* read_variable_at_entry: CodeView carries no entry values.  */
+  nullptr,
+  pdb_loclist_describe_location,
+  /* location_has_loclist.  */
+  0,
+  pdb_loclist_tracepoint_var_ref,
+  pdb_loclist_generate_c_location
+};
+
+/* LOC_COMPUTED implementation index, registered during file init.  */
+static int pdb_loclist_index;
+
+static void
+pdb_init_loclist (void)
+{
+  pdb_loclist_index = register_symbol_computed_impl (LOC_COMPUTED,
+						     &pdb_loclist_funcs);
+}
+
+/* See pdb-internal.h.  */
+
+bool
+pdb_is_pdb_location (const symbol *sym)
+{
+  return (sym->loc_class () == LOC_COMPUTED
+	  && sym->computed_ops () == &pdb_loclist_funcs);
+}
 
 /* See pdb-internal.h.  */
 
@@ -189,6 +598,45 @@ pdb_extract_string (const gdb_byte *p, const gdb_byte *end)
   if (memchr (p, '\0', end - p) == nullptr)
     return nullptr;
   return (const char *) p;
+}
+
+/* Prepend a location to SYM's existing baton.  START and END are addresses
+   as linked into the executable; the section's load offset is added when
+   the location is looked up.  */
+
+static void
+pdb_add_loc_entry (symbol *sym, pdb_per_objfile *pdb, CORE_ADDR start,
+		   CORE_ADDR end, uint16_t section, int gdb_regnum,
+		   int32_t offset, bool is_register, bool is_full_scope,
+		   const std::vector<pdb_defrange_gap> &gaps)
+{
+  auto *baton = (pdb_loclist_baton *) SYMBOL_LOCATION_BATON (sym);
+  auto num_gaps = static_cast<int> (gaps.size ());
+
+  /* Store gaps immediately after the entry on the objfile obstack.  */
+  size_t alloc_size = sizeof (pdb_loc_entry) + num_gaps * sizeof (pdb_loc_gap);
+  auto *entry = XOBNEWVAR (&pdb->objfile->objfile_obstack, pdb_loc_entry,
+			   alloc_size);
+
+  entry->start = start;
+  entry->end = end;
+  entry->section = section;
+  entry->gdb_regnum = gdb_regnum;
+  entry->offset = offset;
+  entry->is_register = is_register;
+  entry->is_full_scope = is_full_scope;
+  entry->num_gaps = num_gaps;
+
+  /* Resolve gap offsets to absolute CORE_ADDR.  */
+  for (int i = 0; i < num_gaps; i++)
+    {
+      entry->gaps[i].start = start + gaps[i].offset;
+      entry->gaps[i].end = entry->gaps[i].start + gaps[i].length;
+    }
+
+  /* Prepend to linked list.  */
+  entry->next = baton->entries;
+  baton->entries = entry;
 }
 
 /* Parsed symbol fields shared by the record-specific builders.  */
@@ -224,6 +672,19 @@ protected:
   void set_type (uint32_t offset)
   {
     type_index = read_u32 (rec_data + offset);
+  }
+
+  /* Allocate a symbol with names, language and domain.  */
+
+  void
+  allocate_symbol (domain_enum domain)
+  {
+    sym = pdb->objfile->new_symbol<symbol> ();
+    gdb_assert (pdb->cur_parser != nullptr);
+    sym->set_language (pdb->cur_parser->lang (),
+		       &pdb->objfile->objfile_obstack);
+    sym->compute_and_set_names (name, true, pdb->objfile->per_bfd);
+    sym->set_domain (domain);
   }
 
   /* Undo any load bias in ADDR, as pub_mangled_names is keyed by
@@ -297,6 +758,12 @@ protected:
 		       &pdb->objfile->objfile_obstack);
     set_symbol_names (addr, natural);
     sym->set_domain (domain);
+  }
+
+  /* Helper to set type on a given symbol via TPI resolution.  */
+  void set_gdb_sym_type (symbol *sym_arg)
+  {
+    sym_arg->set_type (&pdb_tpi_resolve_type (pdb, type_index));
   }
 };
 
@@ -386,6 +853,250 @@ private:
   uint8_t m_flags;
 };
 
+/* S_LOCAL.  */
+struct pdb_local_sym final : pdb_sym
+{
+  uint16_t flags;
+
+  pdb_local_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		 buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    set_type (PDB_SYMBOL_LOCAL_TYPE_OFFS);
+    set_name (PDB_SYMBOL_LOCAL_NAME_OFFS);
+    flags = read_u16 (rec_data + PDB_SYMBOL_LOCAL_FLAGS_OFFS);
+  }
+
+  symbol *create_gdb_sym ()
+  {
+    allocate_symbol (VAR_DOMAIN);
+    set_gdb_sym_type (sym);
+
+    if (flags & CV_LVARFLAG_IS_PARAM)
+      sym->set_is_argument (true);
+
+    /* S_LOCAL carries type + name only; actual location comes from
+       subsequent S_DEFRANGE* records.  Default to optimized-out until
+       DEFRANGE records attach a real location via pdb_add_loc_entry.  */
+    sym->set_loc_class_index (LOC_OPTIMIZED_OUT);
+    return sym;
+  }
+};
+
+/* S_BLOCK32.  */
+struct pdb_block_sym final : pdb_sym
+{
+  uint32_t code_sz;
+  uint32_t sect_offs;
+  uint16_t sect_num;
+
+  pdb_block_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		 buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    code_sz = read_u32 (rec_data + PDB_SYMBOL_BLOCK_CODE_SIZE_OFFS);
+    sect_offs = read_u32 (rec_data + PDB_SYMBOL_BLOCK_SECTION_OFFS_OFFS);
+    sect_num = read_u16 (rec_data + PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS);
+    set_name (PDB_SYMBOL_BLOCK_NAME_OFFS);
+  }
+
+  symbol *create_gdb_sym ()
+  {
+    CORE_ADDR start = pdb->map_section_offset_to_pc (sect_num, sect_offs);
+    cu->push_context (start);
+    return nullptr;
+  }
+};
+
+/* Common base for the ranged S_DEFRANGE_* records (REGISTER, REGISTER_REL,
+   FRAMEPOINTER_REL).  Holds the shared CV_lvar_addr_range + gap-list parsing,
+   the location-building helper and the range/gaps dump tail.  Each derived
+   record reads its own record-specific fields and resolves its own GDB
+   register number before calling add_location.  */
+struct pdb_defrange_sym : pdb_sym
+{
+  pdb_defrange_sym (gdb_byte *rec_data, uint16_t rectype, pdb_per_objfile *pdb,
+		    uint16_t reclen, buildsym_compunit *cu)
+    : pdb_sym (rec_data, rectype, pdb, cu),
+      m_reclen (reclen)
+  {
+  }
+
+protected:
+  /* Parse range fields (offStart, isect, cbRange) from a given offset.  */
+  void parse_range (uint32_t range_offs)
+  {
+    m_range.section_offset = read_u32 (rec_data + range_offs
+				       + CV_RANGE_OFF_START_OFFS);
+    m_range.section_index = read_u16 (rec_data + range_offs
+				      + CV_RANGE_ISECT_OFFS);
+    m_range.length = read_u16 (rec_data + range_offs + CV_RANGE_CBRANGE_OFFS);
+  }
+
+  /* Parse the variable-length gap array from a given offset.  */
+  void parse_gaps (uint32_t gaps_offs)
+  {
+    int data_size = m_reclen - 2;
+    int gaps_bytes = data_size - (int) gaps_offs;
+    int num_gaps = (gaps_bytes > 0) ? gaps_bytes / 4 : 0;
+    const gdb_byte *gaps_ptr = rec_data + gaps_offs;
+    for (int i = 0; i < num_gaps; i++)
+      {
+	auto gap_offset = read_u16 (gaps_ptr);
+	auto gap_len = read_u16 (gaps_ptr + 2);
+	m_gaps.push_back ({ gap_offset, gap_len });
+	gaps_ptr += 4;
+      }
+  }
+
+  /* Attach the parsed range/gaps to LAST_LOCAL as a location valid across
+     [start, start + length) using the already-resolved GDB_REGNUM.  */
+  void add_location (symbol *last_local, int gdb_regnum, int32_t offset,
+		     bool is_register)
+  {
+    if (last_local == nullptr)
+      return;
+
+    if (!pdb->range_in_section (m_range.section_index, m_range.section_offset,
+				m_range.length))
+      {
+	pdb_complaint ("PDB: location range at %u:0x%x, 0x%x bytes, is not "
+		       "within a section", m_range.section_index,
+		       m_range.section_offset, m_range.length);
+	return;
+      }
+
+    /* Keep the range where the linker put it: the objfile can be relocated
+       after this runs, and nothing revisits these entries.  */
+    CORE_ADDR start
+      = pdb->map_section_offset_unrelocated (m_range.section_index,
+					     m_range.section_offset);
+
+    pdb_add_loc_entry (last_local, pdb, start, start + m_range.length,
+		       m_range.section_index, gdb_regnum, offset, is_register,
+		       false, m_gaps);
+  }
+
+  /* PC range where this location is valid.  */
+  struct
+  {
+    uint32_t section_offset;
+    uint16_t section_index;
+    uint16_t length;
+  } m_range;
+  uint16_t m_reclen;
+  std::vector<pdb_defrange_gap> m_gaps;
+};
+
+/* S_DEFRANGE_REGISTER_REL: register-relative location for S_LOCAL.  */
+struct pdb_defrange_regrel_sym final : pdb_defrange_sym
+{
+  pdb_defrange_regrel_sym (gdb_byte *rec_data, uint16_t rectype,
+			   pdb_per_objfile *pdb, uint16_t reclen,
+			   buildsym_compunit *cu = nullptr)
+    : pdb_defrange_sym (rec_data, rectype, pdb, reclen, cu)
+  {
+    m_cv_reg = read_u16 (rec_data + PDB_SYMBOL_DEFRANGE_REGREL_REG_OFFS);
+    m_flags = read_u16 (rec_data + PDB_SYMBOL_DEFRANGE_REGREL_FLAGS_OFFS);
+    m_base_offset = read_i32 (rec_data
+			      + PDB_SYMBOL_DEFRANGE_REGREL_OFFSET_OFFS);
+    parse_range (PDB_SYMBOL_DEFRANGE_REGREL_RANGE_OFFS);
+    parse_gaps (PDB_SYMBOL_DEFRANGE_REGREL_GAPS_OFFS);
+  }
+
+  void create_gdb_sym (symbol *last_local)
+  {
+    /* A record with the spilled-member flag gives the location of one
+       member of a structure variable, not of the variable: the optimizer
+       has split the variable into its members and keeps this one at the
+       register plus offset.  Bits 4-15 of the flags give the member's
+       offset in the variable.  The reader keeps one location per
+       variable, so it ignores the record, and a variable split this way
+       shows as optimized out.  */
+    if ((m_flags & PDB_DEFRANGE_REGREL_SPILLED_MEMBER) != 0)
+      return;
+
+    add_location (last_local, cv_reg_to_gdb_regnum (pdb, m_cv_reg),
+		  m_base_offset, false);
+  }
+
+private:
+  uint16_t m_cv_reg;
+  uint16_t m_flags;
+  int32_t m_base_offset;
+};
+
+/* S_DEFRANGE_REGISTER: register location for S_LOCAL.  */
+struct pdb_defrange_reg_sym final : pdb_defrange_sym
+{
+  pdb_defrange_reg_sym (gdb_byte *rec_data, uint16_t rectype,
+			pdb_per_objfile *pdb, uint16_t reclen,
+			buildsym_compunit *cu = nullptr)
+    : pdb_defrange_sym (rec_data, rectype, pdb, reclen, cu)
+  {
+    m_cv_reg = read_u16 (rec_data + PDB_SYMBOL_DEFRANGE_REG_REG_OFFS);
+    parse_range (PDB_SYMBOL_DEFRANGE_REG_RANGE_OFFS);
+    parse_gaps (PDB_SYMBOL_DEFRANGE_REG_GAPS_OFFS);
+  }
+
+  void create_gdb_sym (symbol *last_local)
+  {
+    add_location (last_local, cv_reg_to_gdb_regnum (pdb, m_cv_reg), 0, true);
+  }
+
+private:
+  uint16_t m_cv_reg;
+};
+
+/* S_DEFRANGE_FRAMEPOINTER_REL: FP-relative location with explicit range
+   and gaps.  The frame register is supplied by the caller (resolved from
+   the enclosing function's S_FRAMEPROC).  */
+struct pdb_defrange_fprel_sym final : pdb_defrange_sym
+{
+  pdb_defrange_fprel_sym (gdb_byte *rec_data, uint16_t rectype,
+			  pdb_per_objfile *pdb, uint16_t reclen,
+			  buildsym_compunit *cu = nullptr)
+    : pdb_defrange_sym (rec_data, rectype, pdb, reclen, cu)
+  {
+    m_fp_offset = read_i32 (rec_data + PDB_SYMBOL_DEFRANGE_FPREL_OFFSET_OFFS);
+    parse_range (PDB_SYMBOL_DEFRANGE_FPREL_OFFSTART_OFFS);
+    parse_gaps (PDB_SYMBOL_DEFRANGE_FPREL_GAPS_OFFS);
+  }
+
+  void create_gdb_sym (symbol *last_local, int frame_regnum)
+  {
+    add_location (last_local, frame_regnum, m_fp_offset, false);
+  }
+
+private:
+  int32_t m_fp_offset;
+};
+
+/* S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE: FP-relative location for
+   S_LOCAL, valid for the entire enclosing function.  */
+struct pdb_defrange_fprel_fullscope_sym final : pdb_sym
+{
+  pdb_defrange_fprel_fullscope_sym (gdb_byte *rec_data, uint16_t rectype,
+				    pdb_per_objfile *pdb,
+				    buildsym_compunit *cu = nullptr)
+    : pdb_sym (rec_data, rectype, pdb, cu)
+  {
+    m_fp_offset = read_i32 (rec_data
+			    + PDB_SYMBOL_DEFRANGE_FPREL_FULLSCOPE_OFFSET_OFFS);
+  }
+
+  void create_gdb_sym (symbol *last_local, int frame_regnum)
+  {
+    if (last_local == nullptr)
+      return;
+    pdb_add_loc_entry (last_local, pdb, 0, 0, 0, frame_regnum, m_fp_offset,
+		       false, true, {});
+  }
+
+private:
+  int32_t m_fp_offset;
+};
+
 /* Handle S_GPROC32 / S_LPROC32 / S_GPROC32_ID / S_LPROC32_ID, whose body
    pdb_sym_body_valid has checked.  Opens a scope; the matching S_END will
    close it.  */
@@ -415,6 +1126,8 @@ pdb_sym_parser::handle_func_sym (gdb_byte *rec_data, uint16_t rectype)
       return;
     }
 
+  reset_frame_regs ();
+
   CORE_ADDR start = m_pdb->map_section_offset_to_pc (fsym.sect_num,
 						     fsym.sect_offs);
   auto *sym = fsym.create_gdb_sym (start);
@@ -427,6 +1140,104 @@ pdb_sym_parser::handle_func_sym (gdb_byte *rec_data, uint16_t rectype)
     m_func_ranges->push_back ({ start, end });
 
   pdb_scope_frame frame { end };
+  frame.start = start;
+  m_scope_stack.push_back (frame);
+}
+
+/* Handle S_LOCAL.  Updates m_last_local so subsequent
+   S_DEFRANGE* records can add location entries to the symbol's baton.
+   Allocates the baton with entries=nullptr; DEFRANGE handlers fill it in.  */
+
+void
+pdb_sym_parser::handle_local_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_local_sym sym (rec_data, rectype, m_pdb, m_cu);
+
+  if (m_scope_stack.empty ())
+    {
+      pdb_complaint ("local '%s' is outside any procedure",
+		     sym.name != nullptr ? sym.name : "");
+      m_last_local = nullptr;
+      return;
+    }
+
+  auto *gdb_sym = sym.create_gdb_sym ();
+
+  /* If the compiler marked this variable as optimized out, keep it as
+     LOC_OPTIMIZED_OUT and leave m_last_local null so subsequent DEFRANGE
+     records are skipped.  */
+  if (sym.flags & CV_LVARFLAG_OPT_OUT)
+    {
+      add_symbol_to_list (gdb_sym, m_cu->get_local_symbols ());
+      m_last_local = nullptr;
+      return;
+    }
+
+  /* Allocate the loclist baton with no entries.  S_DEFRANGE* records will add
+     parsed entries via pdb_add_loc_entry.  */
+  pdb_loclist_baton *baton = OBSTACK_ZALLOC (&m_pdb->objfile->objfile_obstack,
+					     pdb_loclist_baton);
+  baton->entries = nullptr;
+  baton->pdb = m_pdb;
+
+  SYMBOL_LOCATION_BATON (gdb_sym) = baton;
+  gdb_sym->set_loc_class_index (pdb_loclist_index);
+  add_symbol_to_list (gdb_sym, m_cu->get_local_symbols ());
+  m_last_local = gdb_sym;
+}
+
+/* Handle S_BLOCK32.
+   Opens a nested scope; the matching S_END will close it.  */
+
+void
+pdb_sym_parser::handle_block_sym (gdb_byte *rec_data, uint16_t rectype)
+{
+  pdb_block_sym sym (rec_data, rectype, m_pdb, m_cu);
+
+  CORE_ADDR start = m_pdb->map_section_offset_to_pc (sym.sect_num,
+						     sym.sect_offs);
+  CORE_ADDR end = start + sym.code_sz;
+
+  /* A block belongs to a procedure, an inline site or another block.  At
+     the top level it would have no enclosing scope to lie inside.  */
+  if (m_scope_stack.empty ())
+    {
+      pdb_complaint ("PDB: block at %u:0x%x is outside any procedure",
+		     sym.sect_num, sym.sect_offs);
+      push_empty_scope ();
+      return;
+    }
+
+  /* A block in a scope that makes no block, such as an inline site without
+     code ranges or a skipped procedure, would attach to the enclosing
+     block, which holds other code.  */
+  const pdb_scope_frame &parent = m_scope_stack.back ();
+  if (parent.end == 0)
+    {
+      push_empty_scope ();
+      return;
+    }
+
+  if (!m_pdb->range_in_section (sym.sect_num, sym.sect_offs, sym.code_sz))
+    {
+      pdb_complaint ("PDB: block at %u:0x%x, 0x%x bytes, is not within a "
+		     "section", sym.sect_num, sym.sect_offs, sym.code_sz);
+      push_empty_scope ();
+      return;
+    }
+
+  if (start < parent.start || end > parent.end)
+    {
+      pdb_complaint ("PDB: block at %u:0x%x, 0x%x bytes, is outside its "
+		     "enclosing scope", sym.sect_num, sym.sect_offs,
+		     sym.code_sz);
+      push_empty_scope ();
+      return;
+    }
+
+  m_cu->push_context (start);
+  pdb_scope_frame frame { end };
+  frame.start = start;
   m_scope_stack.push_back (frame);
 }
 
@@ -448,7 +1259,7 @@ pdb_sym_parser::push_empty_scope ()
   m_scope_stack.push_back ({ 0 });
 }
 
-/* Handle S_END / S_PROC_ID_END.
+/* Handle S_END / S_INLINESITE_END / S_PROC_ID_END.
    Close the innermost open scope.  */
 
 void
@@ -458,8 +1269,107 @@ pdb_sym_parser::handle_scope_end_sym ()
     {
       pdb_scope_frame frame = m_scope_stack.back ();
       m_scope_stack.pop_back ();
+      /* Thunks and inline sites open scopes with end 0.  For such a scope
+	 buildsym would make a block that starts where its parent starts
+	 and ends at 0, and the blockvector would give that block every
+	 address from the parent's start up.  So the scope's symbols are
+	 dropped; with no symbols and the block not required, pop_context
+	 makes no block.  */
+      if (frame.end == 0)
+	m_cu->get_local_symbols ().clear ();
       m_cu->pop_context (frame.end, nullptr, frame.end != 0);
     }
+}
+
+/* Handle S_DEFRANGE_REGISTER_REL: attach register-relative location
+   to the most recent S_LOCAL symbol.  On success, adds the symbol to the
+   local symbols list.  */
+
+void
+pdb_sym_parser::handle_defrange_regrel (gdb_byte *rec_data, uint16_t reclen)
+{
+  pdb_defrange_regrel_sym sym (rec_data, S_DEFRANGE_REGISTER_REL, m_pdb, reclen,
+			       m_cu);
+
+  sym.create_gdb_sym (m_last_local);
+}
+
+/* Handle S_DEFRANGE_REGISTER.  Attach the register location to the most
+   recent S_LOCAL symbol.  */
+
+void
+pdb_sym_parser::handle_defrange_reg (gdb_byte *rec_data, uint16_t reclen)
+{
+  pdb_defrange_reg_sym sym (rec_data, S_DEFRANGE_REGISTER, m_pdb, reclen, m_cu);
+
+  sym.create_gdb_sym (m_last_local);
+}
+
+/* Handle S_DEFRANGE_FRAMEPOINTER_REL.  Attach the frame-relative location,
+   with its code range and gaps, to the most recent S_LOCAL symbol.  */
+
+void
+pdb_sym_parser::handle_defrange_fprel (gdb_byte *rec_data, uint16_t reclen)
+{
+  pdb_defrange_fprel_sym sym (rec_data, S_DEFRANGE_FRAMEPOINTER_REL, m_pdb,
+			      reclen, m_cu);
+
+  sym.create_gdb_sym (m_last_local, frame_regnum_for (m_last_local));
+}
+
+/* Handle S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE.  Attach the
+   frame-relative location, which is valid in the whole function, to the
+   most recent S_LOCAL symbol.  */
+
+void
+pdb_sym_parser::handle_defrange_fprel_fullscope (gdb_byte *rec_data)
+{
+  pdb_defrange_fprel_fullscope_sym sym (rec_data,
+					S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE,
+					m_pdb, m_cu);
+
+  sym.create_gdb_sym (m_last_local, frame_regnum_for (m_last_local));
+}
+
+/* S_FRAMEPROC: set the frame registers of the procedure being read.  A
+   local whose location is frame-relative is at an offset from
+   cur_frame_gdb_regnum, which is also what CV_REG_VFRAME stands for; a
+   frame-relative parameter is at an offset from
+   cur_param_frame_gdb_regnum.  S_FRAMEPROC names both registers in its
+   flags, bits 14-15 for locals and 16-17 for parameters; an encoding the
+   architecture does not map gives its default frame register.
+
+   Usually both are RSP.  They differ when the procedure realigns its
+   stack.  For a local declared __declspec(align(64)), clang-cl's code
+   sets RBP to a fixed offset from RSP and then rounds RSP down to a
+   multiple of 64.  The rounding removes 0 to 63 bytes, unknown until run
+   time, so the distance from RSP to the caller's part of the stack is not
+   fixed.  S_FRAMEPROC then gives RSP for locals and RBP for parameters.  */
+
+void
+pdb_sym_parser::handle_frameproc_sym (gdb_byte *rec_data)
+{
+  gdbarch *gdbarch = m_pdb->objfile->arch ();
+  uint32_t fp_flags = read_u32 (rec_data + PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS);
+
+  auto decode = [&] (int shift) -> int
+    {
+      uint32_t enc = (fp_flags >> shift) & PDB_FRAMEPROC_BP_MASK;
+
+      int regnum = -1;
+      if (gdbarch_codeview_local_base_pointer_regnum_p (gdbarch))
+	regnum = gdbarch_codeview_local_base_pointer_regnum (gdbarch, enc);
+      if (regnum < 0 && gdbarch_codeview_default_frame_regnum_p (gdbarch))
+	regnum = gdbarch_codeview_default_frame_regnum (gdbarch);
+
+      return regnum;
+    };
+
+  int regnum = decode (PDB_FRAMEPROC_LOCAL_BP_SHIFT);
+  int param_regnum = decode (PDB_FRAMEPROC_PARAM_BP_SHIFT);
+
+  cur_frame_gdb_regnum = regnum;
+  cur_param_frame_gdb_regnum = param_regnum;
 }
 
 /* Return the minimum number of record-body bytes that RECTYPE's fixed
@@ -483,8 +1393,22 @@ pdb_sym_min_body_size (uint16_t rectype)
     case S_GDATA32:
     case S_LDATA32:
       return PDB_SYMBOL_VAR_NAME_OFFS + 1;
+    case S_LOCAL:
+      return PDB_SYMBOL_LOCAL_NAME_OFFS + 1;
+    case S_BLOCK32:
+      return PDB_SYMBOL_BLOCK_NAME_OFFS + 1;
     case S_THUNK32:
       return PDB_SYMBOL_THUNK_NAME_OFFS + 1;
+    case S_FRAMEPROC:
+      return PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS + 4;
+    case S_DEFRANGE_REGISTER:
+      return PDB_SYMBOL_DEFRANGE_REG_GAPS_OFFS;
+    case S_DEFRANGE_REGISTER_REL:
+      return PDB_SYMBOL_DEFRANGE_REGREL_GAPS_OFFS;
+    case S_DEFRANGE_FRAMEPOINTER_REL:
+      return PDB_SYMBOL_DEFRANGE_FPREL_GAPS_OFFS;
+    case S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE:
+      return PDB_SYMBOL_DEFRANGE_FPREL_FULLSCOPE_OFFSET_OFFS + 4;
     default:
       return 0;
     }
@@ -505,6 +1429,8 @@ pdb_sym_has_trailing_name (uint16_t rectype)
     case S_PUB32:
     case S_GDATA32:
     case S_LDATA32:
+    case S_LOCAL:
+    case S_BLOCK32:
     case S_THUNK32:
       return true;
     default:
@@ -549,6 +1475,8 @@ pdb_sym_opens_scope (uint16_t rectype)
     case S_THUNK32:
     case S_WITH32:
     case S_SEPCODE:
+    case S_INLINESITE:
+    case S_INLINESITE2:
       return true;
     default:
       return false;
@@ -689,6 +1617,219 @@ pdb_module_producer (pdb_per_objfile *pdb, pdb_module_info *mod_info)
   return obstack_strdup (&pdb->objfile->objfile_obstack, ver);
 }
 
+/* Return where the code range begins in an S_DEFRANGE_FRAMEPOINTER_REL,
+   S_DEFRANGE_REGISTER or S_DEFRANGE_REGISTER_REL record of kind TYPE, as
+   an offset in the record's data, or 0 for any other kind.  */
+
+static uint32_t
+pdb_defrange_range_offs (uint16_t type)
+{
+  switch (type)
+    {
+    case S_DEFRANGE_FRAMEPOINTER_REL:
+      return PDB_SYMBOL_DEFRANGE_FPREL_OFFSTART_OFFS;
+    case S_DEFRANGE_REGISTER:
+      return PDB_SYMBOL_DEFRANGE_REG_RANGE_OFFS;
+    case S_DEFRANGE_REGISTER_REL:
+      return PDB_SYMBOL_DEFRANGE_REGREL_RANGE_OFFS;
+    default:
+      return 0;
+    }
+}
+
+/* Return true if TYPE is one of the S_DEFRANGE_* kinds, including those the
+   reader does not use.  The records of a local follow its S_LOCAL, and the
+   sequence ends at the first record of another kind.  */
+
+static bool
+pdb_is_defrange_record (uint16_t type)
+{
+  switch (type)
+    {
+    case S_DEFRANGE:
+    case S_DEFRANGE_SUBFIELD:
+    case S_DEFRANGE_REGISTER:
+    case S_DEFRANGE_FRAMEPOINTER_REL:
+    case S_DEFRANGE_SUBFIELD_REGISTER:
+    case S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE:
+    case S_DEFRANGE_REGISTER_REL:
+      return true;
+    default:
+      return false;
+    }
+}
+
+/* Find a procedure's prologue end from its parameters' location records
+   (see pdb_prologue_end).  Return its section offset, or nothing.
+
+   DATA points just past the procedure record and END past the module's
+   last record; SEG and OFF are the procedure's section and offset.  After
+   the procedure record come its S_FRAMEPROC, then for each parameter an
+   S_LOCAL with the parameter flag followed by its S_DEFRANGE_* records.
+   The scan stops at the first record that is none of these.  An empty
+   frame is an S_FRAMEPROC with frame size 0 and no frame register.
+   A parameter located over the whole scope is readable from the first
+   instruction, so it does not constrain the end.  S_DEFRANGE_SUBFIELD_REGISTER
+   describes a single member.  Its range does not contribute a start
+   address to this inference.
+
+   WANT_RANGE is true from a parameter's S_LOCAL until its first range is
+   seen.  EMPTY_FRAME is true while S_FRAMEPROC has reported an empty frame
+   and no parameter has been seen.  */
+
+static std::optional<uint32_t>
+pdb_infer_prologue_end (gdb_byte *data, const gdb_byte *end, uint16_t seg,
+			uint32_t off)
+{
+  uint32_t common = 0;
+  bool want_range = false;
+  bool empty_frame = false;
+  int located = 0;
+
+  while (data + PDB_RECORD_HDR_SIZE <= end)
+    {
+      auto hdr = pdb_parse_sym_record_hdr (data, end);
+      if (!hdr)
+	return {};
+
+      size_t rec_size = hdr->rec_size ();
+      gdb_byte *rec = data + PDB_RECORD_DATA_OFFS;
+      size_t body = rec_size - PDB_RECORD_DATA_OFFS;
+      uint32_t range_offs = pdb_defrange_range_offs (hdr->type);
+
+      if (range_offs != 0)
+	{
+	  /* Only the first range of each parameter marks where it starts
+	     being readable; later ones continue an already-counted one.  */
+	  if (want_range)
+	    {
+	      if (body < range_offs + CV_RANGE_CBRANGE_OFFS + 2
+		  || read_u16 (rec + range_offs + CV_RANGE_ISECT_OFFS) != seg)
+		return {};
+
+	      uint32_t start = read_u32 (rec + range_offs
+					 + CV_RANGE_OFF_START_OFFS);
+	      if (located != 0 && start != common)
+		return {};
+
+	      common = start;
+	      located++;
+	      want_range = false;
+	    }
+	}
+      else if (hdr->type == S_LOCAL)
+	{
+	  if (body < PDB_SYMBOL_LOCAL_NAME_OFFS)
+	    return {};
+	  if ((read_u16 (rec + PDB_SYMBOL_LOCAL_FLAGS_OFFS)
+	       & CV_LVARFLAG_IS_PARAM) == 0)
+	    break;
+	  want_range = true;
+	  empty_frame = false;
+	}
+      else if (hdr->type == S_FRAMEPROC)
+	{
+	  if (body < PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS + 4)
+	    return {};
+
+	  uint32_t frame_size
+	    = read_u32 (rec + PDB_SYMBOL_FRAMEPROC_FRAME_SIZE_OFFS);
+	  uint32_t fp_flags = read_u32 (rec + PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS);
+
+	  empty_frame
+	    = (frame_size == 0
+	       && ((fp_flags >> PDB_FRAMEPROC_LOCAL_BP_SHIFT)
+		   & PDB_FRAMEPROC_BP_MASK) == 0
+	       && ((fp_flags >> PDB_FRAMEPROC_PARAM_BP_SHIFT)
+		   & PDB_FRAMEPROC_BP_MASK) == 0);
+	}
+      else if (hdr->type == S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE)
+	want_range = false;
+      else if (!pdb_is_defrange_record (hdr->type))
+	break;
+
+      data += rec_size;
+    }
+
+  if (located != 0)
+    return common;
+  if (empty_frame && !want_range)
+    return off;
+
+  return {};
+}
+
+/* See pdb-internal.h.  */
+
+void
+pdb_collect_prologue_ends (pdb_per_objfile *pdb, pdb_module_info *mod_info,
+			   gdb_byte *module_stream,
+			   std::unordered_map<CORE_ADDR,
+					      pdb_prologue_end> *out)
+{
+  gdb_byte *data = module_stream + PDB_MODULE_SYMBOLS_OFFS;
+  const gdb_byte *end = module_stream + mod_info->sym_byte_size;
+
+  while (data + PDB_RECORD_HDR_SIZE <= end)
+    {
+      auto hdr = pdb_parse_sym_record_hdr (data, end);
+      if (!hdr)
+	break;
+
+      size_t rec_size = hdr->rec_size ();
+      gdb_byte *rec = data + PDB_RECORD_DATA_OFFS;
+      size_t body = rec_size - PDB_RECORD_DATA_OFFS;
+
+      switch (hdr->type)
+	{
+	case S_GPROC32:
+	case S_LPROC32:
+	case S_GPROC32_ID:
+	case S_LPROC32_ID:
+	  if (pdb_sym_body_valid (hdr->type, rec, body))
+	    {
+	      uint32_t dbg_start
+		= read_u32 (rec + PDB_SYMBOL_FUNC_DBGSTART_OFFS);
+	      uint32_t code_size
+		= read_u32 (rec + PDB_SYMBOL_FUNC_CODE_SIZE_OFFS);
+	      uint32_t off = read_u32 (rec + PDB_SYMBOL_FUNC_SECTION_OFFS_OFFS);
+	      uint16_t seg = read_u16 (rec + PDB_SYMBOL_FUNC_SECTION_NUM_OFFS);
+	      bool inferred = false;
+
+	      /* clang-cl leaves DbgStart 0 for most procedures; cl sets it.
+		 Without it, find the end from the parameters' ranges.  */
+	      if (dbg_start == 0)
+		{
+		  auto at = pdb_infer_prologue_end (data + rec_size, end, seg,
+						    off);
+		  if (at.has_value () && *at >= off)
+		    {
+		      dbg_start = *at - off;
+		      inferred = true;
+		    }
+		}
+
+	      if ((inferred ? dbg_start < code_size
+			    : (dbg_start != 0 && dbg_start < code_size))
+		  && (uint64_t) off + dbg_start <= UINT32_MAX)
+		{
+		  CORE_ADDR start = pdb->map_section_offset_to_pc (seg, off);
+		  CORE_ADDR after
+		    = pdb->map_section_offset_to_pc (seg, off + dbg_start);
+		  if (start != 0 && after != 0)
+		    out->emplace (start, pdb_prologue_end { after, inferred });
+		}
+	    }
+	  break;
+
+	default:
+	  break;
+	}
+
+      data += rec_size;
+    }
+}
+
 /* See pdb-internal.h.  */
 
 void
@@ -722,6 +1863,7 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 			       (ptrdiff_t) (data - syms_start));
 	  break;
 	}
+      uint16_t reclen = hdr->len;
       uint16_t rectype = hdr->type;
       size_t rec_size = hdr->rec_size ();
 
@@ -747,13 +1889,43 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 	  parser.handle_func_sym (rec_data, rectype);
 	  break;
 
+	case S_LOCAL:
+	  parser.handle_local_sym (rec_data, rectype);
+	  break;
+
+	case S_DEFRANGE_REGISTER:
+	  parser.handle_defrange_reg (rec_data, reclen);
+	  break;
+
+	case S_DEFRANGE_REGISTER_REL:
+	  parser.handle_defrange_regrel (rec_data, reclen);
+	  break;
+
+	case S_DEFRANGE_FRAMEPOINTER_REL:
+	  parser.handle_defrange_fprel (rec_data, reclen);
+	  break;
+
+	case S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE:
+	  parser.handle_defrange_fprel_fullscope (rec_data);
+	  break;
+
+	case S_BLOCK32:
+	  parser.handle_block_sym (rec_data, rectype);
+	  break;
+
 	case S_THUNK32:
 	  parser.handle_thunk_sym ();
 	  break;
 
+	/* Inline sites are not read.  Each opens an empty scope, so that its
+	   S_INLINESITE_END closes that scope and not the enclosing one.  */
+	case S_INLINESITE:
+	case S_INLINESITE2:
+	  parser.push_empty_scope ();
+	  break;
+
 	/* Records not read yet that open a scope, which their S_END
 	   closes.  */
-	case S_BLOCK32:
 	case S_GMANPROC:
 	case S_LMANPROC:
 	case S_LPROC32_DPC:
@@ -764,19 +1936,32 @@ pdb_parse_symbols (pdb_per_objfile *pdb, pdb_module_info *mod_info,
 	  break;
 
 	case S_END:
+	case S_INLINESITE_END:
 	case S_PROC_ID_END:
 	  parser.handle_scope_end_sym ();
 	  break;
+
+	case S_FRAMEPROC:
+	  parser.handle_frameproc_sym (rec_data);
+	  break;
 	}
+
+      /* End the S_LOCAL and S_DEFRANGE_* sequence at the first record that
+	 is none of them.  */
+      if (rectype != S_LOCAL && !pdb_is_defrange_record (rectype))
+	parser.clear_last_local ();
 
       data += rec_size;
     }
 
-  /* Close any remaining open scopes.  */
+  /* Close the scopes that no S_END closed.  As at S_END, a scope with no
+     code range keeps no symbols.  */
   while (!parser.scope_stack ().empty ())
     {
       CORE_ADDR end_addr = parser.scope_stack ().back ().end;
       parser.scope_stack ().pop_back ();
+      if (end_addr == 0)
+	cu->get_local_symbols ().clear ();
       cu->pop_context (end_addr, nullptr, end_addr != 0);
     }
 }
@@ -1378,6 +2563,699 @@ test_gsi_hash_header ()
   SELF_CHECK (warnings.count == 5);
 }
 
+/* Append the 16-bit value V to BODY.  */
+
+static void
+append_u16 (gdb::byte_vector &body, uint16_t v)
+{
+  body.push_back (v & 0xff);
+  body.push_back (v >> 8);
+}
+
+/* Return the body of an S_GPROC32 record for the procedure NAME, which has
+   SIZE bytes at section 1 and offset OFFSET and whose DbgStart is
+   DBG_START.  */
+
+static gdb::byte_vector
+proc_body (const char *name, uint32_t offset, uint32_t size,
+	   uint32_t dbg_start = 0)
+{
+  gdb::byte_vector body;
+  put_u32 (body, 0, 0);
+  put_u32 (body, 4, 0);
+  put_u32 (body, 8, 0);
+  put_u32 (body, PDB_SYMBOL_FUNC_CODE_SIZE_OFFS, size);
+  put_u32 (body, PDB_SYMBOL_FUNC_DBGSTART_OFFS, dbg_start);
+  put_u32 (body, 20, size);
+  put_u32 (body, PDB_SYMBOL_FUNC_TYPE_OFFS, 0);
+  put_u32 (body, PDB_SYMBOL_FUNC_SECTION_OFFS_OFFS, offset);
+  append_u16 (body, 1);
+  body.push_back (0);
+  body.insert (body.end (), name, name + strlen (name) + 1);
+  return body;
+}
+
+/* Return the body of an S_LOCAL record for the int NAME whose CV_LVARFLAGS
+   are FLAGS.  */
+
+static gdb::byte_vector
+local_body (const char *name, uint16_t flags = 0)
+{
+  gdb::byte_vector body;
+  put_u32 (body, PDB_SYMBOL_LOCAL_TYPE_OFFS, 0x74);
+  append_u16 (body, flags);
+  body.insert (body.end (), name, name + strlen (name) + 1);
+  return body;
+}
+
+/* Append to BODY a CV_lvar_addr_range of LENGTH bytes at SECTION:OFFSET.  */
+
+static void
+append_range (gdb::byte_vector &body, uint16_t section, uint32_t offset,
+	      uint16_t length)
+{
+  put_u32 (body, body.size (), offset);
+  append_u16 (body, section);
+  append_u16 (body, length);
+}
+
+/* Append to BODY a gap of LENGTH bytes that starts OFFSET bytes after the
+   start of the range.  */
+
+static void
+append_gap (gdb::byte_vector &body, uint16_t offset, uint16_t length)
+{
+  append_u16 (body, offset);
+  append_u16 (body, length);
+}
+
+/* Return the body of an S_DEFRANGE_REGISTER record for CV_REG over the
+   range of LENGTH bytes at SECTION:OFFSET.  */
+
+static gdb::byte_vector
+defrange_reg_body (uint16_t cv_reg, uint16_t section, uint32_t offset,
+		   uint16_t length)
+{
+  gdb::byte_vector body;
+  append_u16 (body, cv_reg);
+  append_u16 (body, 0);
+  append_range (body, section, offset, length);
+  return body;
+}
+
+/* Return the body of an S_DEFRANGE_REGISTER_REL record for the location
+   CV_REG plus FRAME_OFFSET over the range of LENGTH bytes at
+   SECTION:OFFSET.  FLAGS are the record's flags, among them
+   PDB_DEFRANGE_REGREL_SPILLED_MEMBER for a slot that holds one member of
+   the variable.  */
+
+static gdb::byte_vector
+defrange_regrel_body (uint16_t cv_reg, int32_t frame_offset, uint16_t section,
+		      uint32_t offset, uint16_t length, uint16_t flags = 0)
+{
+  gdb::byte_vector body;
+  append_u16 (body, cv_reg);
+  append_u16 (body, flags);
+  put_u32 (body, body.size (), frame_offset);
+  append_range (body, section, offset, length);
+  return body;
+}
+
+/* Return the body of an S_DEFRANGE_SUBFIELD_REGISTER record whose
+   offParent field is PARENT, for a member in CV_REG over the range of
+   LENGTH bytes at SECTION:OFFSET.  */
+
+static gdb::byte_vector
+defrange_subfield_reg_body (uint16_t cv_reg, uint32_t parent,
+			    uint16_t section, uint32_t offset, uint16_t length)
+{
+  gdb::byte_vector body;
+  append_u16 (body, cv_reg);
+  append_u16 (body, 0);
+  put_u32 (body, body.size (), parent);
+  append_range (body, section, offset, length);
+  return body;
+}
+
+/* Return the body of an S_DEFRANGE_FRAMEPOINTER_REL record for the location
+   FRAME_OFFSET from the frame register over the range of LENGTH bytes at
+   SECTION:OFFSET.  */
+
+static gdb::byte_vector
+defrange_fprel_body (int32_t frame_offset, uint16_t section, uint32_t offset,
+		     uint16_t length)
+{
+  gdb::byte_vector body;
+  put_u32 (body, 0, frame_offset);
+  append_range (body, section, offset, length);
+  return body;
+}
+
+/* Return the body of an S_FRAMEPROC record for a frame of FRAME_SIZE bytes
+   whose flags are FLAGS.  */
+
+static gdb::byte_vector
+frameproc_body (uint32_t frame_size, uint32_t flags)
+{
+  gdb::byte_vector body (PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS + 4, 0);
+  put_u32 (body, PDB_SYMBOL_FRAMEPROC_FRAME_SIZE_OFFS, frame_size);
+  put_u32 (body, PDB_SYMBOL_FRAMEPROC_FLAGS_OFFS, flags);
+  return body;
+}
+
+/* Read the module whose records are in M, in a test PDB with one section of
+   0x1000 bytes at 0x140001000, and call CHECK with the PDB and the module's
+   compunit.  */
+
+static void
+read_one_module (const test_module &m,
+		 gdb::function_view<void (pdb_per_objfile *pdb,
+					  compunit_symtab *cu)> check)
+{
+  std::vector<pdb_module_info> modules (1);
+  modules[0].module_name = (char *) "a.obj";
+  modules[0].sc_section = 1;
+  modules[0].sc_offset = 0;
+  modules[0].sc_size = 0x1000;
+  std::vector<gdb::byte_vector> streams { m.stream (&modules[0]) };
+
+  test_read_modules (modules, streams, test_tpi (), nullptr,
+		     [&] (pdb_per_objfile *pdb)
+    {
+      SELF_CHECK (pdb->modules[0].cu != nullptr);
+      check (pdb, pdb->modules[0].cu);
+    });
+}
+
+/* Return the symbol NAME in CU, or nullptr when CU has none.  */
+
+static symbol *
+find_symbol (compunit_symtab *cu, const char *name)
+{
+  const blockvector *bv = cu->blockvector ();
+  for (int i = 0; i < bv->num_blocks (); i++)
+    for (symbol *sym : bv->block (i)->multidict_symbols ())
+      if (strcmp (sym->linkage_name (), name) == 0)
+	return sym;
+  return nullptr;
+}
+
+/* Return the location baton of the local NAME in CU, or nullptr when CU has
+   no such local or the local has no baton.  */
+
+static const pdb_loclist_baton *
+find_baton (compunit_symtab *cu, const char *name)
+{
+  symbol *sym = find_symbol (cu, name);
+  if (sym == nullptr || !pdb_is_pdb_location (sym))
+    return nullptr;
+  return (const pdb_loclist_baton *) SYMBOL_LOCATION_BATON (sym);
+}
+
+/* Return the number of entries of BATON.  */
+
+static int
+count_entries (const pdb_loclist_baton *baton)
+{
+  int count = 0;
+  for (const pdb_loc_entry *e = baton->entries; e != nullptr; e = e->next)
+    count++;
+  return count;
+}
+
+/* Test pdb_loclist_select.  Build entries by hand and check which one
+   answers at each address: a range, the gap in it, a second range that
+   covers the gap, and a whole-scope entry that a narrower range
+   overrides.  */
+
+static void
+test_loclist_select ()
+{
+  test_pdb file;
+  file.streams.resize (5);
+  file.build ();
+  test_module_reader r (file, 1);
+  if (r.pdb == nullptr)
+    return;
+
+  std::vector<gdb::unique_xmalloc_ptr<pdb_loc_entry>> storage;
+  auto make = [&] (CORE_ADDR start, CORE_ADDR end, int regnum, bool full,
+		   const std::vector<std::pair<CORE_ADDR, CORE_ADDR>> &gaps)
+    {
+      size_t size = (sizeof (pdb_loc_entry)
+		     + gaps.size () * sizeof (pdb_loc_gap));
+      auto *e = (pdb_loc_entry *) xcalloc (1, size);
+      storage.emplace_back (e);
+      e->start = start;
+      e->end = end;
+      e->section = full ? 0 : 1;
+      e->gdb_regnum = regnum;
+      e->is_register = true;
+      e->is_full_scope = full;
+      e->num_gaps = gaps.size ();
+      for (size_t i = 0; i < gaps.size (); i++)
+	{
+	  e->gaps[i].start = gaps[i].first;
+	  e->gaps[i].end = gaps[i].second;
+	}
+      return e;
+    };
+
+  pdb_loc_entry *ranged = make (0x140001000, 0x140001040, 1, false,
+				{ { 0x140001010, 0x140001020 } });
+  pdb_loc_entry *covering = make (0x140001010, 0x140001020, 2, false, {});
+  pdb_loc_entry *full = make (0, 0, 3, true, {});
+
+  pdb_loclist_baton baton {};
+  baton.pdb = r.pdb;
+  bool gapped;
+
+  /* Check a range with a gap: the start and the end of the gap are in it
+     and after it.  */
+  baton.entries = ranged;
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001008, &gapped) == ranged
+	      && !gapped);
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001010, &gapped) == nullptr
+	      && gapped);
+  SELF_CHECK (pdb_loclist_select (&baton, 0x14000101f, &gapped) == nullptr
+	      && gapped);
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001020, &gapped) == ranged
+	      && !gapped);
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001040, &gapped) == nullptr
+	      && !gapped);
+
+  /* Check that a second range answers in the gap of the first, and that
+     the gap is still reported.  */
+  covering->next = ranged;
+  baton.entries = covering;
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001018, &gapped) == covering
+	      && gapped);
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001008, &gapped) == ranged
+	      && !gapped);
+
+  /* Check a whole-scope entry: a range overrides it, an uncovered gap
+     leaves no location, and it answers outside every range.  */
+  full->next = ranged;
+  baton.entries = full;
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001008, &gapped) == ranged
+	      && !gapped);
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001018, &gapped) == nullptr
+	      && gapped);
+  SELF_CHECK (pdb_loclist_select (&baton, 0x140001100, &gapped) == full
+	      && !gapped);
+}
+
+/* Test the prologue end of a procedure.  Check pdb_infer_prologue_end on
+   the records that follow a procedure: parameters whose first ranges agree
+   or differ, a parameter without a range, an empty frame, a range in
+   another section, a register-relative first range, a parameter located
+   over the whole scope or only by member records, and records cut
+   short.  Check that pdb_collect_prologue_ends does not wrap a DbgStart
+   that passes the end of the 32-bit section offsets.  */
+
+static void
+test_prologue_ends ()
+{
+  struct record
+  {
+    uint16_t kind;
+    gdb::byte_vector body;
+  };
+
+  auto infer = [] (const std::vector<record> &records)
+    {
+      gdb::byte_vector data;
+      for (const record &rec : records)
+	{
+	  append_u16 (data, rec.body.size () + 2);
+	  append_u16 (data, rec.kind);
+	  data.insert (data.end (), rec.body.begin (), rec.body.end ());
+	}
+      return pdb_infer_prologue_end (data.data (), data.data () + data.size (),
+				     1, 0x100);
+    };
+  auto param = [] (const char *name)
+    {
+      return record { S_LOCAL, local_body (name, CV_LVARFLAG_IS_PARAM) };
+    };
+  auto range = [] (uint32_t start, uint16_t section = 1)
+    {
+      return record { S_DEFRANGE_REGISTER,
+		      defrange_reg_body (328, section, start, 0x10) };
+    };
+  auto frame = [] (uint32_t size)
+    {
+      return record { S_FRAMEPROC, frameproc_body (size, 0) };
+    };
+
+  /* Check parameters whose first ranges agree; later ranges do not count.  */
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108), param ("b"),
+		       range (0x108) }) == 0x108u);
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108),
+		       range (0x200), param ("b"), range (0x108) }) == 0x108u);
+
+  /* Check parameters whose first ranges differ, and no parameter with a
+     range.  */
+  SELF_CHECK (!infer ({ frame (0x20), param ("a"), range (0x108),
+			param ("b"), range (0x10c) }).has_value ());
+  SELF_CHECK (!infer ({ frame (0x20), param ("a") }).has_value ());
+  SELF_CHECK (!infer ({ frame (0x20) }).has_value ());
+
+  /* Check a parameter without a range, followed by one with.  */
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), param ("b"),
+		       range (0x108) }) == 0x108u);
+
+  /* Check an empty frame: the procedure's own offset when it has no
+     parameter, a parameter's range when it has one, and no answer when its
+     parameter has none.  */
+  SELF_CHECK (infer ({ frame (0) }) == 0x100u);
+  SELF_CHECK (infer ({ frame (0), param ("a"), range (0x108) }) == 0x108u);
+  SELF_CHECK (!infer ({ frame (0), param ("a") }).has_value ());
+
+  /* Check a range in another section, and a register-relative first range.  */
+  SELF_CHECK (!infer ({ frame (0x20), param ("a"),
+			range (0x108, 2) }).has_value ());
+  SELF_CHECK (infer ({ frame (0x20), param ("a"),
+		       { S_DEFRANGE_REGISTER_REL,
+			 defrange_regrel_body (335, 8, 1, 0x108, 0x10) } })
+	      == 0x108u);
+
+  /* Check that a parameter located over the whole scope, or only by the
+     records of its members, does not end the scan: the parameters after
+     it still count.  */
+  record full_scope { S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE,
+		      gdb::byte_vector (4, 0) };
+  record member { S_DEFRANGE_SUBFIELD_REGISTER,
+		  defrange_subfield_reg_body (328, 0, 1, 0x100, 0x10) };
+  for (const record &middle : { full_scope, member })
+    {
+      SELF_CHECK (!infer ({ frame (0x20), param ("a"), range (0x108),
+			    param ("b"), middle, param ("c"),
+			    range (0x10c) }).has_value ());
+      SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108),
+			   param ("b"), middle, param ("c"),
+			   range (0x108) }) == 0x108u);
+    }
+
+  /* Check that a local that is no parameter ends the scan, and that a
+     record cut short gives no answer.  */
+  SELF_CHECK (infer ({ frame (0x20), param ("a"), range (0x108),
+		       { S_LOCAL, local_body ("v") }, param ("b"),
+		       range (0x10c) }) == 0x108u);
+  SELF_CHECK (!infer ({ frame (0x20),
+			{ S_LOCAL, gdb::byte_vector (3, 0) } }).has_value ());
+
+  /* Check that DbgStart added to the procedure's offset does not wrap.  A
+     procedure at the end of the offsets whose DbgStart would wrap to a
+     low offset gets no prologue end; an ordinary one gets its own.  */
+  test_pdb pdb_file;
+  pdb_file.streams.resize (5);
+  pdb_file.build ();
+  test_module_reader r (pdb_file, 1);
+  if (r.pdb == nullptr)
+    return;
+
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("wraps", 0xfffffff0, 0x40, 0x20));
+  m.symbol (S_END, {});
+  m.symbol (S_GPROC32, proc_body ("fits", 0x10, 0x40, 0x20));
+  m.symbol (S_END, {});
+  pdb_module_info info;
+  gdb::byte_vector stream = m.stream (&info);
+  std::unordered_map<CORE_ADDR, pdb_prologue_end> ends;
+  pdb_collect_prologue_ends (r.pdb, &info, stream.data (), &ends);
+  SELF_CHECK (ends.size () == 1);
+  auto fits = ends.find (0x140001010);
+  SELF_CHECK (fits != ends.end () && fits->second.pc == 0x140001030
+	      && !fits->second.inferred);
+}
+
+/* Return the body of an S_BLOCK32 record for an unnamed block of SIZE bytes
+   at SECTION:OFFSET.  */
+
+static gdb::byte_vector
+block_body (uint16_t section, uint32_t offset, uint32_t size)
+{
+  gdb::byte_vector body (PDB_SYMBOL_BLOCK_NAME_OFFS, 0);
+  put_u32 (body, PDB_SYMBOL_BLOCK_CODE_SIZE_OFFS, size);
+  put_u32 (body, PDB_SYMBOL_BLOCK_SECTION_OFFS_OFFS, offset);
+  body[PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS] = section & 0xff;
+  body[PDB_SYMBOL_BLOCK_SECTION_NUM_OFFS + 1] = section >> 8;
+  body.push_back (0);
+  return body;
+}
+
+/* Test the scopes the reader opens for S_BLOCK32.  Build a procedure with a
+   block in its code, and one in no section.  After the procedure add an
+   extra S_END, then a block that no procedure encloses and no S_END closes.
+   Check that the block in the code holds its local at the block's
+   addresses.  Check that the other two blocks make no GDB block and keep no
+   local, so that the compunit has only its global and static blocks, the
+   procedure's block and the one lexical block, and that no block ends
+   before it starts.  */
+
+static void
+test_scopes ()
+{
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("p", 0, 0x40));
+  m.symbol (S_BLOCK32, block_body (1, 0x10, 0x10));
+  m.symbol (S_LOCAL, local_body ("in_block"));
+  m.symbol (S_END, {});
+  m.symbol (S_BLOCK32, block_body (9, 0x20, 0x10));
+  m.symbol (S_LOCAL, local_body ("bad_section"));
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  m.symbol (S_BLOCK32, block_body (1, 0x80, 0x10));
+  m.symbol (S_LOCAL, local_body ("orphan"));
+
+  read_one_module (m, [] (pdb_per_objfile *, compunit_symtab *cu)
+    {
+      const blockvector *bv = cu->blockvector ();
+      SELF_CHECK (bv->num_blocks () == 4);
+      for (int i = 0; i < bv->num_blocks (); i++)
+	SELF_CHECK (bv->block (i)->start () <= bv->block (i)->end ());
+
+      SELF_CHECK (find_symbol (cu, "bad_section") == nullptr);
+      SELF_CHECK (find_symbol (cu, "orphan") == nullptr);
+
+      /* The local is in the block of the block's 0x10 bytes.  */
+      symbol *local = find_symbol (cu, "in_block");
+      SELF_CHECK (local != nullptr);
+      const block *holder = nullptr;
+      for (int i = 0; i < bv->num_blocks (); i++)
+	for (symbol *sym : bv->block (i)->multidict_symbols ())
+	  if (sym == local)
+	    holder = bv->block (i);
+      SELF_CHECK (holder != nullptr && holder->start () == 0x140001010
+		  && holder->end () == 0x140001020);
+    });
+}
+
+/* Test how the reader attaches locations to locals.  Build procedures and
+   check the entries of each local's baton.  A procedure's S_FRAMEPROC gives
+   the frame register of its frame-relative locals, and the next procedure
+   without one gets the default register again.  An S_DEFRANGE_* record the
+   reader does not use must not end the sequence of a local's ranges.  A
+   range in no section, one that runs past its section and one in a register
+   GDB does not map give no entry, no entry, and an entry without a
+   register.  Gaps are kept in all three ranged forms.  The record of a
+   spilled member gives no location, and an optimized-out local keeps none
+   after a range.  A parameter takes the S_FRAMEPROC's parameter base
+   pointer, which can differ from the one of the locals.  */
+
+static void
+test_defrange_parse ()
+{
+  /* The S_FRAMEPROC flags that give RBP for locals and RSP for
+     parameters, and R13 for both.  */
+  const uint32_t rbp_frame = ((2 << PDB_FRAMEPROC_LOCAL_BP_SHIFT)
+			      | (1 << PDB_FRAMEPROC_PARAM_BP_SHIFT));
+  const uint32_t r13_frame = ((3 << PDB_FRAMEPROC_LOCAL_BP_SHIFT)
+			      | (3 << PDB_FRAMEPROC_PARAM_BP_SHIFT));
+
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("framed", 0, 0x40));
+  m.symbol (S_FRAMEPROC, frameproc_body (0x20, rbp_frame));
+  m.symbol (S_LOCAL, local_body ("a"));
+  m.symbol (S_DEFRANGE_FRAMEPOINTER_REL, defrange_fprel_body (-8, 1, 0, 0x40));
+  m.symbol (S_LOCAL, local_body ("pa", CV_LVARFLAG_IS_PARAM));
+  m.symbol (S_DEFRANGE_FRAMEPOINTER_REL, defrange_fprel_body (16, 1, 0, 0x40));
+  m.symbol (S_END, {});
+
+  m.symbol (S_GPROC32, proc_body ("plain", 0x40, 0x40));
+  m.symbol (S_LOCAL, local_body ("b"));
+  m.symbol (S_DEFRANGE_FRAMEPOINTER_REL,
+	    defrange_fprel_body (4, 1, 0x40, 0x40));
+  m.symbol (S_LOCAL, local_body ("c"));
+  m.symbol (S_DEFRANGE_REGISTER, defrange_reg_body (328, 1, 0x40, 0x10));
+  m.symbol (S_DEFRANGE, gdb::byte_vector (8, 0));
+  m.symbol (S_DEFRANGE_REGISTER, defrange_reg_body (331, 1, 0x50, 0x10));
+  m.symbol (S_LOCAL, local_body ("d"));
+  m.symbol (S_DEFRANGE_REGISTER, defrange_reg_body (328, 9, 0x40, 0x10));
+  m.symbol (S_LOCAL, local_body ("e"));
+  m.symbol (S_DEFRANGE_REGISTER, defrange_reg_body (328, 1, 0xff0, 0x20));
+  m.symbol (S_LOCAL, local_body ("f"));
+  m.symbol (S_DEFRANGE_REGISTER, defrange_reg_body (9999, 1, 0x40, 0x10));
+
+  /* A range with two gaps in each of the three ranged forms.  */
+  m.symbol (S_LOCAL, local_body ("g"));
+  m.symbol (S_DEFRANGE_SUBFIELD, gdb::byte_vector (12, 0));
+  gdb::byte_vector reg_gaps = defrange_reg_body (328, 1, 0x40, 0x40);
+  append_gap (reg_gaps, 0x10, 8);
+  append_gap (reg_gaps, 0x28, 4);
+  m.symbol (S_DEFRANGE_REGISTER, reg_gaps);
+  m.symbol (S_LOCAL, local_body ("h"));
+  gdb::byte_vector regrel_gaps = defrange_regrel_body (335, 24, 1, 0x40, 0x40);
+  append_gap (regrel_gaps, 0x20, 0x10);
+  m.symbol (S_DEFRANGE_REGISTER_REL, regrel_gaps);
+  m.symbol (S_LOCAL, local_body ("i"));
+  gdb::byte_vector fprel_gaps = defrange_fprel_body (4, 1, 0x40, 0x40);
+  append_gap (fprel_gaps, 8, 4);
+  m.symbol (S_DEFRANGE_FRAMEPOINTER_REL, fprel_gaps);
+
+  /* The record of a spilled member, and a range after an optimized-out
+     local.  */
+  m.symbol (S_LOCAL, local_body ("j"));
+  m.symbol (S_DEFRANGE_REGISTER_REL,
+	    defrange_regrel_body (335, 24, 1, 0x40, 0x40,
+				  PDB_DEFRANGE_REGREL_SPILLED_MEMBER | 128));
+  m.symbol (S_LOCAL, local_body ("k", CV_LVARFLAG_OPT_OUT));
+  m.symbol (S_DEFRANGE_REGISTER, defrange_reg_body (328, 1, 0x40, 0x10));
+  m.symbol (S_END, {});
+
+  /* A procedure whose S_FRAMEPROC gives R13 for locals and parameters.  */
+  m.symbol (S_GPROC32, proc_body ("viar13", 0x80, 0x40));
+  m.symbol (S_FRAMEPROC, frameproc_body (0x20, r13_frame));
+  m.symbol (S_LOCAL, local_body ("l"));
+  m.symbol (S_DEFRANGE_FRAMEPOINTER_REL,
+	    defrange_fprel_body (12, 1, 0x80, 0x40));
+  m.symbol (S_END, {});
+
+  read_one_module (m, [] (pdb_per_objfile *pdb, compunit_symtab *cu)
+    {
+      gdbarch *arch = pdb->objfile->arch ();
+      int rsp = gdbarch_codeview_default_frame_regnum (arch);
+      int rbp = gdbarch_codeview_local_base_pointer_regnum (arch, 2);
+      int rax = gdbarch_codeview_reg_to_regnum (arch, 328);
+      int rdx = gdbarch_codeview_reg_to_regnum (arch, 331);
+      int r13 = gdbarch_codeview_local_base_pointer_regnum (arch, 3);
+      SELF_CHECK (rsp >= 0 && rbp >= 0 && rsp != rbp);
+
+      /* Check that the S_FRAMEPROC's register applies to its procedure and
+	 that the next procedure falls back to the default.  */
+      const pdb_loclist_baton *a = find_baton (cu, "a");
+      SELF_CHECK (a != nullptr && count_entries (a) == 1
+		  && a->entries->gdb_regnum == rbp
+		  && a->entries->offset == -8 && !a->entries->is_register);
+      const pdb_loclist_baton *pa = find_baton (cu, "pa");
+      SELF_CHECK (pa != nullptr && count_entries (pa) == 1
+		  && pa->entries->gdb_regnum == rsp
+		  && pa->entries->offset == 16);
+      const pdb_loclist_baton *l = find_baton (cu, "l");
+      SELF_CHECK (l != nullptr && count_entries (l) == 1
+		  && l->entries->gdb_regnum == r13);
+      const pdb_loclist_baton *b = find_baton (cu, "b");
+      SELF_CHECK (b != nullptr && count_entries (b) == 1
+		  && b->entries->gdb_regnum == rsp && b->entries->offset == 4);
+
+      /* Check that both ranges around the S_DEFRANGE are kept.  */
+      const pdb_loclist_baton *c = find_baton (cu, "c");
+      SELF_CHECK (c != nullptr && count_entries (c) == 2);
+      if (c != nullptr && count_entries (c) == 2)
+	SELF_CHECK ((c->entries->gdb_regnum == rax
+		     && c->entries->next->gdb_regnum == rdx)
+		    || (c->entries->gdb_regnum == rdx
+			&& c->entries->next->gdb_regnum == rax));
+
+      /* Check the ranges in no section and past their section.  */
+      for (const char *name : { "d", "e" })
+	{
+	  const pdb_loclist_baton *baton = find_baton (cu, name);
+	  SELF_CHECK (baton != nullptr && baton->entries == nullptr);
+	}
+
+      /* Check the register GDB does not map.  */
+      const pdb_loclist_baton *f = find_baton (cu, "f");
+      SELF_CHECK (f != nullptr && count_entries (f) == 1
+		  && f->entries->gdb_regnum == -1);
+
+      /* Check the gaps of the three forms: their addresses, and the
+	 register and offset of each entry.  */
+      const pdb_loclist_baton *g = find_baton (cu, "g");
+      SELF_CHECK (g != nullptr && count_entries (g) == 1
+		  && g->entries->is_register && g->entries->gdb_regnum == rax
+		  && g->entries->num_gaps == 2
+		  && g->entries->gaps[0].start == 0x140001050
+		  && g->entries->gaps[0].end == 0x140001058
+		  && g->entries->gaps[1].start == 0x140001068
+		  && g->entries->gaps[1].end == 0x14000106c);
+      const pdb_loclist_baton *h = find_baton (cu, "h");
+      SELF_CHECK (h != nullptr && count_entries (h) == 1
+		  && !h->entries->is_register && h->entries->offset == 24
+		  && h->entries->num_gaps == 1
+		  && h->entries->gaps[0].start == 0x140001060
+		  && h->entries->gaps[0].end == 0x140001070);
+      const pdb_loclist_baton *i = find_baton (cu, "i");
+      SELF_CHECK (i != nullptr && count_entries (i) == 1
+		  && i->entries->gdb_regnum == rsp && i->entries->num_gaps == 1
+		  && i->entries->gaps[0].start == 0x140001048
+		  && i->entries->gaps[0].end == 0x14000104c);
+
+      /* Check that a spilled member gives no location, and that a local the
+	 compiler marked optimized out keeps none after a range.  */
+      const pdb_loclist_baton *j = find_baton (cu, "j");
+      SELF_CHECK (j != nullptr && j->entries == nullptr);
+      symbol *k = find_symbol (cu, "k");
+      SELF_CHECK (k != nullptr && !pdb_is_pdb_location (k)
+		  && k->loc_class () == LOC_OPTIMIZED_OUT);
+    });
+}
+
+/* Test a register-relative location whose register is CV_REG_VFRAME, the
+   frame register of the procedure's S_FRAMEPROC.  Check that the
+   location uses RBP.  */
+
+static void
+test_defrange_vframe ()
+{
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("framed", 0, 0x40));
+  m.symbol (S_FRAMEPROC,
+	    frameproc_body (0x20, 2 << PDB_FRAMEPROC_LOCAL_BP_SHIFT));
+  m.symbol (S_LOCAL, local_body ("vf"));
+  m.symbol (S_DEFRANGE_REGISTER_REL,
+	    defrange_regrel_body (CV_REG_VFRAME, 12, 1, 0, 0x40));
+  m.symbol (S_END, {});
+
+  read_one_module (m, [] (pdb_per_objfile *pdb, compunit_symtab *cu)
+    {
+      gdbarch *arch = pdb->objfile->arch ();
+      int rbp = gdbarch_codeview_local_base_pointer_regnum (arch, 2);
+      const pdb_loclist_baton *vf = find_baton (cu, "vf");
+      SELF_CHECK (vf != nullptr && count_entries (vf) == 1
+		  && vf->entries->gdb_regnum == rbp
+		  && vf->entries->offset == 12);
+    });
+}
+
+/* Test S_BLOCK32 records that must make no block.  A block inside an
+   inline site without code ranges, inside a procedure that is skipped for
+   its bad section, and one that lies outside its procedure keep no local,
+   so that the compunit has only its global and static blocks and the two
+   procedures' blocks.  */
+
+static void
+test_scope_blocks ()
+{
+  test_module m;
+  m.symbol (S_GPROC32, proc_body ("caller", 0, 0x40));
+  m.symbol (S_BLOCK32, block_body (1, 0x80, 0x10));
+  m.symbol (S_LOCAL, local_body ("outside_block"));
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  gdb::byte_vector skipped = proc_body ("skipped", 0x100, 0x40);
+  skipped[PDB_SYMBOL_FUNC_SECTION_NUM_OFFS] = 9;
+  m.symbol (S_GPROC32, skipped);
+  m.symbol (S_BLOCK32, block_body (1, 0x110, 0x10));
+  m.symbol (S_LOCAL, local_body ("in_skipped_block"));
+  m.symbol (S_END, {});
+  m.symbol (S_END, {});
+  m.symbol (S_GPROC32, proc_body ("other", 0x200, 0x40));
+  m.symbol (S_END, {});
+
+  read_one_module (m, [] (pdb_per_objfile *, compunit_symtab *cu)
+    {
+      const blockvector *bv = cu->blockvector ();
+      SELF_CHECK (bv->num_blocks () == 4);
+      for (int i = 0; i < bv->num_blocks (); i++)
+	SELF_CHECK (bv->block (i)->start () <= bv->block (i)->end ());
+      for (const char *name : { "outside_block", "in_skipped_block" })
+	SELF_CHECK (find_symbol (cu, name) == nullptr);
+    });
+}
+
 /* Test pdb_sym_body_valid.  Check that every record kind the reader
    reads has a minimum body, and that a kind whose last field is a name
    needs the name's terminator inside the record.  */
@@ -1388,6 +3266,9 @@ test_sym_body_valid ()
   const uint16_t kinds[] = {
     S_GPROC32, S_LPROC32, S_GPROC32_ID, S_LPROC32_ID, S_PUB32, S_GDATA32,
     S_LDATA32, S_THUNK32,
+    S_LOCAL, S_BLOCK32, S_FRAMEPROC, S_DEFRANGE_REGISTER,
+    S_DEFRANGE_REGISTER_REL, S_DEFRANGE_FRAMEPOINTER_REL,
+    S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE,
   };
 
   for (uint16_t kind : kinds)
@@ -1586,6 +3467,8 @@ test_cv_language ()
 
 INIT_GDB_FILE (pdb_read_symbols)
 {
+  pdb::pdb_init_loclist ();
+
 #if GDB_SELF_TEST
   selftests::register_test ("pdb-sym-record-hdr",
 			    pdb::selftests::test_sym_record_hdr);
@@ -1597,6 +3480,18 @@ INIT_GDB_FILE (pdb_read_symbols)
 			    pdb::selftests::test_psgsi_public_range);
   selftests::register_test ("pdb-gsi-hash-header",
 			    pdb::selftests::test_gsi_hash_header);
+  selftests::register_test ("pdb-loclist-select",
+			    pdb::selftests::test_loclist_select);
+  selftests::register_test ("pdb-prologue-ends",
+			    pdb::selftests::test_prologue_ends);
+  selftests::register_test ("pdb-scopes",
+			    pdb::selftests::test_scopes);
+  selftests::register_test ("pdb-defrange-parse",
+			    pdb::selftests::test_defrange_parse);
+  selftests::register_test ("pdb-defrange-vframe",
+			    pdb::selftests::test_defrange_vframe);
+  selftests::register_test ("pdb-scope-blocks",
+			    pdb::selftests::test_scope_blocks);
   selftests::register_test ("pdb-sym-body-valid",
 			    pdb::selftests::test_sym_body_valid);
   selftests::register_test ("pdb-extract-string",

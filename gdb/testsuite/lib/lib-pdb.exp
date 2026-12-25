@@ -223,7 +223,15 @@ proc pdb_cl_prepare_for_testing {testname executable sources language
 		"$testname: generated PDB is loaded"]
 }
 
-# Return the path of the LLVM tool TOOL (e.g. "lld-link"), or "" when
+# Clear debug-file-directory in the running GDB, so that it finds no PDB
+# there for a file loaded afterwards.  default_gdb_init clears the symbol
+# path environment variables for every GDB the tests start.
+
+proc disable_pdb_symbol_server {} {
+    gdb_test_no_output -nopass "set debug-file-directory \"\""
+}
+
+# Return the path of the LLVM tool TOOL (e.g. "llvm-pdbutil"), or "" when
 # it is not installed.  Look in LLVM_BIN, HIP_SDK and HIP_PATH, in the
 # default LLVM installation, in the ROCm installations, newest first, and
 # then on PATH.
@@ -268,9 +276,191 @@ proc pdb_find_llvm_tool {tool} {
     return ""
 }
 
+# Return the path of llvm-pdbutil, or "" when it is not installed.  A
+# caller should treat a missing llvm-pdbutil as unsupported and not as a
+# failure, since running the tests does not otherwise need the LLVM tools.
+# GDB cannot validate its own view of a PDB.  That takes a second,
+# independent reader, and llvm-pdbutil is the one the fixture generator
+# already depends on.
+
+gdb_caching_proc pdb_llvm_pdbutil {} {
+    return [pdb_find_llvm_tool llvm-pdbutil]
+}
+
 # Locate the lld-link that links Microsoft cl's objects, or return "" when
 # it is not installed.
 
 gdb_caching_proc pdb_lld_link {} {
     return [pdb_find_llvm_tool lld-link]
+}
+
+# Build the companion PE the generated PDBs are stamped against, in
+# DIRECTORY, and return its path ("" on failure).  Its RSDS identity is read
+# back from the built file, so a different GUID on every build is fine; what
+# must not change is the PDB base name the RSDS records, since
+# pdb_prepare_yaml writes the generated PDB under it.
+
+proc pdb_yaml_stub {directory} {
+    global srcdir subdir
+
+    set stub [file join $directory pdb-yaml-stub.exe]
+    if {[file exists $stub]} {
+	return $stub
+    }
+
+    set source $srcdir/$subdir/pdb-yaml-stub.c
+    if {![file exists $source]} {
+	perror "companion PE source missing: $source"
+	return ""
+    }
+
+    if {[gdb_compile $source $stub executable {debug}] != ""} {
+	return ""
+    }
+
+    return $stub
+}
+
+# Return the GUID and age the RSDS record of the companion PE STUB gives,
+# as {GUID AGE}, or {} after reporting why there are none.
+
+proc pdb_yaml_stub_identity {stub} {
+    set readobj [pdb_find_llvm_tool llvm-readobj]
+    if {[catch {exec $readobj --coff-debug-directory \
+		    [host_file_normalize $stub]} output]
+	|| ![regexp {PDBAge: ([0-9]+)} $output -> age]} {
+	perror "cannot read companion PE identity: $output"
+	return {}
+    }
+    if {[regexp {PDBGUID: (\{[[:xdigit:]-]+\})} $output -> guid]} {
+	return [list $guid $age]
+    }
+    # Older llvm-readobj prints the GUID as its 16 bytes in file order.
+    if {![regexp {PDBGUID: \(((?:[[:xdigit:]]{2} ?){16})\)} $output \
+	      -> bytes]} {
+	perror "cannot read companion PE identity: $output"
+	return {}
+    }
+    set b [split [string trim $bytes] " "]
+    set guid [format "{%s-%s-%s-%s-%s}" \
+		  [join [lreverse [lrange $b 0 3]] ""] \
+		  [join [lreverse [lrange $b 4 5]] ""] \
+		  [join [lreverse [lrange $b 6 7]] ""] \
+		  [join [lrange $b 8 9] ""] [join [lrange $b 10 15] ""]]
+    return [list [string toupper $guid] $age]
+}
+
+# Build the companion PE once for the whole run, in the pdb-yaml-stub
+# directory of the gdb.pdb outputs, and return {STUB GUID AGE}, or {} on
+# failure.  Most YAML tests share it: building it costs more than the rest
+# of such a test's preparation.  The PDB lld writes beside it is deleted.
+# The stub's RSDS record names that file by its absolute path, so a test
+# whose own PDB is missing finds no PDB there either.  Tests run in
+# parallel share the stub, so it is built under a lock.
+
+gdb_caching_proc pdb_yaml_shared_stub {} {
+    set directory [make_gdb_parallel_path outputs gdb.pdb pdb-yaml-stub]
+    set identity_file [file join $directory identity]
+    set result {}
+    with_lock pdb-yaml-stub.lock {
+	# A sequential run builds the stub afresh; parallel tests reuse the
+	# one the first of them built.
+	if {![info exists ::GDB_PARALLEL] || ![file exists $identity_file]} {
+	    file delete -force $directory
+	    file mkdir $directory
+	    set stub [pdb_yaml_stub $directory]
+	    if {$stub ne ""} {
+		set identity [pdb_yaml_stub_identity $stub]
+		if {$identity ne {}} {
+		    file delete [file join $directory pdb-yaml-stub.pdb]
+		    set channel [open $identity_file w]
+		    puts $channel $identity
+		    close $channel
+		}
+	    }
+	}
+	if {[file exists $identity_file]} {
+	    set channel [open $identity_file r]
+	    set result [list [file join $directory pdb-yaml-stub.exe] \
+			    {*}[string trim [read $channel]]]
+	    close $channel
+	}
+    }
+    return $result
+}
+
+# Generate the PDB of YAML fixture FIXTURE for EXECUTABLE, a copy of the
+# companion PE built once for the run.  FIXTURE names FIXTURE.in.yaml in
+# the test's source directory, or is the absolute path of one without its
+# .in.yaml suffix.  When the fixture has module symbols, its first module
+# gets the first 4096 bytes of .text as its code section contribution, as
+# yaml2pdb writes none.  Return 0 on success and -1 on failure, after
+# reporting a missing tool as unsupported.
+
+proc pdb_prepare_yaml {fixture executable} {
+    global srcdir subdir
+
+    set pdbutil [pdb_llvm_pdbutil]
+    if {$pdbutil eq ""} {
+	unsupported "llvm-pdbutil is required to generate $fixture"
+	return -1
+    }
+    set readobj [pdb_find_llvm_tool llvm-readobj]
+    if {$readobj eq ""} {
+	unsupported "llvm-readobj is required to generate $fixture"
+	return -1
+    }
+
+    set source [host_file_join $srcdir/$subdir ${fixture}.in.yaml]
+    set fixture [file tail $fixture]
+    if {![file exists $source]} {
+	perror "YAML fixture source missing: $fixture"
+	return -1
+    }
+
+    gdb_exit
+    set directory [file dirname $executable]
+    file mkdir $directory
+    set identity [lassign [pdb_yaml_shared_stub] built]
+    if {$built eq ""} {
+	unsupported "cannot build the companion PE for $fixture"
+	return -1
+    }
+    lassign $identity guid age
+    file copy -force $built $executable
+
+    set channel [open $source r]
+    set yaml [string map [list __GUID__ $guid __AGE__ $age] [read $channel]]
+    close $channel
+    set generated [file join $directory ${fixture}.yaml]
+    set channel [open $generated w]
+    puts -nonewline $channel $yaml
+    close $channel
+
+    set pdb [file join $directory pdb-yaml-stub.pdb]
+    set status [catch {exec $pdbutil yaml2pdb \
+			  --pdb=[host_file_normalize $pdb] \
+			  [host_file_normalize $generated] 2>@1} output]
+    if {$status || [regexp -nocase {error:} $output]} {
+	perror "yaml2pdb failed for $fixture: $output"
+	return -1
+    }
+
+    if {[regexp {\mModi:} $yaml]} {
+	if {[auto_execok python3] eq ""} {
+	    unsupported "python3 is required to generate $fixture"
+	    return -1
+	}
+	# -B keeps Python from dropping __pycache__ beside the script,
+	# which lives in the source tree.
+	if {[catch {exec python3 -B \
+			[host_file_normalize \
+			     $srcdir/$subdir/pdb-yaml-setsc.py] \
+			[host_file_normalize $pdb] 1 0 4096 0 \
+			2>@1} output]} {
+	    perror "section contribution patch failed for $fixture: $output"
+	    return -1
+	}
+    }
+    return 0
 }

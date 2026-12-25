@@ -1,0 +1,103 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# A procedure with DbgStart 0 gets its prologue end from where the first
+# S_DEFRANGE_* record of each parameter starts.  The line table gets a
+# prologue-end row there when all those starts agree, and none when they
+# differ or no parameter has a range.  A parameter without S_DEFRANGE_*
+# records is skipped, and a non-parameter local ends the parameters.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+standard_testfile
+
+set exe ${binfile}.exe
+
+if {[pdb_prepare_yaml $testfile $exe] != 0} {
+    return
+}
+
+clean_restart [file tail $exe]
+disable_pdb_symbol_server
+
+gdb_test_no_output "maintenance expand-symtabs" "expand the module"
+
+# Return a regexp for the line-table row of LINE at section offset OFF,
+# with the prologue-end column set when PE.
+
+proc row {line off pe} {
+    set addr [format "0x0*%x" [expr {0x140001000 + $off}]]
+    set re "\[0-9\]+ +$line +$addr +$addr +Y"
+    if {$pe} {
+	append re " +Y"
+    } else {
+	append re " *\r\n"
+    }
+    return $re
+}
+
+set table "maintenance info line-table pdb-yaml-prologue.cpp"
+
+# Prologue end found: a row with the entry's line and the flag.
+foreach {fn line entry end} {
+    p_same 10 0x00 0x08
+    p_skip_first 20 0x20 0x28
+    p_skip_last 30 0x40 0x48
+} {
+    gdb_test $table \
+	".*[row $line $entry 0]\[0-9\]+ +$line +.*" \
+	"$fn: entry row has no prologue-end flag"
+    gdb_test $table ".*[row $line $end 1].*" \
+	"$fn: prologue-end row at +[format 0x%x [expr {$end - $entry}]]"
+}
+
+# Prologue end at the entry: the entry row gets the flag.
+foreach {fn line entry} {
+    p_regs 60 0xa0
+    p_empty 70 0xc0
+} {
+    gdb_test $table ".*[row $line $entry 1].*" \
+	"$fn: entry row is the prologue end"
+}
+
+# Prologue end unknown: only the entry row, then the end of the range.
+foreach {fn line entry} {
+    p_differ 40 0x60
+    p_none 50 0x80
+    p_frame 80 0xe0
+} {
+    set end [format "0x0*%x" [expr {0x140001000 + $entry + 0x20}]]
+    gdb_test $table \
+	".*[row $line $entry 0]\[0-9\]+ +END +$end .*" \
+	"$fn: no prologue-end row"
+}
+
+foreach {fn addr} {
+    p_same 0x140001008
+    p_skip_first 0x140001028
+    p_skip_last 0x140001048
+    p_regs 0x1400010a0
+    p_empty 0x1400010c0
+} {
+    set re "Breakpoint $decimal at $addr: file \[^\r\n\]*"
+    append re "pdb-yaml-prologue\\.cpp, line $decimal\\."
+    gdb_test "break $fn" $re \
+	"breakpoint on $fn"
+}

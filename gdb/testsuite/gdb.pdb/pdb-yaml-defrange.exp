@@ -1,0 +1,113 @@
+# Copyright 2026 Free Software Foundation, Inc.
+
+# This program is free software; you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation; either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Defrange records with gaps, and locals described by more than one range.
+#
+# Checked from the built symtab rather than by running: `maint info
+# pdb-locations` prints the resolved location baton of every local, and
+# `info scope` prints how each symbol's location was classified.  The
+# selftests pdb-defrange-parse and pdb-loclist-select check the ranges and
+# gaps the reader stores and which entry answers at a PC; this test checks
+# what the two commands print for them.
+
+load_lib lib-pdb.exp
+
+if {![pdb_support]} {
+    unsupported "PDB not supported on this target"
+    return
+}
+
+standard_testfile
+
+set exe ${binfile}.exe
+
+if {[pdb_prepare_yaml $testfile $exe] != 0} {
+    return
+}
+
+clean_restart [file tail $exe]
+disable_pdb_symbol_server
+match_max 131072
+
+gdb_test_no_output "maintenance expand-symtabs" "expand the module"
+
+# The function block covers the procedure and holds one symbol per S_LOCAL,
+# each typed and marked as having a computed location.
+gdb_test "maintenance print symbols" \
+    ".*block #\[0-9\]+\[^\r\n\]*, 8 symbols in\
+	0x\[0-9a-f\]+\\.\\.0x\[0-9a-f\]+, function dfunc\\(\\).*" \
+    "function block holds one symbol per local"
+
+foreach name { reggap rrgap fpgap overlap split covered piece } {
+    gdb_test "maintenance print symbols" \
+	".*int $name; computed at runtime.*" \
+	"$name is a typed symbol with a computed location"
+}
+
+# info scope reports how each location resolved.  A local described by one
+# range keeps that range's class; several ranges make it a location list.
+gdb_test "info scope dfunc" \
+    [multi_line \
+	 "Scope for dfunc:" \
+	 "Symbol reggap is register \\\$rax, length 4\\." \
+	 "Symbol rrgap is register \\\$rsp \\+ 24, length 4\\." \
+	 "Symbol fpgap is register \\\$rsp \\+ 4, length 4\\." \
+	 "Symbol overlap is location list, length 4\\." \
+	 "Symbol split is location list, length 4\\." \
+	 "Symbol covered is location list, length 4\\." \
+	 "Symbol piece is optimized out, length 4\\." \
+	 "Symbol optout is optimized out\\."] \
+    "single-range locals keep their class, multi-range locals become lists"
+
+# A slot holding one member of an object describes that member, not the
+# object.  Recording it as an ordinary location would read the whole type
+# from there, taking the neighbouring members' bytes with it.
+gdb_test "maintenance info pdb-locations modi=0 symbol=piece" \
+    ".*.piece. \\(int\\):\[\r\n\]+\\s+<no entries>.*" \
+    "a spilled member does not become a whole-object location"
+
+# Use the PDB dump to check the ranges and gaps stored in the baton;
+# info scope reports location classes rather than these interval details.
+set re_range "\\\[0x\[0-9a-f\]+-0x\[0-9a-f\]+\\)"
+set re_gap "0x\[0-9a-f\]+-0x\[0-9a-f\]+"
+
+gdb_test "maintenance info pdb-locations modi=0" \
+    ".*.reggap. \\(int\\):\[\r\n\]+\\s+$re_range rax\
+	gaps=\\{$re_gap, $re_gap\\}.*" \
+    "register defrange keeps both gaps"
+
+# With a PC, the command prints the entry that answers there.  An uncovered
+# gap leaves the symbol with no selected location.
+gdb_test "maintenance info pdb-locations modi=0 symbol=fpgap pc=0x140001008" \
+    ".*at 0x140001008: <gap>.*" \
+    "an uncovered gap reports no location"
+
+gdb_test "maintenance info pdb-locations modi=0 symbol=fpgap pc=0x140001000" \
+    ".*at 0x140001000: \\\[rsp\\+4\\\].*" \
+    "the same range answers outside its gap"
+
+gdb_test "help maintenance info pdb-locations" \
+    [multi_line \
+	 "Print the location ranges of the variables of PDB modules\\." \
+	 "Usage: maintenance info pdb-locations\
+	  \\\[path=<pdb-path>\\\] \\\[modi=N\\\]" \
+	 "       \\\[symbol=NAME\\\] \\\[pc=ADDR\\\]" \
+	 "If path is omitted, uses the default \\(main program\\) PDB\\." \
+	 "If modi is omitted, shows every module\\." \
+	 "If symbol is given, only that variable is shown\\." \
+	 "If pc is given, shows the location that applies at ADDR,\
+	  an expression" \
+	 "that gives a run-time address\\."] \
+    "help lists the optional arguments"

@@ -293,6 +293,43 @@ using gdbarch_dwarf2_reg_to_regnum_ftype = int (struct gdbarch *gdbarch, int dwa
 int gdbarch_dwarf2_reg_to_regnum (struct gdbarch *gdbarch, int dwarf2_regnr);
 void set_gdbarch_dwarf2_reg_to_regnum (struct gdbarch *gdbarch, gdbarch_dwarf2_reg_to_regnum_ftype *dwarf2_reg_to_regnum);
 
+/* Map a CodeView register number to a GDB REGNUM.  Only architectures
+   that support PDB/CodeView debug info (currently amd64) install this
+   method; callers must guard with gdbarch_codeview_reg_to_regnum_p.  The
+   PDB reader resolves the virtual register CV_REG_VFRAME itself, from the
+   S_FRAMEPROC record of the procedure it is reading, so it never passes
+   that number here.  Return -1 for a register that GDB does not map. */
+
+bool gdbarch_codeview_reg_to_regnum_p (struct gdbarch *gdbarch);
+
+using gdbarch_codeview_reg_to_regnum_ftype = int (struct gdbarch *gdbarch, int cv_regnr);
+int gdbarch_codeview_reg_to_regnum (struct gdbarch *gdbarch, int cv_regnr);
+void set_gdbarch_codeview_reg_to_regnum (struct gdbarch *gdbarch, gdbarch_codeview_reg_to_regnum_ftype *codeview_reg_to_regnum);
+
+/* Map the encodedLocalBasePointer value (2 bits) of an S_FRAMEPROC
+   record to the GDB REGNUM of the register it names.  Only architectures
+   that support PDB/CodeView debug info install this method; callers must
+   guard with gdbarch_codeview_local_base_pointer_regnum_p.  Return -1 for
+   the encoding that means no base pointer, and for an unknown encoding. */
+
+bool gdbarch_codeview_local_base_pointer_regnum_p (struct gdbarch *gdbarch);
+
+using gdbarch_codeview_local_base_pointer_regnum_ftype = int (struct gdbarch *gdbarch, int encoded_lbp);
+int gdbarch_codeview_local_base_pointer_regnum (struct gdbarch *gdbarch, int encoded_lbp);
+void set_gdbarch_codeview_local_base_pointer_regnum (struct gdbarch *gdbarch, gdbarch_codeview_local_base_pointer_regnum_ftype *codeview_local_base_pointer_regnum);
+
+/* Return the GDB REGNUM of the frame register that the PDB reader uses
+   for a function whose S_FRAMEPROC record is missing or names no base
+   pointer.  Only architectures that support PDB/CodeView debug info
+   install this method; callers must guard with
+   gdbarch_codeview_default_frame_regnum_p. */
+
+bool gdbarch_codeview_default_frame_regnum_p (struct gdbarch *gdbarch);
+
+using gdbarch_codeview_default_frame_regnum_ftype = int (struct gdbarch *gdbarch);
+int gdbarch_codeview_default_frame_regnum (struct gdbarch *gdbarch);
+void set_gdbarch_codeview_default_frame_regnum (struct gdbarch *gdbarch, gdbarch_codeview_default_frame_regnum_ftype *codeview_default_frame_regnum);
+
 /* Return the name of register REGNR for the specified architecture.
    REGNR can be any value greater than, or equal to zero, and less than
    'gdbarch_num_cooked_regs (GDBARCH)'.  If REGNR is not supported for

@@ -226,6 +226,8 @@ argument, a PDB that is not loaded or a module that is not there is an error.
 | `maintenance info pdb-files-c13`   | Source files per module (C13 checksums), with checksum    |
 |                                    | type (MD5/SHA-1/SHA-256) and hash values                  |
 | `maintenance info pdb-lines`       | C13 line info: section:offset ranges and line mappings    |
+| `maintenance info pdb-locations`   | Variable location batons (ranges, register/offset, gaps); |
+|                                    | optional `modi=N`, `symbol=NAME` and `pc=ADDR` filters    |
 | `maintenance info pdb-types`       | TPI type records from the PDB                             |
 
 ## GDB Integration and Initialization Order
@@ -317,6 +319,15 @@ stops at a depth of 1000 with an unsupported type.
   compunit is named after its source file (`LF_BUILDINFO`) and records the
   compiler
   (`S_COMPILE2`, `S_COMPILE3`).
+- Locals and parameters (`S_LOCAL`) at the locations their ranges give
+  (`S_DEFRANGE_REGISTER`, `S_DEFRANGE_REGISTER_REL`,
+  `S_DEFRANGE_FRAMEPOINTER_REL`, `S_DEFRANGE_FRAMEPOINTER_REL_FULL_SCOPE`),
+  with the frame base from `S_FRAMEPROC`, and lexical blocks (`S_BLOCK32`).
+  A variable the optimizer splits into its members
+  (`S_DEFRANGE_SUBFIELD_REGISTER`, or `S_DEFRANGE_REGISTER_REL` with the
+  spilled-member flag) shows as optimized out.
+  The line table marks where each function's prologue ends.
+  `maintenance info pdb-locations`.
 
 ## Memory Allocations
 
@@ -362,7 +373,8 @@ holds the types, constants and prototypes shared by the reader's files.  One
 context object per objfile holds everything read from the file - stream
 layout, module list, section addresses, the type and symbol indexes - and
 dies with the objfile.  It also holds one record per module and the type
-stream with its cache.
+stream with its cache.  A local's location ranges are kept with its symbol,
+on the objfile obstack.
 
 ### `pdb.c` - MSF Parsing, Stream Assembly, Module Expansion
 
@@ -376,6 +388,12 @@ is copied.
 
 Expanding a module produces a compilation unit with its line table and block
 tree.  These details are easy to get wrong and are handled here:
+
+- **Where a breakpoint on a function lands.**  Procedures are scanned for the
+  end of their prologue before lines are read, so the line table can mark the
+  entry past the parameter stores.  When the record does not say where the
+  prologue ends, it is inferred from where the parameters become live, or from
+  the frame description for a procedure that sets nothing up.
 - **Line ordering across files.**  Rows are collected and sorted by address
   before being handed over, so a run of lines from one file is closed where
   another file's code begins - which happens whenever a header is inlined.
@@ -414,13 +432,15 @@ resolving it.  `pdb_tpi_resolve_type()` is the on-demand resolver - it builds
 and caches a `struct type` the first time a symbol references an index,
 dispatching per leaf kind (pointer, array, ...).
 
-### `pdb-read-symbols.c` — CodeView Symbol Parsing
+### `pdb-read-symbols.c` - CodeView Symbol Parsing & Location Handling
 
 Parses CodeView symbol records from module streams and the global symbol record
 stream. Creates GDB symbols with resolved types and locations.
 
 `pdb_parse_symbols()` is the per-module entry point and `pdb_build_minsyms()`
-builds minimal symbols from public symbols.
+builds minimal symbols from public symbols.  At runtime
+`pdb_loclist_read_variable()` serves a variable's value through GDB's
+`symbol_computed_ops`.
 
 The `pdb_sym` wrapper structs are stack-allocated during parsing - they
 exist only long enough to extract fields from the raw record and call
