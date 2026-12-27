@@ -3991,6 +3991,7 @@ bfd_mach_o_read_symtab_symbols (bfd *abfd)
   bfd_release (abfd, sym->symbols);
   sym->symbols = NULL;
   sym->nsyms = 0;
+  sym->strtab = NULL;
   return false;
 }
 
