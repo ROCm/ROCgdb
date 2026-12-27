@@ -306,9 +306,10 @@ AC_CACHE_CHECK([for C99-compliant printf], [ac_cv_func_printf_c99],
       #include <stdio.h>
       #include <stddef.h>
     ]], [[
-      char buf[32];
-      char *p = buf + 2;
-      size_t z = 4;
+      const char *volatile fmt = "%zu%tu";
+      char *volatile p = buf + 2;
+      volatile size_t z = 4;
+      int n = sprintf (buf, fmt, z, p - buf);
       int n = sprintf (buf, "%zu%tu", z, p - buf);
       return n != 2 || buf[0] != '4' || buf[1] != '2' || buf[2] != 0;
     ]])],
