@@ -524,7 +524,9 @@ dump_dysymtab (bfd *abfd, bfd_mach_o_load_command *cmd, bool verbose)
       bfd_mach_o_dylib_module *module = &dysymtab->dylib_module[i];
       printf ("  module %u:\n", i);
       printf ("   name: %lu", module->module_name_idx);
-      if (mdata->symtab && mdata->symtab->strtab)
+      if (mdata->symtab
+	  && mdata->symtab->strtab
+	  && module->module_name_idx < mdata->symtab->strsize)
         printf (": %s",
                  mdata->symtab->strtab + module->module_name_idx);
       printf ("\n");
@@ -553,6 +555,7 @@ dump_dysymtab (bfd *abfd, bfd_mach_o_load_command *cmd, bool verbose)
       for (i = 0; i < dysymtab->ntoc; i++)
         {
           bfd_mach_o_dylib_table_of_content *toc = &dysymtab->dylib_toc[i];
+	  bfd_mach_o_dylib_module *mod;
 
           printf ("   %4u: ", i);
           if (symtab && symtab->symbols && toc->symbol_index < symtab->nsyms)
@@ -566,14 +569,14 @@ dump_dysymtab (bfd *abfd, bfd_mach_o_load_command *cmd, bool verbose)
 
           printf (" / ");
           if (symtab && symtab->strtab
-              && toc->module_index < dysymtab->nmodtab)
-            {
-              bfd_mach_o_dylib_module *mod;
-              mod = &dysymtab->dylib_module[toc->module_index];
-              printf ("%s (%lu)",
-                       symtab->strtab + mod->module_name_idx,
-                       toc->module_index);
-            }
+	      && toc->module_index < dysymtab->nmodtab
+	      && ((mod = &dysymtab->dylib_module[toc->module_index])
+		  ->module_name_idx < symtab->strsize))
+	    {
+	      printf ("%s (%lu)",
+		      symtab->strtab + mod->module_name_idx,
+		      toc->module_index);
+	    }
           else
             printf ("%lu", toc->module_index);
 
@@ -1094,7 +1097,7 @@ dump_code_signature_superblob (bfd *abfd ATTRIBUTE_UNUSED,
 		    "  %u index entries:\n",
 		    count),
 	  count);
-  if (len < 12 + 8 * count)
+  if (count > UINT_MAX / 8 - 12 || len < 12 + 8 * count)
     {
       printf (_("  [bad block length]\n"));
       return;
@@ -1109,7 +1112,10 @@ dump_code_signature_superblob (bfd *abfd ATTRIBUTE_UNUSED,
       printf (_("  index entry %u: type: %08x, offset: %08x\n"),
               i, type, off);
 
-      dump_code_signature_blob (abfd, buf + off, len - off);
+      if (off < 12 + 8 * count || off > len)
+	printf (_("  [bad offset]\n"));
+      else
+	dump_code_signature_blob (abfd, buf + off, len - off);
     }
 }
 
@@ -1166,9 +1172,8 @@ dump_code_signature_codedirectory (bfd *abfd ATTRIBUTE_UNUSED,
                                    const unsigned char *buf, unsigned int len)
 {
   struct mach_o_codesign_codedirectory_v1 cd;
-  const char *id;
 
-  if (len < sizeof (struct mach_o_codesign_codedirectory_external_v1))
+  if (len < sizeof (struct mach_o_codesign_codedirectory_external_v1) + 8)
     {
       printf (_("  [bad block length]\n"));
       return;
@@ -1180,10 +1185,12 @@ dump_code_signature_codedirectory (bfd *abfd ATTRIBUTE_UNUSED,
   printf (_("  version:           %08x\n"), cd.version);
   printf (_("  flags:             %08x\n"), cd.flags);
   printf (_("  hash offset:       %08x\n"), cd.hash_offset);
-  id = (const char *) buf + cd.ident_offset;
-  printf (_("  ident offset:      %08x (- %08x)\n"),
-          cd.ident_offset, cd.ident_offset + (unsigned) strlen (id) + 1);
-  printf (_("   identity: %s\n"), id);
+  printf (_("  ident offset:      %08x\n"), cd.ident_offset);
+  if (cd.ident_offset < len)
+    {
+      const char *id = (const char *) buf + cd.ident_offset;
+      printf (_("   identity: %*s\n"), len - cd.ident_offset, id);
+    }
   printf (_("  nbr special slots: %08x (at offset %08x)\n"),
           cd.nbr_special_slots,
           cd.hash_offset - cd.nbr_special_slots * cd.hash_size);
@@ -1220,7 +1227,7 @@ dump_code_signature_blob (bfd *abfd, const unsigned char *buf, unsigned int len)
   printf (_(" magic : %08x (%s)\n"), magic,
           bfd_mach_o_get_name (bfd_mach_o_cs_magic, magic));
   printf (_(" length: %08x\n"), length);
-  if (length > len)
+  if (length > len || length < 8)
     {
       printf (_("  [bad block length]\n"));
       return 0;
@@ -1282,12 +1289,6 @@ dump_segment_split_info (bfd *abfd, bfd_mach_o_linkedit_command *cmd)
       free (buf);
       return;
     }
-  if (buf[cmd->datasize - 1] != 0)
-    {
-      non_fatal (_("segment split info is not nul terminated"));
-      free (buf);
-      return;
-    }
 
   switch (buf[0])
     {
@@ -1304,7 +1305,7 @@ dump_segment_split_info (bfd *abfd, bfd_mach_o_linkedit_command *cmd)
       printf (_("  Unhandled location type %u\n"), buf[0]);
       break;
     }
-  for (p = buf + 1; *p != 0; p += len)
+  for (p = buf + 1; (size_t) (p - buf) < cmd->datasize; p += len)
     {
       addr += read_leb128 (p, buf + cmd->datasize, 0, &len, NULL);
       fputs ("    ", stdout);
@@ -1880,7 +1881,7 @@ dump_unwind_encoding_x86 (unsigned int encoding, unsigned int sz,
 	  }
 	/* Display.  */
 	for (i = 0; i < (int) reg_count; i++)
-	  printf (" %s", regs_name[regs[i]]);
+	  printf (" %s", regs_name[regs[i] < 7 ? regs[i] : 7]);
       }
       break;
     case MACH_O_UNWIND_X86_64_MODE_DWARF:
@@ -2057,6 +2058,21 @@ dump_exe_compact_unwind (bfd *abfd,
   printf ("   %u encodings, %u personalities, %u level-1 indexes:\n",
 	  encodings_count, personality_count, index_count);
 
+  /* Sanity checking.  */
+  if ((personality_count != 0
+       && (personality_offset >= size
+	   || personality_count > (size - personality_offset) / 4))
+      || (index_count != 0
+	  && (index_offset >= size
+	      || index_count > (size - index_offset) / sizeof (*index_entry)))
+      || (encodings_count != 0
+	  && (encodings_offset >= size
+	      || encodings_count > (size - encodings_offset) / 4)))
+    {
+      printf ("  truncated!\n");
+      return;
+    }
+
   /* Personality.  */
   if (personality_count > 0)
     {
@@ -2072,7 +2088,7 @@ dump_exe_compact_unwind (bfd *abfd,
   printf ("   idx function   level2 off lsda off\n");
 
   index_entry = (struct mach_o_unwind_index_entry *) (content + index_offset);
-  for (i = 0; i < index_count; i++)
+  for (i = 0; i < index_count; i++, index_entry++)
     {
       unsigned int func_offset;
       unsigned int level2_offset;
@@ -2083,17 +2099,17 @@ dump_exe_compact_unwind (bfd *abfd,
       lsda_offset = bfd_get_32 (abfd, index_entry->lsda_index_offset);
       printf ("   %3u 0x%08x 0x%08x 0x%08x\n",
 	      i, func_offset, level2_offset, lsda_offset);
-      index_entry++;
     }
 
-  /* Level-1 index.  */
+  /* Level-2 index.  */
   index_entry = (struct mach_o_unwind_index_entry *) (content + index_offset);
-  for (i = 0; i < index_count; i++)
+  for (i = 0; i < index_count; i++, index_entry++)
     {
       unsigned int func_offset;
       unsigned int level2_offset;
       const unsigned char *level2;
       unsigned int kind;
+      size_t n;
 
       func_offset = bfd_get_32 (abfd, index_entry->function_offset);
       level2_offset = bfd_get_32 (abfd, index_entry->second_level_offset);
@@ -2102,8 +2118,33 @@ dump_exe_compact_unwind (bfd *abfd,
       if (level2_offset == 0)
 	continue;
 
+      printf ("   index %2u: ", i);
+      if (level2_offset > size - 4)
+	{
+	  printf ("  truncated!\n");
+	  continue;
+	}
+
       level2 = content + level2_offset;
       kind = bfd_get_32 (abfd, level2);
+      switch (kind)
+	{
+	case MACH_O_UNWIND_SECOND_LEVEL_COMPRESSED:
+	  n = sizeof (struct mach_o_unwind_compressed_second_level_page_header);
+	  break;
+	case MACH_O_UNWIND_SECOND_LEVEL_REGULAR:
+	  n = sizeof (struct mach_o_unwind_regular_second_level_page_header);
+	  break;
+	default:
+	  n = 0;
+	  break;
+	}
+      if (level2_offset > size - n)
+	{
+	  printf ("  truncated!\n");
+	  continue;
+	}
+
       switch (kind)
 	{
 	case MACH_O_UNWIND_SECOND_LEVEL_COMPRESSED:
@@ -2123,13 +2164,27 @@ dump_exe_compact_unwind (bfd *abfd,
 	    l2_encodings_offset = bfd_get_16 (abfd, l2->encodings_offset);
 	    l2_encodings_count = bfd_get_16 (abfd, l2->encodings_count);
 
-	    printf ("   index %2u: compressed second level: "
-		    "%u entries, %u encodings (at 0x%08x)\n",
-		    i, entry_count, l2_encodings_count, l2_encodings_offset);
-	    printf ("   #    function   eidx  encoding\n");
+	    printf ("compressed second level: "
+		    "%u entries (at 0x%08x), %u encodings (at 0x%08x)\n",
+		    entry_count, entry_offset,
+		    l2_encodings_count, l2_encodings_offset);
 
-	    en = level2 + entry_offset;
-	    for (j = 0; j < entry_count; j++)
+	    if ((entry_count != 0
+		 && (entry_offset > size - level2_offset
+		     || entry_count > (size - level2_offset - entry_offset) / 4))
+		|| (l2_encodings_count != 0
+		    && (l2_encodings_offset > size - level2_offset
+			|| l2_encodings_count > (size - level2_offset
+						 - l2_encodings_offset) / 4)))
+	      {
+		printf ("  truncated!\n");
+		continue;
+	      }
+
+	    printf ("   #    function   eidx  encoding\n");
+	    for (j = 0, en = level2 + entry_offset;
+		 j < entry_count;
+		 j++, en += 4)
 	      {
 		unsigned int entry;
 		unsigned int en_func;
@@ -2142,20 +2197,22 @@ dump_exe_compact_unwind (bfd *abfd,
 		  MACH_O_UNWIND_INFO_COMPRESSED_ENTRY_FUNC_OFFSET (entry);
 		enc_idx =
 		  MACH_O_UNWIND_INFO_COMPRESSED_ENTRY_ENCODING_INDEX (entry);
+
+		printf ("   %4u 0x%08x [%3u] ",
+			j, func_offset + en_func, enc_idx);
 		if (enc_idx < encodings_count)
-		  enc_addr = content + encodings_offset
-		    + 4 * enc_idx;
+		  enc_addr = content + encodings_offset + 4 * enc_idx;
+		else if (enc_idx - encodings_count < l2_encodings_count)
+		  enc_addr = (level2 + l2_encodings_offset
+			      + 4 * (enc_idx - encodings_count));
 		else
-		  enc_addr = level2 + l2_encodings_offset
-		    + 4 * (enc_idx - encodings_count);
-		encoding = bfd_get_32 (abfd, enc_addr);
-
-		printf ("   %4u 0x%08x [%3u] ", j,
-			func_offset + en_func, enc_idx);
-		dump_unwind_encoding (mdata, encoding);
+		  enc_addr = NULL;
+		if (enc_addr != NULL)
+		  {
+		    encoding = bfd_get_32 (abfd, enc_addr);
+		    dump_unwind_encoding (mdata, encoding);
+		  }
 		putchar ('\n');
-
-		en += 4;
 	      }
 	  }
 	  break;
@@ -2173,13 +2230,20 @@ dump_exe_compact_unwind (bfd *abfd,
 
 	    entry_offset = bfd_get_16 (abfd, l2->entry_page_offset);
 	    entry_count = bfd_get_16 (abfd, l2->entry_count);
-	    printf ("   index %2u: regular level 2 at 0x%04x, %u entries\n",
-		    i, entry_offset, entry_count);
-	    printf ("   #    function   encoding\n");
+	    printf ("regular level 2 at 0x%04x, %u entries\n",
+		    entry_offset, entry_count);
 
+	    if (entry_count != 0
+		&& (entry_offset > size - level2_offset
+		    || entry_count > (size - level2_offset - entry_offset) / 8))
+	      {
+		printf ("  truncated!\n");
+		continue;
+	      }
+	    printf ("   #    function   encoding\n");
 	    en = (struct mach_o_unwind_regular_second_level_entry *)
 	      (level2 + entry_offset);
-	    for (j = 0; j < entry_count; j++)
+	    for (j = 0; j < entry_count; j++, en++)
 	      {
 		unsigned int en_func;
 		unsigned int encoding;
@@ -2189,14 +2253,12 @@ dump_exe_compact_unwind (bfd *abfd,
 		printf ("   %-4u 0x%08x ", j, en_func);
 		dump_unwind_encoding (mdata, encoding);
 		putchar ('\n');
-		en++;
 	      }
 	  }
 	  break;
 
 	default:
-	  printf ("   index %2u: unhandled second level format (%u)\n",
-		  i, kind);
+	  printf ("unhandled second level format (%u)\n", kind);
 	  break;
 	}
 
@@ -2209,18 +2271,20 @@ dump_exe_compact_unwind (bfd *abfd,
 
 	lsda_offset = bfd_get_32 (abfd, index_entry->lsda_index_offset);
 	next_lsda_offset = bfd_get_32 (abfd, index_entry[1].lsda_index_offset);
+	if (lsda_offset >= size
+	    || next_lsda_offset > size
+	    || lsda_offset >= next_lsda_offset)
+	  continue;
 	lsda = (struct mach_o_unwind_lsda_index_entry *)
 	  (content + lsda_offset);
 	nbr_lsda = (next_lsda_offset - lsda_offset) / sizeof (*lsda);
-	for (j = 0; j < nbr_lsda; j++)
+	for (j = 0; j < nbr_lsda; j++, lsda++)
 	  {
 	    printf ("   lsda %3u: function 0x%08x lsda 0x%08x\n",
 		    j, (unsigned int) bfd_get_32 (abfd, lsda->function_offset),
 		    (unsigned int) bfd_get_32 (abfd, lsda->lsda_offset));
-	    lsda++;
 	  }
       }
-      index_entry++;
     }
 }
 
