@@ -4316,6 +4316,8 @@ _bfd_elf_link_iterate_on_relocs
    bool (*action) (bfd *, struct bfd_link_info *, asection *,
 		   const Elf_Internal_Rela *))
 {
+  bool ok = true;
+
   /* If this object is the same format as the output object, and it is
      not a shared library, then let the backend look through the
      relocs.
@@ -4339,7 +4341,6 @@ _bfd_elf_link_iterate_on_relocs
       for (asection *o = abfd->sections; o != NULL; o = o->next)
 	{
 	  Elf_Internal_Rela *internal_relocs;
-	  bool ok;
 
 	  /* Don't check relocations in excluded sections.  Don't do
 	     anything special with non-loaded, non-alloced sections.
@@ -4364,17 +4365,15 @@ _bfd_elf_link_iterate_on_relocs
 	  if (internal_relocs == NULL)
 	    return false;
 
-	  ok = action (abfd, info, o, internal_relocs);
+	  if (!action (abfd, info, o, internal_relocs))
+	    ok = false;
 
 	  if (elf_section_data (o)->relocs != internal_relocs)
 	    free (internal_relocs);
-
-	  if (! ok)
-	    return false;
 	}
     }
 
-  return true;
+  return ok;
 }
 
 /* Check relocations in an ELF object file.  This is called after
