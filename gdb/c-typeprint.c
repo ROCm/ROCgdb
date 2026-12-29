@@ -1511,6 +1511,7 @@ c_type_print_base_1 (struct type *type, struct ui_file *stream,
       break;
 
     case TYPE_CODE_VOID:
+      c_type_print_modifier (type, stream, 0, 1, language);
       gdb_printf (stream, "void");
       break;
 
