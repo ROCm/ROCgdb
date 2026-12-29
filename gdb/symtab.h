@@ -1528,10 +1528,10 @@ struct symbol : public general_symbol_info, public allocate_on_obstack<symbol>
 
 private:
   /* Return the address of this symbol.  The MAYBE_COPIED flag must be set.
-   If the symbol appears in the main program's minimal symbols, then
-   that minsym's address is returned; otherwise, this symbol's address is
-   returned.  */
- CORE_ADDR get_maybe_copied_address () const;
+     If the symbol appears in the main program's minimal symbols, then
+     that minsym's address is returned; otherwise, this symbol's address is
+     returned.  */
+  CORE_ADDR get_maybe_copied_address () const;
 };
 
 /* Several lookup functions return both a symbol and the block in which the
