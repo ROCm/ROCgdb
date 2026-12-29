@@ -7776,7 +7776,8 @@ evax_bfd_print_dst (struct bfd *abfd, unsigned int dst_size, FILE *file)
 	    if (len >= sizeof (*lab))
 	      {
 		fprintf (file, _("label, name: %.*s\n"),
-			 lab->name[0] > len - 1 ? len - 1 : lab->name[0],
+			 lab->name[0] > len - sizeof (*lab)
+			 ? (int)(len - sizeof (*lab)) : lab->name[0],
 			 lab->name + 1);
 		fprintf (file, _("    address: 0x%08x\n"),
 			 (unsigned) bfd_getl32 (lab->value));
