@@ -1380,6 +1380,7 @@ alpha_relocate_section (bfd *output_bfd,
 {
   asection **symndx_to_section, *lita_sec;
   struct ecoff_link_hash_entry **sym_hashes;
+  unsigned long sym_count;
   bfd_vma gp;
   bool gp_undefined;
   bfd_vma stack[RELOC_STACKSIZE];
@@ -1435,6 +1436,7 @@ alpha_relocate_section (bfd *output_bfd,
     }
 
   sym_hashes = ecoff_data (input_bfd)->sym_hashes;
+  sym_count = ecoff_data (input_bfd)->debug_info.symbolic_header.iextMax;
 
   /* On the Alpha, the .lita section must be addressable by the global
      pointer.  To support large programs, we need to allow multiple
@@ -1679,6 +1681,11 @@ alpha_relocate_section (bfd *output_bfd,
 	    {
 	      struct ecoff_link_hash_entry *h;
 
+	      if (r_symndx >= sym_count)
+		{
+		  r = bfd_reloc_notsupported;
+		  break;
+		}
 	      h = sym_hashes[r_symndx];
 	      if (h == NULL)
 		{
@@ -1807,12 +1814,19 @@ alpha_relocate_section (bfd *output_bfd,
 
 	  if (r_extern)
 	    {
-	      h = sym_hashes[r_symndx];
-	      /* If h is NULL, that means that there is a reloc
-		 against an external symbol which we thought was just
-		 a debugging symbol.  This should not happen.  */
-	      if (h == NULL)
-		r = bfd_reloc_notsupported;
+	      if (r_symndx >= sym_count)
+		{
+		  r = bfd_reloc_notsupported;
+		}
+	      else
+		{
+		  h = sym_hashes[r_symndx];
+		  /* If h is NULL, that means that there is a reloc
+		     against an external symbol which we thought was just
+		     a debugging symbol.  This should not happen.  */
+		  if (h == NULL)
+		    r = bfd_reloc_notsupported;
+		}
 	    }
 	  else
 	    {

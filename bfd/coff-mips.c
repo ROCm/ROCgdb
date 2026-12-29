@@ -810,6 +810,7 @@ mips_relocate_section (bfd *output_bfd,
 {
   asection **symndx_to_section;
   struct ecoff_link_hash_entry **sym_hashes;
+  unsigned long sym_count;
   bfd_vma gp;
   bool gp_undefined;
   struct external_reloc *ext_rel;
@@ -862,6 +863,7 @@ mips_relocate_section (bfd *output_bfd,
     }
 
   sym_hashes = ecoff_data (input_bfd)->sym_hashes;
+  sym_count = ecoff_data (input_bfd)->debug_info.symbolic_header.iextMax;
 
   gp = _bfd_get_gp_value (output_bfd);
   if (gp == 0)
@@ -929,6 +931,11 @@ mips_relocate_section (bfd *output_bfd,
 
       if (int_rel.r_extern)
 	{
+	  if ((unsigned long) int_rel.r_symndx >= sym_count)
+	    {
+	      bfd_set_error (bfd_error_bad_value);
+	      return false;
+	    }
 	  h = sym_hashes[int_rel.r_symndx];
 	  /* If h is NULL, that means that there is a reloc against an
 	     external symbol which we thought was just a debugging
