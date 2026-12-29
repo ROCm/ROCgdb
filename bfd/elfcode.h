@@ -1089,6 +1089,17 @@ elf_write_relocs (bfd *abfd, asection *sec, void *data)
     }
 }
 
+#if ARCH_SIZE == 32 && defined (BFD64)
+static bool
+elf_32bit_vma_overflow_p (bfd *abfd, bfd_vma vma)
+{
+  if (bfd_get_sign_extend_vma (abfd) > 0)
+    return ((bfd_signed_vma) vma < -0x80000000LL
+	    || (bfd_signed_vma) vma > 0xffffffffLL);
+  return vma > 0xffffffffULL;
+}
+#endif
+
 /* Write out the program headers.  */
 
 int
@@ -1099,6 +1110,18 @@ elf_write_out_phdrs (bfd *abfd,
   while (count--)
     {
       Elf_External_Phdr extphdr;
+
+#if ARCH_SIZE == 32 && defined (BFD64)
+      if (elf_32bit_vma_overflow_p (abfd, phdr->p_vaddr)
+	  || elf_32bit_vma_overflow_p (abfd, phdr->p_paddr)
+	  || (bfd_vma) phdr->p_offset > 0xffffffffULL
+	  || phdr->p_filesz > 0xffffffffULL
+	  || phdr->p_memsz > 0xffffffffULL)
+	{
+	  bfd_set_error (bfd_error_file_truncated);
+	  return -1;
+	}
+#endif
 
       elf_swap_phdr_out (abfd, phdr, &extphdr);
       if (bfd_write (&extphdr, sizeof (Elf_External_Phdr), abfd)
@@ -1123,6 +1146,16 @@ elf_write_shdrs_and_ehdr (bfd *abfd)
 
   i_ehdrp = elf_elfheader (abfd);
   i_shdrp = elf_elfsections (abfd);
+
+#if ARCH_SIZE == 32 && defined (BFD64)
+  if (elf_32bit_vma_overflow_p (abfd, i_ehdrp->e_entry)
+      || (bfd_vma) i_ehdrp->e_phoff > 0xffffffffULL
+      || (bfd_vma) i_ehdrp->e_shoff > 0xffffffffULL)
+    {
+      bfd_set_error (bfd_error_file_truncated);
+      return false;
+    }
+#endif
 
   /* swap the header before spitting it out...  */
 
@@ -1159,6 +1192,16 @@ elf_write_shdrs_and_ehdr (bfd *abfd)
 
   for (count = 0; count < i_ehdrp->e_shnum; i_shdrp++, count++)
     {
+#if ARCH_SIZE == 32 && defined (BFD64)
+      if (elf_32bit_vma_overflow_p (abfd, (*i_shdrp)->sh_addr)
+	  || (bfd_vma) (*i_shdrp)->sh_offset > 0xffffffffULL
+	  || (*i_shdrp)->sh_size > 0xffffffffULL)
+	{
+	  bfd_set_error (bfd_error_file_truncated);
+	  return false;
+	}
+#endif
+
 #if DEBUG & 2
       elf_debug_section (count, *i_shdrp);
 #endif
