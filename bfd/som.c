@@ -589,7 +589,7 @@ static const struct fixup_format som_fixup_formats[256] =
   {  0, "" },			/* 0xff */
 };
 
-static const int comp1_opcodes[] =
+static const unsigned int comp1_opcodes[] =
 {
   0x00,
   0x40,
@@ -608,23 +608,23 @@ static const int comp1_opcodes[] =
   0x80,
   0xa0,
   0xc0,
-  -1
+  -1u
 };
 
-static const int comp2_opcodes[] =
+static const unsigned int comp2_opcodes[] =
 {
   0x00,
   0x80,
   0x82,
   0xc0,
-  -1
+  -1u
 };
 
-static const int comp3_opcodes[] =
+static const unsigned int comp3_opcodes[] =
 {
   0x00,
   0x02,
-  -1
+  -1u
 };
 
 /* These apparently are not in older versions of hpux reloc.h (hpux7).  */
@@ -4935,7 +4935,7 @@ som_set_reloc_info (unsigned char *fixup,
 	{
 	  /* The variable this pass is going to compute a value for.  */
 	  unsigned int varname = *cp++;
-	  const int *subop;
+	  const unsigned int *subop;
 	  int c;
 
 	  /* Start processing RHS.  Continue until a NULL or '=' is found.  */
@@ -5105,6 +5105,7 @@ som_set_reloc_info (unsigned char *fixup,
 	      while (*subop <= (unsigned char) c)
 		++subop;
 	      --subop;
+	      /* Do something with subop?  */
 	      break;
 	    /* The lower 32unwind bits must be persistent.  */
 	    case 'U':
