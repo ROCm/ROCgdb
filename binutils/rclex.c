@@ -236,6 +236,7 @@ cpp_line (void)
   /* Allow the initial file, regardless of name.  Suppress all other
      files if they end in ".h" (this allows included "*.rc").  */
   if (strcmp (initial_fn, fn) == 0
+      || strlen (fn) < 2
       || strcmp (fn + strlen (fn) - 2, ".h") != 0)
     suppress_cpp_data = 0;
   else
