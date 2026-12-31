@@ -6163,6 +6163,49 @@ optimize_encoding (void)
 
       i.imm_operands = 0;
     }
+  else if ((i.tm.base_opcode | 0x9) == 0x69
+	   && i.tm.opcode_space == SPACE_MAP6
+	   && i.types[1].bitfield.xmmword
+	   && !i.mask.reg
+	   && pp.encoding != encoding_evex
+	   && pp.encoding != encoding_egpr)
+    {
+      /* Optimize -O:
+	 vpinterleavehb %xmmL/mem, %xmmM, %xmmN
+	   -> vpunpckhbw %xmmL/mem, %xmmM, %xmmN (L, M, and N < 16)
+	 vpinterleavelb %xmmL/mem, %xmmM, %xmmN
+	   -> vpunpcklbw %xmmL/mem, %xmmM, %xmmN (L, M, and N < 16)
+	 vpinterleavehw %xmmL/mem, %xmmM, %xmmN
+	   -> vpunpckhwd %xmmL/mem, %xmmM, %xmmN (L, M, and N < 16)
+	 vpinterleavelw %xmmL/mem, %xmmM, %xmmN
+	   -> vpunpcklwd %xmmL/mem, %xmmM, %xmmN (L, M, and N < 16)
+       */
+      if (operand_type_check (i.types[0], disp)
+	  && i.op[0].disps->X_op == O_constant)
+	{
+	  /* Since the VEX prefix has 2 or 3 bytes, the EVEX prefix
+	     has 4 bytes, EVEX Disp8 has 1 byte and VEX Disp32 has 4
+	     bytes, we choose EVEX Disp8 over VEX Disp32.  */
+	  bool evex_disp8, vex_disp8;
+	  unsigned int memshift = i.memshift;
+	  offsetT n = i.op[0].disps->X_add_number;
+
+	  evex_disp8 = fits_in_disp8 (n);
+	  i.memshift = 0;
+	  vex_disp8 = fits_in_disp8 (n);
+	  if (evex_disp8 != vex_disp8)
+	    {
+	      i.memshift = memshift;
+	      return;
+	    }
+
+	  i.types[0].bitfield.disp8 = vex_disp8;
+	}
+      i.tm.opcode_modifier.evex = 0;
+      i.tm.opcode_modifier.vex = VEX128;
+      i.tm.opcode_modifier.vexw = VEXWIG;
+      i.tm.opcode_space = SPACE_0F;
+    }
 }
 
 /* Check whether the promoted (to address size) register is usable as index
