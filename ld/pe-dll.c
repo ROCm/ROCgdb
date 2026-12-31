@@ -910,7 +910,7 @@ process_def_file_and_drectve (bfd *abfd ATTRIBUTE_UNUSED, struct bfd_link_info *
 
   for (i = 0, j = 0; i < NE; i++)
     {
-      if (i > 0 && strcmp (e[i].name, e[i - 1].name) == 0)
+      if (j > 0 && strcmp (e[i].name, e[j - 1].name) == 0)
 	{
 	  /* This is a duplicate.  */
 	  if (e[j - 1].ordinal != -1
