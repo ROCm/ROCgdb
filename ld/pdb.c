@@ -2580,7 +2580,8 @@ handle_type (uint8_t *data, struct type_entry **map, uint32_t type_num,
 	struct lf_pointer *ptr = (struct lf_pointer *) data;
 	uint32_t attributes;
 
-	if (size < offsetof (struct lf_pointer, attributes))
+	if (size < offsetof (struct lf_pointer, attributes)
+		   + sizeof (ptr->attributes))
 	  {
 	    einfo (_("%P: warning: truncated CodeView type record"
 		     " LF_POINTER\n"));
